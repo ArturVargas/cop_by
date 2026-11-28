@@ -1,0 +1,63 @@
+import { createHash,timingSafeEqual } from "node:crypto";
+import { handleRampRequest,json,response } from "./api";
+import { createRampRuntime,type RampRuntime } from "./runtime";
+import { publicOperation } from "./service";
+import { asRampError,RampError } from "./errors";
+import { validateIdempotencyKey } from "./domain";
+const COOKIE="copby_ramp";
+type Options={env?:Record<string,string|undefined>;runtime?:()=>Promise<RampRuntime>|RampRuntime};
+function fail(code:string,message:string,status=403):never{throw new RampError(code,message,status);}
+function only(body:Record<string,unknown>,allowed:string[]){if(Object.keys(body).some(k=>!allowed.includes(k)))fail("INVALID_REQUEST","Revisa los datos del formulario.",400);}
+export async function handleWalletRampRequest(request:Request,path:string[],options:Options={}):Promise<Response>{
+ try{
+  const env=options.env??process.env,network=env.NEXT_PUBLIC_CAVOS_NETWORK==="mainnet"?"mainnet":"testnet";
+  const expected=new URL(env.RAMP_WEB_ORIGIN??env.NEXT_PUBLIC_CAVOS_REDIRECT_URI??"http://localhost:3000/").origin;
+  if(new URL(request.url).origin!==expected||request.headers.get("sec-fetch-site")==="cross-site"||request.headers.has("origin")&&request.headers.get("origin")!==expected||request.method!=="GET"&&request.headers.get("origin")!==expected)fail("WRONG_ORIGIN","Abre COP By desde su dirección habitual.");
+  if(!expected.startsWith("https://")&&!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(expected))fail("INVALID_ORIGIN_CONFIG","Configura una dirección HTTPS para pagos.",503);
+  const route=path.join("/");
+  if(env.RAMP_WALLET_ENABLED!=="true"){
+   if(route==="capabilities"&&request.method==="GET")return response({enabled:false,network,reason:"PAYMENTS_DISABLED"});
+   fail("PAYMENTS_DISABLED","Los pagos bancarios todavía no están habilitados.",503);
+  }
+  const runtime=await (options.runtime?.()??createRampRuntime(env));
+  const capability=runtime.providers.tucop?.capability();const available=!!capability?.available&&capability.networks.includes(network);
+  if(route==="capabilities"&&request.method==="GET")return response({enabled:available,network,reason:available?null:"NETWORK_UNAVAILABLE"});
+  const sessions=runtime.walletSessions;if(!sessions)fail("WALLET_AUTH_UNAVAILABLE","El acceso a pagos todavía no está disponible.",503);
+  if(route==="challenge"&&request.method==="POST"){
+   if(!available)fail("NETWORK_UNAVAILABLE","Los pagos bancarios no están disponibles en esta red.",503);
+   const body=await json(request);only(body,["address","network"]);if(typeof body.address!=="string"||body.network!==network)fail("INVALID_WALLET","La cuenta no coincide con la red de la app.",400);
+   return response(await sessions.challenge(body.address),201);
+  }
+  if(route==="session"&&request.method==="POST"){
+   const body=await json(request);only(body,["id","publicKey","signature"]);if(typeof body.id!=="string"||typeof body.publicKey!=="string"||typeof body.signature!=="string")fail("INVALID_PROOF","Confirma el acceso con tu wallet.",400);
+   const {session,cookie}=await sessions.verify(body as {id:string;publicKey:string;signature:string});
+   const result=response({address:session.address,network:session.network,expiresAt:session.expiresAt,csrf:session.csrf});
+   result.headers.set("Set-Cookie",`${COOKIE}=${cookie}; Path=/api/wallet-ramp; HttpOnly; SameSite=Strict; Max-Age=900${expected.startsWith("https:")?"; Secure":""}`);return result;
+  }
+  const cookie=request.headers.get("cookie")?.split(/;\s*/).find(v=>v.startsWith(COOKIE+"="))?.slice(COOKIE.length+1);if(!cookie)fail("UNAUTHORIZED","Confirma el acceso a pagos con tu wallet.",401);
+  const session=sessions.read(cookie);
+  if(request.method!=="GET"){
+   const digest=(v:string)=>createHash("sha256").update(v).digest();if(!timingSafeEqual(digest(request.headers.get("x-ramp-csrf")??""),digest(session.csrf)))fail("INVALID_CSRF","Confirma el acceso a pagos de nuevo.");
+  }
+  if(route==="session"&&request.method==="GET")return response({address:session.address,network:session.network,expiresAt:session.expiresAt,csrf:session.csrf});
+  if(route==="session"&&request.method==="DELETE"){const result=response({signedOut:true});result.headers.set("Set-Cookie",`${COOKIE}=; Path=/api/wallet-ramp; HttpOnly; SameSite=Strict; Max-Age=0${expected.startsWith("https:")?"; Secure":""}`);return result;}
+  if(!available)fail("NETWORK_UNAVAILABLE","Los pagos bancarios no están disponibles en esta red.",503);
+  const customer=sessions.customer(session);let action:Parameters<typeof handleRampRequest>[1];let id:string|undefined;let body:Record<string,unknown>|undefined;
+  if(route==="destinations"&&request.method==="POST"){action="tucop_destination_create";body=await json(request);}
+  else if(path[0]==="destinations"&&path.length===2&&request.method==="GET"){action="tucop_destination_get";id=path[1];}
+  else if(path[0]==="destinations"&&path.length===3&&path[2]==="confirm"&&request.method==="POST"){action="tucop_destination_confirm";id=path[1];body=await json(request);}
+  else if(route==="quotes"&&request.method==="POST"){
+   body=await json(request);only(body,["destinationId","currency","amount"]);const key=validateIdempotencyKey(request.headers.get("idempotency-key"));
+   body={...body,provider:"tucop",sourceAddress:session.address,network:session.network,returnMemo:`copby-${createHash("sha256").update(key).digest("hex").slice(0,16)}`};action="quotes";
+  }else if(path[0]==="operations"&&path.length>=2&&path.length<=3){
+   id=path[1];if(!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id))fail("INVALID_OPERATION_ID","Operación no válida.",400);
+   const owned=await runtime.service.get(customer,id);if(owned.provider!=="tucop"||owned.request.sourceAddress!==session.address||owned.request.network!==session.network)fail("OPERATION_NOT_FOUND","Operación no encontrada.",404);
+   if(path.length===2&&request.method==="GET"){if(owned.acceptancePending)return response(publicOperation(owned));action="get";}
+   else if(path.length===3&&request.method==="POST"&&["accept","funding","reconcile"].includes(path[2])){action=path[2] as "accept"|"funding"|"reconcile";if(action==="funding")body=await json(request);}
+   else fail("NOT_FOUND","Ruta no encontrada.",404);
+  }else fail("NOT_FOUND","Ruta no encontrada.",404);
+  const headers=new Headers({Authorization:`Bearer ${env.RAMP_INTERNAL_API_TOKEN??""}`,"X-Ramp-Customer-Id":customer});
+  const key=request.headers.get("idempotency-key");if(key)headers.set("Idempotency-Key",key);if(body)headers.set("Content-Type","application/json");
+  return handleRampRequest(new Request(expected+"/api/ramp",{method:request.method,headers,...(body?{body:JSON.stringify(body)}:{})}),action,id,{env,runtime:()=>runtime});
+ }catch(error){const safe=asRampError(error);return response({error:{code:safe.code,message:safe.message,retryable:safe.retryable}},safe.status);}
+}

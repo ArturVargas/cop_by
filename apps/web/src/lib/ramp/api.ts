@@ -15,7 +15,7 @@ function authorize(request: Request, env: Record<string, string | undefined>) {
   const digest = (value: string) => createHash("sha256").update(value).digest();
   if (!timingSafeEqual(digest(request.headers.get("authorization") ?? ""), digest(`Bearer ${token}`))) throw new RampError("UNAUTHORIZED", "Autenticación requerida.", 401);
 }
-async function json(request: Request): Promise<Record<string, unknown>> {
+export async function json(request: Request): Promise<Record<string, unknown>> {
   if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") throw new RampError("INVALID_CONTENT_TYPE", "Usa Content-Type: application/json.", 415);
   let body: unknown;
   try { body = JSON.parse(new TextDecoder().decode(await readBytes(request, 16_384))); } catch (error) {
@@ -25,7 +25,7 @@ async function json(request: Request): Promise<Record<string, unknown>> {
   if (!body || typeof body !== "object" || Array.isArray(body)) throw new RampError("INVALID_REQUEST", "Se requiere un objeto JSON.");
   return body as Record<string, unknown>;
 }
-function response(body: unknown, status = 200) { return Response.json(body, { status, headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } }); }
+export function response(body: unknown, status = 200) { return Response.json(body, { status, headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } }); }
 export async function handleRampRequest(request: Request, action: Action, operationId?: string, options: Options = {}): Promise<Response> {
   try {
     const env = options.env ?? process.env;

@@ -11,8 +11,8 @@ writeFileSync(config,JSON.stringify({name:"copby-ramp-d1-test",compatibility_dat
 let proxy;
 try {
   proxy=await getPlatformProxy({configPath:config,persist:false});const db=proxy.env.RAMP_DB;
-  for(const name of ["0001_ramp.sql","0002_kyc.sql","0003_tucop_destinations.sql"])for(const sql of readFileSync(join(root,"migrations/d1",name),"utf8").split("-- statement-breakpoint").filter(v=>v.trim())) await db.prepare(sql).run();
-  buildSync({entryPoints:[join(root,"src/lib/ramp/repository.ts"),join(root,"src/lib/ramp/codec.ts"),join(root,"src/lib/ramp/service.ts"),join(root,"src/lib/ramp/providers/mock.ts"),join(root,"src/lib/ramp/kyc-repository.ts"),join(root,"src/lib/ramp/tucop/destination-store.ts")],outdir:directory,outbase:join(root,"src/lib/ramp"),bundle:true,platform:"node",format:"cjs",packages:"external",alias:{"@":join(root,"src")},logLevel:"silent"});
+  for(const name of ["0001_ramp.sql","0002_kyc.sql","0003_tucop_destinations.sql","0004_wallet_challenges.sql"])for(const sql of readFileSync(join(root,"migrations/d1",name),"utf8").split("-- statement-breakpoint").filter(v=>v.trim())) await db.prepare(sql).run();
+  buildSync({entryPoints:[join(root,"src/lib/ramp/repository.ts"),join(root,"src/lib/ramp/codec.ts"),join(root,"src/lib/ramp/service.ts"),join(root,"src/lib/ramp/providers/mock.ts"),join(root,"src/lib/ramp/kyc-repository.ts"),join(root,"src/lib/ramp/tucop/destination-store.ts"),join(root,"src/lib/ramp/wallet-session.ts")],outdir:directory,outbase:join(root,"src/lib/ramp"),bundle:true,platform:"node",format:"cjs",packages:"external",alias:{"@":join(root,"src")},logLevel:"silent"});
   const {D1RampRepository}=require(join(directory,"repository.js")),{RampCodec}=require(join(directory,"codec.js")),{RampService}=require(join(directory,"service.js")),{MockRampProvider}=require(join(directory,"providers/mock.js"));
   const codec=new RampCodec(Buffer.alloc(32,9).toString("base64")),repo=new D1RampRepository(db,codec),provider=new MockRampProvider(),service=new RampService(repo,()=>provider,codec);
   const request={provider:"mock",network:"testnet",sourceAddress:"GANTUVPE7JSXMMZHEOHWAWBJY5BIKDW2KYYI2ELBWBRC2TL7THMT6Z5I",amount:"15",pixKey:"private'key@example.com",thirdParty:true,kycUserId:"11111111-1111-4111-8111-111111111111"};
@@ -37,5 +37,10 @@ try {
   const aliceDestination=await destinationStore.put("alice",destination),bobDestination=await destinationStore.put("bob",destination);assert.notEqual(aliceDestination.id,bobDestination.id);assert.equal(await destinationStore.get("bob",aliceDestination.id),null);
   const stale=structuredClone(aliceDestination);aliceDestination.version++;aliceDestination.confirmedHash="a".repeat(64);assert.equal(await destinationStore.save(aliceDestination,0),true);stale.version++;assert.equal(await destinationStore.save(stale,0),false);assert.equal((await destinationStore.get("bob",bobDestination.id)).confirmedHash,null);
   const encryptedDestination=await db.prepare("SELECT encrypted_data FROM ramp_tucop_destinations WHERE id=?1").bind(aliceDestination.id).first();assert.ok(!encryptedDestination.encrypted_data.includes(destination.holder.name));
+  const {D1ChallengeStore}=require(join(directory,"wallet-session.js"));const challenges=new D1ChallengeStore(db,codec);const stamp=Date.now();
+  const challenge={id:"challenge-one",address:request.sourceAddress,message:"Private wallet auth message",expiresAt:stamp+300000};
+  assert.equal(await challenges.put(challenge),true);assert.equal(await challenges.put({...challenge,id:"too-soon"}),false);assert.equal((await challenges.get(challenge.id)).message,challenge.message);
+  const consumed=await Promise.all([challenges.consume(challenge.id,stamp),challenges.consume(challenge.id,stamp)]);assert.equal(consumed.filter(Boolean).length,1);
+  const expired={...challenge,id:"expired",expiresAt:stamp-1};assert.equal(await challenges.put(expired),true);assert.equal(await challenges.consume(expired.id,stamp),false);
   console.log("D1 workerd integration passed: encrypted persistence, owner isolation, concurrent idempotency/CAS, atomic audit, webhook dedupe and fair polling under provider failure.");
 } finally {if(proxy)await proxy.dispose();rmSync(directory,{recursive:true,force:true});}
