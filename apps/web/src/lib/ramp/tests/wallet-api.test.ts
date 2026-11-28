@@ -18,6 +18,7 @@ function setup(){
 }
 test("browser quotes derive wallet/customer/network and reject spoofed source or admin paths",async()=>{
  const {call,repository,input}=setup();const result=await call("quotes",{destinationId:"11111111-1111-4111-8111-111111111111",currency:"BRL",amount:"25.00"});assert.equal(result.status,201);const op=await result.json();assert.equal(input().sourceAddress,address);assert.equal(input().network,"testnet");assert.equal(input().provider,"tucop");
+ assert.equal((await call("quotes/browser-quote-key")).status,200);
  assert.ok(await repository.get(`wallet_testnet_${address}`,op.id));assert.equal(await repository.get("forged-customer",op.id),null);
  assert.equal((await call("quotes",{sourceAddress:otherAddress,amount:"25",currency:"BRL",destinationId:"11111111-1111-4111-8111-111111111111"})).status,400);
  assert.equal((await call("reconcile",{})).status,404);

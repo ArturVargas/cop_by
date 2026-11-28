@@ -21,6 +21,7 @@ export class MemoryRepository implements RampRepository {
     if (!old) this.events.set(key, { provider, event, done: !event.relevant });
   }
   async pendingEvents(limit: number) { return [...this.events.values()].filter(v => !v.done).slice(0, limit); }
+  async byKey(customer:string,key:string){const value=[...this.operations.values()].find(v=>v.customerId===customer&&v.idempotencyKey===key);return value?structuredClone(value):null;}
   async byAction(provider: RampProviderId, action: string) { const v = [...this.operations.values()].find(v => v.provider === provider && v.quote?.providerActionId === action); return v ? structuredClone(v) : null; }
   async completeEvent(provider: RampProviderId, id: string) { this.events.get(`${provider}:${id}`)!.done = true; }
 }

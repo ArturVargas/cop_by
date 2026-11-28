@@ -50,6 +50,7 @@ export class D1RampRepository implements RampRepository {
       SELECT provider,event_id FROM ramp_webhook_events WHERE processed=0 ORDER BY COALESCE(attempted_at,received_at),event_id LIMIT ?2) RETURNING *`).bind(new Date().toISOString(),limit).all();
     return result.results.map(row => ({ provider: row.provider as RampProviderId, event: { id:String(row.event_id),digest:String(row.digest),actionId:row.action_id === null ? null : String(row.action_id),relevant:row.relevant === 1 } }));
   }
+  async byKey(customer:string,key:string){const row=await this.db.prepare("SELECT * FROM ramp_operations WHERE customer_id=?1 AND idempotency_key=?2").bind(customer,key).first();return row?this.decode(row):null;}
   async byAction(provider: RampProviderId, action: string) {
     const row = await this.db.prepare("SELECT * FROM ramp_operations WHERE provider=?1 AND provider_action_id=?2").bind(provider,action).first();
     return row ? this.decode(row) : null;

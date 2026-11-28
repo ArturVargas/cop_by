@@ -1,6 +1,7 @@
 import { createHash,timingSafeEqual } from "node:crypto";
 import { handleRampRequest,json,response } from "./api";
 import { createRampRuntime,type RampRuntime } from "./runtime";
+import { loadAndBuildRampFunding } from "./funding";
 import { publicOperation } from "./service";
 import { asRampError,RampError } from "./errors";
 import { validateIdempotencyKey } from "./domain";
@@ -43,6 +44,7 @@ export async function handleWalletRampRequest(request:Request,path:string[],opti
   if(route==="session"&&request.method==="DELETE"){const result=response({signedOut:true});result.headers.set("Set-Cookie",`${COOKIE}=; Path=/api/wallet-ramp; HttpOnly; SameSite=Strict; Max-Age=0${expected.startsWith("https:")?"; Secure":""}`);return result;}
   if(!available)fail("NETWORK_UNAVAILABLE","Los pagos bancarios no están disponibles en esta red.",503);
   const customer=sessions.customer(session);let action:Parameters<typeof handleRampRequest>[1];let id:string|undefined;let body:Record<string,unknown>|undefined;
+  if(path[0]==="quotes"&&path.length===2&&request.method==="GET"){const key=validateIdempotencyKey(path[1]);const operation=await runtime.repository.byKey(customer,key);if(!operation||operation.provider!=="tucop")fail("OPERATION_NOT_FOUND","No encontramos una cotización pendiente. Puedes comenzar de nuevo.",404);return response(publicOperation(operation.acceptancePending?operation:await runtime.service.getForClient(customer,operation.id)));}
   if(route==="destinations"&&request.method==="POST"){action="tucop_destination_create";body=await json(request);}
   else if(path[0]==="destinations"&&path.length===2&&request.method==="GET"){action="tucop_destination_get";id=path[1];}
   else if(path[0]==="destinations"&&path.length===3&&path[2]==="confirm"&&request.method==="POST"){action="tucop_destination_confirm";id=path[1];body=await json(request);}
@@ -52,6 +54,10 @@ export async function handleWalletRampRequest(request:Request,path:string[],opti
   }else if(path[0]==="operations"&&path.length>=2&&path.length<=3){
    id=path[1];if(!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id))fail("INVALID_OPERATION_ID","Operación no válida.",400);
    const owned=await runtime.service.get(customer,id);if(owned.provider!=="tucop"||owned.request.sourceAddress!==session.address||owned.request.network!==session.network)fail("OPERATION_NOT_FOUND","Operación no encontrada.",404);
+   if(path.length===3&&path[2]==="prepare"&&request.method==="POST"){
+    const input=await json(request);only(input,["reviewRevision"]);if(typeof input.reviewRevision!=="string"||!/^[a-f0-9]{64}$/.test(input.reviewRevision))fail("INVALID_REVIEW","Revisa los datos del pago antes de firmar.",400);
+    const transaction=await runtime.service.reserveFunding(customer,id,input.reviewRevision,op=>loadAndBuildRampFunding(op,session.network));return response({transaction,operation:publicOperation(await runtime.service.get(customer,id))});
+   }
    if(path.length===2&&request.method==="GET"){if(owned.acceptancePending)return response(publicOperation(owned));action="get";}
    else if(path.length===3&&request.method==="POST"&&["accept","funding","reconcile"].includes(path[2])){action=path[2] as "accept"|"funding"|"reconcile";if(action==="funding")body=await json(request);}
    else fail("NOT_FOUND","Ruta no encontrada.",404);

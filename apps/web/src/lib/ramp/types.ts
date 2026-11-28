@@ -23,7 +23,8 @@ export interface RampProvider {
   getStatus(request: QuoteRequest, quote: RampQuote): Promise<ProviderObservation>;
   verifyWebhook(raw: Uint8Array, headers: Headers): ProviderEvent;
 }
-export type RampOperation = { id: string; customerId: string; provider: RampProviderId; idempotencyKey: string; requestHash: string; request: QuoteRequest; state: RampState; version: number; quote?: RampQuote; acceptanceStartedAt?:string; acceptancePending?:boolean; providerStatus?:string; acceptedAt?: string; reportedTxHash?: string; providerObservedAt?: number; receiptId?: string; refundReceiptId?: string; failureCode?: string; errorCode?: string; createdAt: string; updatedAt: string };
+export type FundingAttempt={unsignedXdr:string;hash:string;expiresAt:string;reviewRevision:string;source:string;network:RampNetwork};
+export type RampOperation = { id: string; customerId: string; provider: RampProviderId; idempotencyKey: string; requestHash: string; request: QuoteRequest; state: RampState; version: number; quote?: RampQuote; fundingAttempt?:FundingAttempt; acceptanceStartedAt?:string; acceptancePending?:boolean; providerStatus?:string; acceptedAt?: string; reportedTxHash?: string; providerObservedAt?: number; receiptId?: string; refundReceiptId?: string; failureCode?: string; errorCode?: string; createdAt: string; updatedAt: string };
 export interface RampRepository {
   reserve(operation: RampOperation): Promise<{ operation: RampOperation; created: boolean }>;
   get(customerId: string, id: string): Promise<RampOperation | null>;
@@ -31,6 +32,7 @@ export interface RampRepository {
   candidates(limit: number): Promise<RampOperation[]>;
   inbox(provider: RampProviderId, event: ProviderEvent): Promise<void>;
   pendingEvents(limit: number): Promise<{ provider: RampProviderId; event: ProviderEvent }[]>;
+  byKey(customerId:string,key:string):Promise<RampOperation|null>;
   byAction(provider: RampProviderId, actionId: string): Promise<RampOperation | null>;
   completeEvent(provider: RampProviderId, eventId: string): Promise<void>;
 }

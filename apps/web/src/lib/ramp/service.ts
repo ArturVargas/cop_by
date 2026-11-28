@@ -1,14 +1,17 @@
-import { randomUUID } from "node:crypto";
+import { randomUUID,createHash } from "node:crypto";
 import { applyObservation } from "./domain";
 import { asRampError, RampError } from "./errors";
 import type { RampCodec } from "./codec";
-import type { ProviderResolver, QuoteRequest, RampOperation, RampRepository } from "./types";
+import type { FundingAttempt,RampQuote,ProviderResolver, QuoteRequest, RampOperation, RampRepository } from "./types";
+
+export function quoteRevision(q:RampQuote){return createHash("sha256").update(JSON.stringify([q.sourceAmount,q.totalAmount??q.sourceAmount,q.destinationAmount,q.destinationCurrency??"BRL",q.funding,q.fees,q.consumerFeeWallet??null,q.recipientName??null])).digest("hex");}
 
 /** Only this projection leaves the server. Requests, keys and provider identifiers stay private. */
 export function publicOperation(operation: RampOperation, now = Date.now()) {
   const q = operation.quote;
-  const canFund = !!q && !!operation.acceptedAt && !operation.reportedTxHash && Date.parse(q.expiresAt) > now && operation.state === "awaiting_funding";
+  const canFund = !!q && !!operation.acceptedAt && !operation.reportedTxHash && !operation.fundingAttempt && Date.parse(q.expiresAt) > now && operation.state === "awaiting_funding";
   return { id: operation.id, provider: operation.provider, state: operation.state, network: operation.request.network,
+    ...(operation.fundingAttempt?{fundingAttempt:{hash:operation.fundingAttempt.hash,expiresAt:operation.fundingAttempt.expiresAt}}:{}),
     simulation: operation.provider === "mock",
     ...(operation.providerStatus?{providerStatus:operation.providerStatus}:{}), createdAt: operation.createdAt, updatedAt: operation.updatedAt,
     ...(operation.errorCode ? { errorCode: operation.errorCode } : {}),
@@ -16,7 +19,7 @@ export function publicOperation(operation: RampOperation, now = Date.now()) {
     ...(operation.refundReceiptId ? { refundReceiptId: operation.refundReceiptId } : {}),
     ...(operation.failureCode ? { failureCode: operation.failureCode } : {}),
     receiptPending: operation.provider === "pods" && operation.state === "paid" && !operation.receiptId,
-    ...(q ? { quote: { expiresAt: q.expiresAt, sourceAmount: q.sourceAmount, sourceCurrency: "USDC", destinationAmount: q.destinationAmount, destinationCurrency: q.destinationCurrency ?? "BRL", totalAmount:q.totalAmount??q.sourceAmount, consumerFeeWallet:q.consumerFeeWallet, settlementTime:q.settlementTime, fees: q.fees, recipientName: q.recipientName,
+    ...(q ? { quote: { reviewRevision:quoteRevision(q),expiresAt: q.expiresAt, sourceAmount: q.sourceAmount, sourceCurrency: "USDC", destinationAmount: q.destinationAmount, destinationCurrency: q.destinationCurrency ?? "BRL", totalAmount:q.totalAmount??q.sourceAmount, consumerFeeWallet:q.consumerFeeWallet, settlementTime:q.settlementTime, fees: q.fees, recipientName: q.recipientName,
       canFund, ...(canFund ? { funding: q.funding } : {}) } } : {}) };
 }
 export class RampService {
@@ -91,6 +94,16 @@ export class RampService {
       if (operation.quote.funding.kind === "unavailable") throw new RampError("FUNDING_UNAVAILABLE", "Pods debe confirmar el contrato de fondeo Stellar antes de continuar.", 409);
       operation.acceptedAt = new Date(this.now()).toISOString(); operation.state = "awaiting_funding";
     });
+  }
+  async reserveFunding(customer:string,id:string,revision:string,build:(operation:RampOperation)=>Promise<FundingAttempt>|FundingAttempt):Promise<FundingAttempt>{
+    for(let attempt=0;attempt<3;attempt++){
+      const operation=await this.getForClient(customer,id),q=operation.quote;
+      if(operation.provider!=="tucop"||!operation.acceptedAt||operation.reportedTxHash||operation.state!=="awaiting_funding"||!q||Date.parse(q.expiresAt)<=this.now())throw new RampError("FUNDING_NOT_READY","Este pago no está disponible para enviar USDC.",409);
+      if(quoteRevision(q)!==revision)throw new RampError("FUNDING_CHANGED","El monto del depósito cambió. Revisa el pago de nuevo.",409);
+      if(operation.fundingAttempt){if(operation.fundingAttempt.reviewRevision!==revision||Date.parse(operation.fundingAttempt.expiresAt)<=this.now()+5000)throw new RampError("FUNDING_REVIEW_REQUIRED","El envío preparado requiere revisión. Consulta el estado antes de volver a pagar.",409);return operation.fundingAttempt;}
+      const plan=await build(structuredClone(operation));const version=operation.version;operation.fundingAttempt={...plan,reviewRevision:revision};operation.version++;operation.updatedAt=new Date(this.now()).toISOString();
+      if(await this.repository.save(operation,version))return operation.fundingAttempt;
+    }throw new RampError("OPERATION_BUSY","El pago se está actualizando. Reintenta con la misma operación.",409,true);
   }
   async reportFunding(customer: string, id: string, hash: string): Promise<RampOperation> {
     if (!/^[a-f0-9]{64}$/i.test(hash)) throw new RampError("INVALID_TX_HASH", "Se requiere un hash de transacción Stellar válido.");

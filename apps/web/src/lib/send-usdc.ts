@@ -80,7 +80,7 @@ function stroopsToUsdc(units: bigint): string {
   return `${units / 10_000_000n}${fraction ? `.${fraction}` : ""}`;
 }
 
-async function submitSponsoredClassic(
+export async function submitSponsoredClassic(
   wallet: StellarWallet,
   signedInner: Transaction
 ): Promise<string> {
