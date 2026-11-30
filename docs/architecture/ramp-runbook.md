@@ -265,3 +265,10 @@ Production TuCOP settings, Pods disabled flags and the five-minute production re
 Redeploy from apps/web with pnpm exec opennextjs-cloudflare deploy after pnpm --filter web cf:build. Deploy the scheduler separately with pnpm exec wrangler deploy --config wrangler.reconciler.jsonc; configure only RAMP_INTERNAL_API_TOKEN on that Worker. Retain all app secrets and the production D1 binding. To pause new wallet payments, set RAMP_WALLET_ENABLED=false; keep reconciliation/webhook processing available for existing operations. Do not rotate RAMP_ENCRYPTION_KEY during a redeploy.
 
 Final production checks: RAMP_WALLET_ENABLED=true and TUCOPRAMP_ENABLED=true; public capabilities returned {enabled:true,network:mainnet,reason:null}. Authenticated providers returned TuCOP available and Pods unavailable. Home 200, private routes without auth 401, account readiness 200 and unsigned webhook 401. No financial execution was performed.
+
+
+## Cavos mainnet setup and retry loop (2026-11-30)
+
+A reported Horizon 404 was for the fee_payer returned by the public Cavos Stellar relayer endpoint with network=stellar-mainnet and environment=production. It was not evidence that the user's wallet was missing. The user found the organization Gas balance empty and deposited gas; a subsequent read of the same relayer account returned Horizon 200. Cavos documents mainnet sponsorship as prepaid organizational XLM under dashboard Gas: https://docs.cavos.xyz/llms.mdx/docs/stellar/content.md.
+
+The home had a separate bug: undeployed account preparation ignored bootstrapError, so a failed create retriggered on state changes. The browser regression reproduced 2,239 automatic calls before the fix. The error guard now applies to both undeployed and ready setup paths: one automatic failed attempt, one explicit attempt per button click, and successful manual recovery. Existing balance request-order/account-switch checks remained green. Verification: wallet-state browser regression, 29 Stellar tests, TypeScript, Cloudflare build, local workerd home 200/private API 401 and public-asset secret scan passed. No financial payment or user-wallet signing was executed for this fix.
