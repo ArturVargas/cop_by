@@ -2,6 +2,13 @@ import { getAddress } from "viem";
 import { amountToUnits, unitsToAmount } from "../domain";
 import { RampError } from "../errors";
 import { PodsClient, type PodsClientConfig, invalidPods, podsObject, podsText } from "./pods-client";
+export function sandboxSettings(env:Record<string,string|undefined>,probe=false):PodsClientConfig&{enabled:boolean}{
+ const apiKey=env.PODS_SANDBOX_API_KEY,baseUrl=env.PODS_SANDBOX_API_BASE_URL??"https://staging-api.pods.finance";
+ if(!apiKey)throw new RampError("SANDBOX_NOT_CONFIGURED","Configura la key independiente de staging/sandbox.",503);
+ let url:URL;try{url=new URL(baseUrl);}catch{throw new RampError("INVALID_SANDBOX_HOST","La URL sandbox no es válida.",503);}
+ if(url.origin!=="https://staging-api.pods.finance"||url.pathname!=="/"||url.search||url.hash||url.username||url.password)throw new RampError("INVALID_SANDBOX_HOST","El runner solo admite el host de staging confirmado por Pods.",503);
+ return {enabled:probe||env.PODS_SANDBOX_ENABLED==="true",apiKey,baseUrl:url.origin};
+}
 export const PBRL_TOKEN="0x9762f60740142cf11c0f32c6e24cd3e86016c0f2";
 export type SandboxQuote={id:string;direction:"onramp"|"offramp";wallet:string;amountBrl:string;rawInput:string;expiresAt:string|null};
 export type SandboxStatus={quoteId:string;status:string;destinationTxHash?:string;failureCode?:string};

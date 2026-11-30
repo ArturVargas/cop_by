@@ -8,3 +8,17 @@ test("production-like 404 blocks sandbox before any profile or quote creation",a
 test("sandbox cannot silently reuse the live Stellar provider or run without explicit config",async()=>{assert.throws(()=>new PodsSandboxClient({enabled:false,apiKey:"fake",baseUrl:"https://staging.example.test"}));const {client}=fixture();await assert.rejects(()=>client.quote("offramp",wallet,"1","test@example.com"));});
 
 test("published hosted sandbox link uses the reserved .invalid domain",()=>{assert.equal(isSandboxKycLink("https://not-a-real-verification-link.invalid/hosted/123"),true);assert.equal(isSandboxKycLink("https://sandbox.example.com/hosted/123"),false);assert.equal(isSandboxKycLink("https://in.sumsub.com/hosted/123"),false);});
+
+test("sandbox runner selects the dedicated key and confirmed staging host without live-key fallback",async()=>{
+ const module=await import("../providers/pods-sandbox");const config=(module as any).sandboxSettings;assert.equal(typeof config,"function");
+ const result=config({PODS_SANDBOX_API_KEY:"sandbox-key",PODS_API_KEY:"live-key",PODS_SANDBOX_ENABLED:"true"},false);assert.equal(result.apiKey,"sandbox-key");assert.equal(result.baseUrl,"https://staging-api.pods.finance");assert.equal(result.enabled,true);
+ assert.throws(()=>config({PODS_API_KEY:"live-key",PODS_SANDBOX_ENABLED:"true"},false));
+ assert.throws(()=>config({PODS_SANDBOX_API_KEY:"sandbox-key",PODS_SANDBOX_API_BASE_URL:"https://api.pods.finance",PODS_SANDBOX_ENABLED:"true"},false));
+});
+
+test("a staging customer restriction stops the sandbox without attempting settlement or a live fallback",async()=>{
+ const calls:string[]=[];const client=new PodsSandboxClient({enabled:true,apiKey:"sandbox-fixture",baseUrl:"https://staging-api.pods.finance",fetcher:async(input)=>{
+  const url=new URL(String(input));assert.equal(url.origin,"https://staging-api.pods.finance");calls.push(url.pathname);
+  return url.pathname.endsWith("/confirmed")?Response.json({error:{code:"VALIDATION_ERROR"}},{status:422}):Response.json({error:{code:"SANDBOX_CUSTOMER_RESTRICTED"}},{status:403});
+ }});await client.preflight();await assert.rejects(()=>client.quote("onramp",wallet,"1"),(error:any)=>error.code==="PODS_SANDBOX_CUSTOMER_RESTRICTED");assert.deepEqual(calls,["/v2/swap/status/sandbox/confirmed","/v2/swap/quote"]);
+});
