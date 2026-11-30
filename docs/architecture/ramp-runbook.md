@@ -272,3 +272,15 @@ Final production checks: RAMP_WALLET_ENABLED=true and TUCOPRAMP_ENABLED=true; pu
 A reported Horizon 404 was for the fee_payer returned by the public Cavos Stellar relayer endpoint with network=stellar-mainnet and environment=production. It was not evidence that the user's wallet was missing. The user found the organization Gas balance empty and deposited gas; a subsequent read of the same relayer account returned Horizon 200. Cavos documents mainnet sponsorship as prepaid organizational XLM under dashboard Gas: https://docs.cavos.xyz/llms.mdx/docs/stellar/content.md.
 
 The home had a separate bug: undeployed account preparation ignored bootstrapError, so a failed create retriggered on state changes. The browser regression reproduced 2,239 automatic calls before the fix. The error guard now applies to both undeployed and ready setup paths: one automatic failed attempt, one explicit attempt per button click, and successful manual recovery. Existing balance request-order/account-switch checks remained green. Verification: wallet-state browser regression, 29 Stellar tests, TypeScript, Cloudflare build, local workerd home 200/private API 401 and public-asset secret scan passed. No financial payment or user-wallet signing was executed for this fix.
+
+
+## Cavos network rejection: insufficient sponsored reserves (2026-11-30)
+
+After the organization Gas deposit activated the relayer account, the user's create request reached Cavos but returned HTTP 400 with {"error":"Transaction rejected by network"}. Reading the relayer's Horizon transaction history with include_failed=true and matching only createAccount for the reported wallet established the canonical cause, without resubmission:
+
+- 62f4c4de63e6d9d9375597815880c706217c6bda7cbbd3f0214bfb978a19dfce: txFailed; createAccountSuccess followed by manageDataLowReserve.
+- 3d19881430889d2a30fc959ecbafc95878d618e30a79861a73e2aff44dbe2164: txFailed; createAccountLowReserve, subsequent operations opNoAccount.
+
+The observed sponsor balance was 1.9999800 XLM with zero subentries/sponsoring/sponsored and zero selling liabilities. Mainnet ledger 65758369 reported base_reserve_in_stroops=5000000 (0.5 XLM). This SDK's four-operation create includes the new account's two base reserves and its cv:v data entry. Together with the sponsor's own minimum and the subsequent USDC trustline, this setup requires 3 XLM of aggregate sponsor reserves plus transaction fees, assuming no other sponsored entries/liabilities. More wallets require additional reserves. Organizational Gas must provide sufficient actual sponsor liquidity; HTTP 200/source existence alone is not a sponsorship-readiness check. All operations of a failed transaction roll back, explaining why the wallet address remained absent in Horizon.
+
+User action: replenish the organization's Cavos Gas and retry the existing wallet's preparation once. No SDK change, live transaction replay or top-up was executed by the agent during diagnosis. Reference for reserve accounting: https://developers.stellar.org/docs/learn/fundamentals/lumens.
