@@ -13,7 +13,7 @@ try {
   const output = join(directory, "stellar.test.cjs");
   await build({
     stdin: {
-      contents: 'import "./src/lib/stellar-activity.test"; import "./src/lib/stellar-account-share.test"; import "./src/lib/send-usdc.test"; import "./src/lib/submit-ramp-funding.test"; import "./src/components/shareable-receipt.test"; import "./src/components/stellar-receive.test";',
+      contents: 'import "./src/lib/stellar-activity.test"; import "./src/lib/stellar-account-share.test"; import "./src/lib/send-usdc.test"; import "./src/lib/submit-ramp-funding.test"; import "./src/lib/wallet-ramp-client.test"; import "./src/lib/wallet-signing-guard.test"; import "./src/components/shareable-receipt.test"; import "./src/components/stellar-receive.test"; import "./src/components/stellar-spend-view.test";',
       resolveDir: root,
       loader: "tsx",
     },

@@ -29,3 +29,9 @@ test("browser mutations require configured origin and CSRF before provider calls
  assert.equal((await call("quotes",body,{Origin:"https://attacker.example"})).status,403);
  assert.equal((await call("quotes",body,{"X-Ramp-CSRF":"wrong"})).status,403);assert.equal(input(),undefined);
 });
+
+test("wallet logout clears the browser cookie even when payments are disabled",async()=>{
+ const handler=(api as any).handleWalletRampRequest;
+ const result=await handler(new Request(origin+"/api/wallet-ramp/session",{method:"DELETE",headers:{Origin:origin}}),["session"],{env:{RAMP_WALLET_ENABLED:"false",RAMP_WEB_ORIGIN:origin}});
+ assert.equal(result.status,200);assert.match(result.headers.get("Set-Cookie")??"",/Max-Age=0/);
+});

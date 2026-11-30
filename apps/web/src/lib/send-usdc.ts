@@ -82,13 +82,16 @@ function stroopsToUsdc(units: bigint): string {
 
 export async function submitSponsoredClassic(
   wallet: StellarWallet,
-  signedInner: Transaction
+  signedInner: Transaction,
+  assertActive: () => void = () => {}
 ): Promise<string> {
   const kit = wallet as StellarWallet & KitRelayInternals;
   if (kit.relayer?.getSource && kit.adapter?.wrapFeeBump) {
     const feeSource = await kit.relayer.getSource();
     const bump = kit.adapter.wrapFeeBump(signedInner, feeSource);
-    return kit.relayer.submit("fee-bump", bump.toXDR());
+    const envelope = bump.toXDR();
+    assertActive();
+    return kit.relayer.submit("fee-bump", envelope);
   }
   throw new Error("No pudimos confirmar el envío sin costo de red. Vuelve a intentarlo.");
 }

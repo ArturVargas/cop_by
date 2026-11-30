@@ -10,7 +10,7 @@ export function quoteRevision(q:RampQuote){return createHash("sha256").update(JS
 export function publicOperation(operation: RampOperation, now = Date.now()) {
   const q = operation.quote;
   const canFund = !!q && !!operation.acceptedAt && !operation.reportedTxHash && !operation.fundingAttempt && Date.parse(q.expiresAt) > now && operation.state === "awaiting_funding";
-  return { id: operation.id, provider: operation.provider, state: operation.state, network: operation.request.network,
+  return { id: operation.id, version:operation.version,provider: operation.provider, state: operation.state, network: operation.request.network,
     ...(operation.fundingAttempt?{fundingAttempt:{hash:operation.fundingAttempt.hash,expiresAt:operation.fundingAttempt.expiresAt}}:{}),
     simulation: operation.provider === "mock",
     ...(operation.providerStatus?{providerStatus:operation.providerStatus}:{}), createdAt: operation.createdAt, updatedAt: operation.updatedAt,
@@ -56,7 +56,7 @@ export class RampService {
   async getForClient(customer:string,id:string):Promise<RampOperation> {
     const operation=await this.get(customer,id);
     if(operation.acceptancePending&&this.provider(operation.provider).prepareFunding)return this.reconcile(customer,id);
-    if(operation.acceptedAt&&!operation.reportedTxHash&&operation.state==="awaiting_funding"&&this.provider(operation.provider).prepareFunding)return this.reconcile(customer,id);
+    if(operation.acceptedAt&&operation.quote?.providerPaymentId&&this.provider(operation.provider).prepareFunding)return this.reconcile(customer,id);
     if(operation.quote&&!operation.quote.providerPaymentId&&operation.state==="quoted"&&Date.parse(operation.quote.expiresAt)<=this.now()&&this.provider(operation.provider).prepareFunding)return this.reconcile(customer,id);
     return operation;
   }

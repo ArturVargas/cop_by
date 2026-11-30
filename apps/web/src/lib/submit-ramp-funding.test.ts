@@ -12,6 +12,9 @@ test("Cavos signs the reserved inner transaction; relay failure never creates a 
  await assert.rejects(()=>fn(wallet,plan),/unknown relay/);await assert.rejects(()=>fn(wallet,plan),/unknown relay/);assert.equal(calls,2);
  let active=true;wallet.signXdr=async(xdr:string)=>{const inner=TransactionBuilder.fromXDR(xdr,passphrase) as any;inner.sign(key);active=false;return inner.toXDR();};
  await assert.rejects(()=>fn(wallet,plan,()=>{if(!active)throw Error("account switched");}),/account switched/);assert.equal(calls,2);
+ active=true;wallet.signXdr=async(xdr:string)=>{const inner=TransactionBuilder.fromXDR(xdr,passphrase) as any;inner.sign(key);return inner.toXDR();};
+ wallet.relayer.getSource=async()=>{active=false;return key.publicKey();};
+ await assert.rejects(()=>fn(wallet,plan,()=>{if(!active)throw Error("account switched");}),/account switched/);assert.equal(calls,2);
  wallet.signXdr=async()=>{const other=new TransactionBuilder(new Account(key.publicKey(),"11"),{fee:BASE_FEE,networkPassphrase:passphrase}).addOperation(Operation.payment({destination:key.publicKey(),asset:Asset.native(),amount:"2"})).setTimeout(120).build();other.sign(key);return other.toXDR();};
  await assert.rejects(()=>fn(wallet,plan));assert.equal(calls,2);
 });

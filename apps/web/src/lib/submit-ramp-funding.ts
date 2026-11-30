@@ -14,5 +14,5 @@ export async function submitRampFunding(wallet:Wallet,plan:FundingAttempt,assert
  assertActive();
  if(!(signed instanceof Transaction)||!signed.signatures.length||signed.hash().toString("hex")!==plan.hash)throw new Error("La firma no coincide con el pago que revisaste.");
  if(Date.parse(plan.expiresAt)<=Date.now())throw new Error("El tiempo para firmar terminó. Consulta el estado antes de continuar.");
- return submitSponsoredClassic(wallet,signed);
+ return submitSponsoredClassic(wallet,signed,()=>{assertActive();if(Date.parse(plan.expiresAt)<=Date.now())throw new Error("El tiempo para enviar terminó. Consulta el estado antes de continuar.");});
 }

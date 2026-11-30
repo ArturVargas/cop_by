@@ -18,9 +18,9 @@ try {
   const request={provider:"mock",network:"testnet",sourceAddress:"GANTUVPE7JSXMMZHEOHWAWBJY5BIKDW2KYYI2ELBWBRC2TL7THMT6Z5I",amount:"15",pixKey:"private'key@example.com",thirdParty:true,kycUserId:"11111111-1111-4111-8111-111111111111"};
   const operations=await Promise.all(Array.from({length:8},()=>service.create("alice","d1-test-key",request)));assert.equal(new Set(operations.map(v=>v.id)).size,1);
   const operation=await service.get("alice",operations[0].id);assert.equal(operation.state,"quoted");assert.equal(await repo.get("bob",operation.id),null);
-  const a=await repo.get("alice",operation.id),b=await repo.get("alice",operation.id);a.version++;b.version++;a.state="awaiting_funding";b.state="failed";
+  const a=await repo.get("alice",operation.id),b=await repo.get("alice",operation.id);a.version++;b.version++;a.state="awaiting_funding";a.fundingAttempt={unsignedXdr:"serialized-funding-envelope",hash:"f".repeat(64),expiresAt:new Date(Date.now()+120000).toISOString(),reviewRevision:"e".repeat(64),source:request.sourceAddress,network:"testnet"};b.state="failed";
   const saves=await Promise.all([repo.save(a,a.version-1),repo.save(b,b.version-1)]);assert.equal(saves.filter(Boolean).length,1);
-  const encrypted=await db.prepare("SELECT encrypted_data FROM ramp_operations").first();assert.ok(!encrypted.encrypted_data.includes(request.pixKey));
+  const encrypted=await db.prepare("SELECT encrypted_data FROM ramp_operations").first();assert.ok(!encrypted.encrypted_data.includes(request.pixKey));assert.ok(!encrypted.encrypted_data.includes("serialized-funding-envelope"));assert.equal((await repo.byKey("alice","d1-test-key")).id,operation.id);assert.equal(await repo.byKey("bob","d1-test-key"),null);
   const audit=await db.prepare("SELECT COUNT(*) AS total FROM ramp_operation_events").first();assert.equal(audit.total,3);
   const event={id:"event-1",digest:"a".repeat(64),actionId:operation.quote.providerActionId,relevant:true};await repo.inbox("mock",event);await repo.inbox("mock",event);assert.equal((await repo.pendingEvents(10)).length,1);await assert.rejects(()=>repo.inbox("mock",{...event,digest:"b".repeat(64)}));
   assert.equal((await repo.byAction("mock",event.actionId)).id,operation.id);await repo.completeEvent("mock",event.id);assert.equal((await repo.pendingEvents(10)).length,0);

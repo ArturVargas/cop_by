@@ -16,6 +16,7 @@ export async function handleWalletRampRequest(request:Request,path:string[],opti
   if(new URL(request.url).origin!==expected||request.headers.get("sec-fetch-site")==="cross-site"||request.headers.has("origin")&&request.headers.get("origin")!==expected||request.method!=="GET"&&request.headers.get("origin")!==expected)fail("WRONG_ORIGIN","Abre COP By desde su dirección habitual.");
   if(!expected.startsWith("https://")&&!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(expected))fail("INVALID_ORIGIN_CONFIG","Configura una dirección HTTPS para pagos.",503);
   const route=path.join("/");
+  if(route==="session"&&request.method==="DELETE"){const result=response({signedOut:true});result.headers.set("Set-Cookie",`${COOKIE}=; Path=/api/wallet-ramp; HttpOnly; SameSite=Strict; Max-Age=0${expected.startsWith("https:")?"; Secure":""}`);return result;}
   if(env.RAMP_WALLET_ENABLED!=="true"){
    if(route==="capabilities"&&request.method==="GET")return response({enabled:false,network,reason:"PAYMENTS_DISABLED"});
    fail("PAYMENTS_DISABLED","Los pagos bancarios todavía no están habilitados.",503);
@@ -41,7 +42,7 @@ export async function handleWalletRampRequest(request:Request,path:string[],opti
    const digest=(v:string)=>createHash("sha256").update(v).digest();if(!timingSafeEqual(digest(request.headers.get("x-ramp-csrf")??""),digest(session.csrf)))fail("INVALID_CSRF","Confirma el acceso a pagos de nuevo.");
   }
   if(route==="session"&&request.method==="GET")return response({address:session.address,network:session.network,expiresAt:session.expiresAt,csrf:session.csrf});
-  if(route==="session"&&request.method==="DELETE"){const result=response({signedOut:true});result.headers.set("Set-Cookie",`${COOKIE}=; Path=/api/wallet-ramp; HttpOnly; SameSite=Strict; Max-Age=0${expected.startsWith("https:")?"; Secure":""}`);return result;}
+
   if(!available)fail("NETWORK_UNAVAILABLE","Los pagos bancarios no están disponibles en esta red.",503);
   const customer=sessions.customer(session);let action:Parameters<typeof handleRampRequest>[1];let id:string|undefined;let body:Record<string,unknown>|undefined;
   if(path[0]==="quotes"&&path.length===2&&request.method==="GET"){const key=validateIdempotencyKey(path[1]);const operation=await runtime.repository.byKey(customer,key);if(!operation||operation.provider!=="tucop")fail("OPERATION_NOT_FOUND","No encontramos una cotización pendiente. Puedes comenzar de nuevo.",404);return response(publicOperation(operation.acceptancePending?operation:await runtime.service.getForClient(customer,operation.id)));}

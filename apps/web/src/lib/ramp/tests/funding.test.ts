@@ -30,3 +30,9 @@ test("concurrent preparation and retries return one encrypted transaction; repri
  const stored=await service.get("alice",op.id);assert.equal(publicOperation(stored,now).quote!.canFund,false);assert.equal(publicOperation(stored,now).fundingAttempt!.hash,plans[0].hash);
  f.setAmount("5.02");await assert.rejects(()=>prepare.call(service,"alice",op.id,revision,build));assert.equal((await service.get("alice",op.id)).fundingAttempt!.hash,plans[0].hash);
 });
+
+test("client polling refreshes canonical TuCOP status after funding is reported",async()=>{
+ const {f,op,service}=await setup();await service.reportFunding("alice",op.id,"a".repeat(64));
+ f.mutatePayment(v=>({...v,status:"processing"}));assert.equal((await service.getForClient("alice",op.id)).state,"processing");
+ f.mutatePayment(v=>({...v,status:"completed"}));assert.equal((await service.getForClient("alice",op.id)).state,"paid");
+});
