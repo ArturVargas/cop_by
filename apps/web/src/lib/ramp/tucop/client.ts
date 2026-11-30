@@ -18,7 +18,7 @@ export class TucopClient {
     if(post&&(!options.idempotencyKey||!/^[-A-Za-z0-9_.:]{8,128}$/.test(options.idempotencyKey)))throw new Error("Missing TuCOP idempotency key");
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
     try{
-      const response=await (this.config.fetcher??fetch)(new URL(path,base),{method:post?"POST":"GET",headers:{"X-TuCOPRamp-Key":this.config.apiKey!,Accept:"application/json",...(post?{"Content-Type":"application/json","Idempotency-Key":options.idempotencyKey!}:{})},...(options.body!==undefined?{body:JSON.stringify(options.body)}:{}),cache:"no-store",redirect:"error",signal:controller.signal});
+      const response=await (this.config.fetcher??fetch)(new URL(path,base),{method:post?"POST":"GET",headers:{"X-TuCOPRamp-Key":this.config.apiKey!,Accept:"application/json",...(post?{"Content-Type":"application/json","Idempotency-Key":options.idempotencyKey!}:{})},...(options.body!==undefined?{body:JSON.stringify(options.body)}:{}),cache:"no-store",redirect:"manual",signal:controller.signal});
       let body:Record<string,unknown>;try{body=tucopObject(JSON.parse(new TextDecoder().decode(await readBytes(response,1048576))));}catch{return invalidTucop();}
       if(!response.ok){const code=typeof body.code==="string"&&/^[a-z0-9_]{1,80}$/.test(body.code)?body.code.toUpperCase():`HTTP_${response.status}`;throw new RampError(`TUCOP_${code}`,"TuCOP no pudo completar la solicitud.",response.status>=500?502:response.status,response.status===429||response.status>=500||body.code==="idempotency_in_progress");}
       return body;

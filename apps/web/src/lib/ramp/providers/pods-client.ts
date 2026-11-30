@@ -15,7 +15,7 @@ export class PodsClient {
     const url=new URL(path,base);for(const [key,value] of Object.entries(options.parameters??{})) url.searchParams.set(key,value);
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),this.config.timeoutMs??12000);
     try {
-      const response=await (this.config.fetcher??fetch)(url,{method:options.body===undefined?"GET":"POST",headers:{"x-api-key":this.config.apiKey,Accept:"application/json",...(options.body!==undefined?{"Content-Type":"application/json"}:{})},...(options.body!==undefined?{body:JSON.stringify(options.body)}:{}),cache:"no-store",signal:controller.signal,redirect:"error"});
+      const response=await (this.config.fetcher??fetch)(url,{method:options.body===undefined?"GET":"POST",headers:{"x-api-key":this.config.apiKey,Accept:"application/json",...(options.body!==undefined?{"Content-Type":"application/json"}:{})},...(options.body!==undefined?{body:JSON.stringify(options.body)}:{}),cache:"no-store",signal:controller.signal,redirect:"manual"});
       let body:Record<string,unknown>;
       try {body=podsObject(JSON.parse(new TextDecoder().decode(await readBytes(response,1_048_576))));}catch{return invalidPods();}
       if(!response.ok){const error=body.error&&typeof body.error==="object"?body.error as Record<string,unknown>:body;const code=typeof error.code==="string"&&/^[A-Z0-9_]{1,80}$/.test(error.code)?error.code:`HTTP_${response.status}`;throw new RampError(`PODS_${code}`,"Pods no pudo completar la solicitud.",response.status===429||response.status>=500?502:422,response.status===429||response.status>=500);}

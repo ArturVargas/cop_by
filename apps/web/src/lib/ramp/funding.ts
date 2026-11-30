@@ -25,7 +25,7 @@ export function buildRampFunding(operation:RampOperation,account:Account,balance
 export async function loadAndBuildRampFunding(operation:RampOperation,network:RampNetwork):Promise<FundingAttempt>{
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
  try{
-  const result=await fetch(`${network==="mainnet"?"https://horizon.stellar.org":"https://horizon-testnet.stellar.org"}/accounts/${operation.request.sourceAddress}`,{cache:"no-store",redirect:"error",signal:controller.signal});if(!result.ok)invalid("No pudimos consultar la cuenta Stellar. Reintenta.");
+  const result=await fetch(`${network==="mainnet"?"https://horizon.stellar.org":"https://horizon-testnet.stellar.org"}/accounts/${operation.request.sourceAddress}`,{cache:"no-store",redirect:"manual",signal:controller.signal});if(!result.ok)invalid("No pudimos consultar la cuenta Stellar. Reintenta.");
   const body=JSON.parse(new TextDecoder().decode(await readBytes(result,131072))),issuer=(network==="mainnet"?STELLAR_USDC_MAINNET:STELLAR_USDC_TESTNET).issuer;
   if(body.account_id!==operation.request.sourceAddress||typeof body.sequence!=="string"||!/^\d+$/.test(body.sequence)||!Array.isArray(body.balances))invalid();
   const credit=body.balances.find((v:any)=>v.asset_code==="USDC"&&v.asset_issuer===issuer&&v.is_authorized!==false);if(!credit)invalid("Tu cuenta necesita tener USDC habilitado.");

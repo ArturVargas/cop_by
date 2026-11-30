@@ -21,7 +21,7 @@ type Config={origin:string;network:RampNetwork;appId:string;environment:string;n
 function denied():never{throw new RampError("WALLET_PROOF_INVALID","No pudimos verificar la cuenta. Confirma el acceso de nuevo.",401);}
 async function account(network:RampNetwork,address:string):Promise<Account>{
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
- try{const result=await fetch(`${network==="mainnet"?"https://horizon.stellar.org":"https://horizon-testnet.stellar.org"}/accounts/${address}`,{cache:"no-store",redirect:"error",signal:controller.signal});if(!result.ok)denied();return JSON.parse(new TextDecoder().decode(await readBytes(result,131072))) as Account;}
+ try{const result=await fetch(`${network==="mainnet"?"https://horizon.stellar.org":"https://horizon-testnet.stellar.org"}/accounts/${address}`,{cache:"no-store",redirect:"manual",signal:controller.signal});if(!result.ok)denied();return JSON.parse(new TextDecoder().decode(await readBytes(result,131072))) as Account;}
  catch(error){if(error instanceof RampError)throw error;throw new RampError("WALLET_LOOKUP_FAILED","No pudimos consultar tu cuenta Stellar. Reintenta.",502,true);}finally{clearTimeout(timer);}
 }
 export class WalletSessions {
