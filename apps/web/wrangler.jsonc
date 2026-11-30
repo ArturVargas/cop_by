@@ -44,5 +44,13 @@
         }
       ]
     }
-  }
+  },
+  "d1_databases": [
+    {
+      "binding": "RAMP_DB",
+      "database_name": "copby-ramp-production",
+      "database_id": "e2984a6d-7e71-4851-a6e2-9080b059dde0",
+      "migrations_dir": "migrations/d1"
+    }
+  ]
 }
