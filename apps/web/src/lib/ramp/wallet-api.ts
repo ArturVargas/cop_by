@@ -13,7 +13,8 @@ export async function handleWalletRampRequest(request:Request,path:string[],opti
  try{
   const env=options.env??process.env,network=env.NEXT_PUBLIC_CAVOS_NETWORK==="mainnet"?"mainnet":"testnet";
   const expected=new URL(env.RAMP_WEB_ORIGIN??env.NEXT_PUBLIC_CAVOS_REDIRECT_URI??"http://localhost:3000/").origin;
-  if(new URL(request.url).origin!==expected||request.headers.get("sec-fetch-site")==="cross-site"||request.headers.has("origin")&&request.headers.get("origin")!==expected||request.method!=="GET"&&request.headers.get("origin")!==expected)fail("WRONG_ORIGIN","Abre COP By desde su dirección habitual.");
+  const incomingHost=request.headers.get("host")??new URL(request.url).host;
+  if(incomingHost.toLowerCase()!==new URL(expected).host.toLowerCase()||request.headers.get("sec-fetch-site")==="cross-site"||request.headers.has("origin")&&request.headers.get("origin")!==expected||request.method!=="GET"&&request.headers.get("origin")!==expected)fail("WRONG_ORIGIN","Abre COP By desde su dirección habitual.");
   if(!expected.startsWith("https://")&&!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(expected))fail("INVALID_ORIGIN_CONFIG","Configura una dirección HTTPS para pagos.",503);
   const route=path.join("/");
   if(route==="session"&&request.method==="DELETE"){const result=response({signedOut:true});result.headers.set("Set-Cookie",`${COOKIE}=; Path=/api/wallet-ramp; HttpOnly; SameSite=Strict; Max-Age=0${expected.startsWith("https:")?"; Secure":""}`);return result;}

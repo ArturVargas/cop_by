@@ -35,3 +35,11 @@ test("wallet logout clears the browser cookie even when payments are disabled",a
  const result=await handler(new Request(origin+"/api/wallet-ramp/session",{method:"DELETE",headers:{Origin:origin}}),["session"],{env:{RAMP_WALLET_ENABLED:"false",RAMP_WEB_ORIGIN:origin}});
  assert.equal(result.status,200);assert.match(result.headers.get("Set-Cookie")??"",/Max-Age=0/);
 });
+
+test("browser origin validation uses the incoming host when Next normalizes the internal request URL",async()=>{
+ const handler=(api as any).handleWalletRampRequest,env={RAMP_WALLET_ENABLED:"false",RAMP_WEB_ORIGIN:origin};
+ const normalized=new Request("http://localhost:3017/api/wallet-ramp/capabilities",{headers:{Host:"stellar.example"}});
+ assert.equal((await handler(normalized,["capabilities"],{env})).status,200);
+ const forged=new Request(origin+"/api/wallet-ramp/capabilities",{headers:{Host:"attacker.example"}});assert.equal((await handler(forged,["capabilities"],{env})).status,403);
+ const crossOrigin=new Request("http://localhost:3017/api/wallet-ramp/session",{method:"DELETE",headers:{Host:"stellar.example",Origin:"https://attacker.example"}});assert.equal((await handler(crossOrigin,["session"],{env})).status,403);
+});
