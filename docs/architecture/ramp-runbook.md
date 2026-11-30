@@ -176,7 +176,7 @@ D1 tests use an ephemeral local Cloudflare binding, never the remote database. T
 
 TuCOP local verification covers destination ownership/consent, concurrent acceptance, provider-id checkpoints, bounded recovery, dynamic amount refresh including quote replay, null terminal data, exact Stellar instructions and the published webhook-signature fixture. The updated production key passed a read-only check through the actual adapter and the local HTTP route. Final checks (before the wallet UI slice): 53 ramp tests, 22 Stellar tests, local D1 integration, type-check, local Next/D1 HTTP smoke and Cloudflare build passed. No TuCOP financial E2E test ran.
 
-Remaining external prerequisites: TuCOP sandbox key/linked business and controlled Stellar payment validation; Pods sandbox ramp access policy, production hosted-KYC enablement/return allowlist, remaining authenticated sandbox money-movement scenarios and Stellar hosted-KYC wallet-format/funding contract validation. Production deployment/D1/secrets and reconciliation configuration are recorded below. No live PIX payment was executed.
+Remaining external prerequisites: TuCOP sandbox key/linked business and controlled Stellar payment validation; Pods production hosted-KYC enablement/return allowlist and Stellar hosted-KYC wallet-format/funding contract validation. Pods staging access and the authenticated pBRL money-movement scenarios were verified on 2026-11-30. Production deployment/D1/secrets and reconciliation configuration are recorded below. No live PIX payment was executed.
 
 
 ## Wallet browser flow (2026-11-29)
@@ -214,7 +214,7 @@ Verification: 65 ramp tests, 29 Stellar/UI/signing tests, wallet-state regressio
 
 The dedicated staging key is saved only in ignored .env as PODS_SANDBOX_API_KEY; PODS_API_KEY was preserved. Authenticated sandbox preflight passed. Hosted KYC sandbox passed approval with brlaEnabled=true, final rejection, and retry/reset to approval. The first approved synthetic profile is 691866c0-785c-4c0f-9467-ea5f6a9a33b4. Staging rate headers advertise 10 requests per 60 seconds, so the runner paces requests at least 6.5 seconds apart and respects remaining/reset. The initial burst stopped at RATE_LIMIT_EXCEEDED; the approved profile was reused rather than replaced.
 
-The first pBRL onramp quote was blocked with SANDBOX_CUSTOMER_RESTRICTED. The current official sandbox guide identifies this as a customer access policy requiring Pods to check staging customer configuration. No pBRL mint/burn, PIX payout or refund scenario completed. Do not mark those tests green or retry until Pods lifts the policy. Resume the approved profile after enablement:
+The first pBRL onramp quote was blocked with SANDBOX_CUSTOMER_RESTRICTED on 2026-11-29. The official sandbox guide identifies this as a staging customer access policy. Pods reported the fix on 2026-11-30; the resumed run below confirmed the restriction was lifted and completed the sandbox settlement scenarios. To reuse the approved synthetic profile:
 
 ```sh
 # From apps/web, using ignored .env and Node22:
@@ -227,6 +227,29 @@ Hosted KYC return URL proposed for Pods allowlisting: https://stellar.copby.mone
 
 Pods account merging was not performed. Ask for the account identifiers and intended primary business before deciding; keep sandbox and production keys/data separate. No account credentials or KYC identities were migrated.
 
+
+## Pods sandbox fix verification (2026-11-30)
+
+After Pods reported its staging fix, the existing runner completed with exit 0 and complete/passed using the dedicated sandbox key and https://staging-api.pods.finance. The previously approved synthetic profile was reused; no production key fallback was possible. SANDBOX_CUSTOMER_RESTRICTED no longer blocked quotes. No application code changes were required.
+
+Verified outcomes:
+
+- Approved KYC resumed with brlaEnabled=true; separate synthetic profiles passed final rejection and retry/reset to approval.
+- BRL onramp quote and 1 pBRL mint reached fulfilled.
+- A duplicate confirmation was rejected with PAYMENT_STATE_CONFLICT.
+- Four offramp failures reached failed with the expected codes: PROVIDER_REJECTED, THIRD_PARTY_PAYOUT, KYC_REJECTED and AMOUNT_MISMATCH.
+- The 1 pBRL offramp burn reached fulfilled.
+- An onramp confirmed with null payer KYC reached refunded with THIRD_PARTY_PAYER.
+
+Independent eth_getTransactionReceipt reads at https://sepolia.base.org confirmed chain 84532 and status 0x1 for all three settlement transactions. The pBRL contract emitted ERC-20 Transfers from/to the zero address for mint/burn, each exactly 10^18 base units. The refund receipt succeeded and contained a pBRL contract log without a mint Transfer. No real PIX or Stellar USDC transfer occurred; this does not establish the Stellar corridor or production hosted-KYC eligibility.
+
+| Scenario | Quote | Base Sepolia transaction |
+| --- | --- | --- |
+| pbrl_mint | 6600e7f6-95e9-424d-9d2a-2d0dd1ae5047 | 0xd4efaefbcb5649aa888a95f20b2347267d5f10a5d1c11960901c58dc519ddd2b |
+| pbrl_redeem | 4a749037-311f-4629-8d6b-e2952c8f761c | 0x15b8d6c58549986ce760c1107e1e8c70fdcd5f8d1e02f4fb72bce0c01262ed9f |
+| payer_mismatch_refund | b21c7987-7760-42eb-b4df-264ff189e3f0 | 0x5a11d56fd3ff19cc884646c503e134adaff86fbd4d5b701b3ea897fb8580024b |
+
+Production TuCOP settings, Pods disabled flags and the five-minute production reconciler were unchanged. Staging requests remained paced for the observed 10-per-minute limit. The runner still does not wait fifteen minutes to verify expiry; expiry handling remains fixture-tested.
 
 ## Production rollout record (2026-11-30)
 
