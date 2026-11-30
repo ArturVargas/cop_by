@@ -42,12 +42,13 @@ try {
         import { createRoot } from "react-dom/client";
         import { useState } from "react";
         import { StellarWalletProvider, useStellarWallet } from "./src/hooks/use-stellar-wallet";
+        import { StellarHome } from "./src/components/stellar-home";
         const source = "GANTUVPE7JSXMMZHEOHWAWBJY5BIKDW2KYYI2ELBWBRC2TL7THMT6Z5I";
         const destination = "GBIMQFMFVQ2JGNSKL6RGPBYW3MCV7WTUEMOEBB44EAVMKRXBZW7VROGR";
         const state = { balance: "20", fail: false, defer: false, failSetup: false };
         const wallet = {
           chain: "stellar", status: "ready", address: source,
-          create: async () => {},
+          create: async () => { state.createCalls = (state.createCalls ?? 0) + 1; if (state.failCreate) throw new Error("Request failed with status code 404"); window.__cavos.wallet.status = "ready"; },
           addTrustline: async () => { if (state.failSetup) throw new Error("change_trust low reserve"); },
           tokenBalance: async () => {
             if (state.defer) return new Promise(resolve => { state.resolve = resolve; });
@@ -60,7 +61,7 @@ try {
         function App() {
           const [, setRevision] = useState(0);
           state.render = () => setRevision(value => value + 1);
-          return <StellarWalletProvider><Consumer name="a"/><Consumer name="b"/></StellarWalletProvider>;
+          return <StellarWalletProvider><Consumer name="a"/><Consumer name="b"/>{state.home && <StellarHome/>}</StellarWalletProvider>;
         }
         const assert = (value, message) => { if (!value) throw new Error(message); };
         const wait = async (predicate) => {
@@ -92,8 +93,20 @@ try {
           try { await state.a.ensureAccountAndTrustline(); } catch { rejected = true; }
           await settle(); assert(rejected && !state.b.trustlineReady, "Failed setup was mistaken for readiness");
           assert(!state.b.bootstrapError?.includes("change_trust"), "Setup error exposed SDK internals");
+          state.failSetup = false; state.failCreate = true; state.createCalls = 0; state.home = true;
+          localStorage.setItem("cop_by_onboarding_seen", "true");
+          window.__cavos.wallet = { ...wallet, address: destination, status: "undeployed" }; state.render();
+          await wait(() => state.createCalls > 0); await new Promise(resolve => setTimeout(resolve, 100));
+          assert(state.createCalls === 1, "Failed automatic setup retried " + state.createCalls + " times");
+          assert(state.b.bootstrapError && !state.b.bootstrapping, "Failed setup did not settle into a retryable error");
+          const prepare = () => Array.from(host.querySelectorAll("button")).find(button => button.textContent === "Preparar cuenta");
+          prepare().click(); await wait(() => state.createCalls === 2 && !state.b.bootstrapping);
+          await new Promise(resolve => setTimeout(resolve, 100));
+          assert(state.createCalls === 2, "A failed manual retry restarted automatic setup");
+          state.failCreate = false; prepare().click(); await wait(() => state.b.trustlineReady);
+          await settle(); assert(state.createCalls === 3, "Successful manual setup was repeated");
           root.unmount();
-          await fetch("/result", {method:"POST",body:JSON.stringify({ok:true,checked:["shared balance","offline retention","retry","request order","account switch","zero balance","setup success/failure"]})});
+          await fetch("/result", {method:"POST",body:JSON.stringify({ok:true,checked:["shared balance","offline retention","retry","request order","account switch","zero balance","setup success/failure","bounded automatic setup","explicit manual retry"]})});
         } catch (error) {
           root.unmount();
           await fetch("/result", {method:"POST",body:JSON.stringify({ok:false,error:String(error)})});
@@ -106,6 +119,10 @@ try {
     plugins: [{ name: "cavos-fixture", setup(build) {
       build.onResolve({filter: /^@cavos\/kit\/react$/}, () => ({path: "cavos", namespace: "fixture"}));
       build.onLoad({filter: /.*/, namespace: "fixture"}, () => ({contents: "export const useCavos = () => window.__cavos;", loader: "js"}));
+      build.onResolve({filter: /^@\/components\/(stellar-receive|stellar-spend|send-usdc-panel)$/}, () => ({path: "panels", namespace: "panels"}));
+      build.onLoad({filter: /.*/, namespace: "panels"}, () => ({contents: "export const StellarReceivePanel = () => null; export const StellarSpendPanel = () => null; export const SendUsdcPanel = () => null;", loader: "js"}));
+      build.onResolve({filter: /^next\/link$/}, () => ({path: "link", namespace: "link"}));
+      build.onLoad({filter: /.*/, namespace: "link"}, () => ({contents: "export default function Link({children}) { return children; }", loader: "js"}));
     }}],
     jsx: "automatic",
     outfile: join(directory, "test.js"),
@@ -131,5 +148,5 @@ try {
     await closed;
   }
   await new Promise((resolve) => server.close(resolve));
-  await rm(directory, { recursive: true, force: true });
+  await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }

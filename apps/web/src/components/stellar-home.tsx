@@ -62,7 +62,7 @@ export function StellarHome() {
   }, []);
 
   useEffect(() => {
-    if (status === "undeployed" || (status === "ready" && !trustlineReady && !balanceError && !bootstrapError)) {
+    if (!bootstrapError && (status === "undeployed" || (status === "ready" && !trustlineReady && !balanceError))) {
       void ensureAccountAndTrustline().catch(() => undefined);
     }
   }, [balanceError, bootstrapError, ensureAccountAndTrustline, status, trustlineReady]);
