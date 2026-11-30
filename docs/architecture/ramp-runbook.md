@@ -1,15 +1,15 @@
 # Stellar → PIX backend runbook
 
-This branch adds a private integration backend, not a PIX button or a customer-facing Cavos auth flow. It does not sign transactions or enable live payouts. Cloudflare D1 is now the ramp database; the earlier Postgres ramp implementation/migration was replaced before deployment. Legacy Celo APIs retain their own Neon dependency.
+This branch adds a wallet-authenticated Gastar flow for TuCOP pay, alongside the private Pods/administrator integration API. Cavos signs only after explicit user confirmation; the browser flow is disabled by default and the configured app remains on Stellar Testnet/development. No live payouts are enabled. Cloudflare D1 is now the ramp database; the earlier Postgres ramp implementation/migration was replaced before deployment. Legacy Celo APIs retain their own Neon dependency.
 
 ## Current resources and observed connectivity
 
 - Branch: codex/backend-pix-pods.
 - Cloudflare staging database: **copby-ramp-staging**, id **1d5067ab-4193-4329-8029-8767ad8833c1**, binding **RAMP_DB** under Wrangler environment **staging**.
-- D1 migrations 0001_ramp.sql, 0002_kyc.sql and 0003_tucop_destinations.sql have been applied to that staging database. No user profiles, payouts or real payment data were inserted remotely.
+- D1 migrations 0001_ramp.sql, 0002_kyc.sql and 0003_tucop_destinations.sql and 0004_wallet_challenges.sql have been applied to that staging database. No user profiles, payouts or real payment data were inserted remotely.
 - No Worker/app deployment or production route change was performed. The existing stellar.copby.money app has not received these backend changes.
 - On 2026-11-27, the configured key was accepted by `GET https://api.pods.finance/api/v1/limits` for the public documentation example address (HTTP 200). Public `/health` also returned 200.
-- An empty `POST /v2/swap/status/sandbox/confirmed` at that host returned **404 NOT_FOUND**. The sandbox runner stopped at preflight with SANDBOX_UNAVAILABLE, before creating any profile/quote. This does not prove that the key itself has a staging or production label; it proves the tested host/key combination did not expose that sandbox route. Pods must supply/enable the appropriate environment.
+- An empty `POST /v2/swap/status/sandbox/confirmed` at that host returned **404 NOT_FOUND**. The sandbox runner stopped at preflight with SANDBOX_UNAVAILABLE, before creating any profile/quote. This does not prove that the key itself has a staging or production label; it proves the tested host/key combination did not expose that sandbox route. This was the historical production-host probe; Pods later confirmed the separate staging host on 2026-11-29, as recorded below.
 
 ## D1 setup and local development
 
@@ -30,7 +30,7 @@ Server variables are listed in .env.template. Existing local secrets in .env are
 
 ## Private API and identity boundary
 
-All private requests require Authorization: Bearer RAMP_INTERNAL_API_TOKEN. Customer endpoints also require X-Ramp-Customer-Id supplied by a trusted server. These are administrator integration credentials, not a Cavos login verifier. The next customer-facing slice must bridge a verified Cavos session and verified wallet ownership to this principal. Never embed the integration token in the browser.
+All private requests require Authorization: Bearer RAMP_INTERNAL_API_TOKEN. Customer endpoints also require X-Ramp-Customer-Id supplied by a trusted server. These are administrator integration credentials, not a Cavos login verifier. The browser flow uses a separate wallet-control proof and derived customer id; it never receives this administrator token. Pods hosted KYC browser access remains a separate integration. Never embed the integration token in the browser.
 
 | Method | Path under /api/ramp | Purpose |
 | --- | --- | --- |
@@ -124,7 +124,7 @@ Production requires network mainnet; sandbox requires testnet. COP amounts are w
 
 The service reserves acceptance before network calls, keeps the exact payment idempotency key/body on retries, and checkpoints the provider id before fetching deposit instructions. A failed follow-up GET cannot lose that id or trigger a new payment. Recover known ids by GET. Only canonical creating resumes the exact same POST/key/body, with the same id checked; unknown outcomes and creating resumption only retry inside 23 hours. Beyond that window, operator/provider review is required rather than a new idempotency key.
 
-Refresh the operation immediately before constructing a client transaction; idempotent quote replays and reads also refresh accepted unfunded payments. Use the exact latest funding.amount and validated network/assetIssuer plus G destination with memo, or the matching memolessDestination alternative. The backend does not build/sign XDR or execute the consumer commission. consumerFeeWallet may be 0x as confirmed by the user; it stays separate metadata. The current G-only P2P helper is insufficient for this payment. A future Cavos payment flow must explicitly support the memo/M destination and a separately reviewed fee flow.
+Refresh the operation immediately before constructing a client transaction; idempotent quote replays and reads also refresh accepted unfunded payments. Use the exact latest funding.amount and validated network/assetIssuer plus G destination with memo, or the matching memolessDestination alternative. The backend does not build/sign XDR or execute the consumer commission. consumerFeeWallet may be 0x as confirmed by the user; it stays separate metadata. The current G-only P2P helper is insufficient for this payment. The dedicated ramp builder now supports the validated memo/M destination and a same-transaction USDC consumer fee only to a valid Stellar G account. A positive fee directed to 0x is rejected before signing; metadata acceptance does not make that address executable on Stellar.
 
 TuCOP deposit amount may change while awaiting_funds without changing the state. Fund only before the exposed cutoff (28 minutes from creation), and never infer expiry/payout from a local timer or reported hash. TuCOP normally cancels unfunded payments after 30 minutes, subject to its chain-read rules. Canonical canceled maps to expired with providerStatus canceled and error_code preserved as failureCode. completed maps to paid and a later refunded is retained. Failed/canceled responses with null deposit/amounts still reconcile. No TuCOP PIX receipt-pending promise is inferred from the Pods schema.
 
@@ -153,7 +153,7 @@ pnpm test:pods:sandbox -- --probe
 
 The command uses an empty confirmation POST and expects VALIDATION_ERROR from an existing sandbox route. NOT_FOUND/auth/transport failures block the full run. A passing probe checks route availability, not hosted-KYC account enablement or successful settlement.
 
-Once Pods provides/enables the confirmed staging URL, set PODS_SANDBOX_ENABLED=true, PODS_SANDBOX_API_BASE_URL=<confirmed URL> and the corresponding PODS_API_KEY in the local ignored .env, then:
+Pods confirmed https://staging-api.pods.finance on 2026-11-29. Set PODS_SANDBOX_ENABLED=true, PODS_SANDBOX_API_BASE_URL=https://staging-api.pods.finance and the dedicated PODS_SANDBOX_API_KEY in ignored .env. The runner never falls back to PODS_API_KEY or the production host. Then:
 
 ```sh
 pnpm test:pods:sandbox
@@ -174,6 +174,55 @@ pnpm --filter web cf:build
 
 D1 tests use an ephemeral local Cloudflare binding, never the remote database. They cover concurrent idempotency/CAS, trigger audit, encrypted snapshots, customer isolation, webhook deduplication, failed-provider queue rotation, identity uniqueness and profile reassignment rejection. An additional local Next/D1 HTTP smoke covered private auth, persisted mock quote, acceptance and cross-customer 404.
 
-TuCOP local verification covers destination ownership/consent, concurrent acceptance, provider-id checkpoints, bounded recovery, dynamic amount refresh including quote replay, null terminal data, exact Stellar instructions and the published webhook-signature fixture. The updated production key passed a read-only check through the actual adapter and the local HTTP route. Final checks: 53 ramp tests, 22 Stellar tests, local D1 integration, type-check, local Next/D1 HTTP smoke and Cloudflare build passed. No TuCOP financial E2E test ran.
+TuCOP local verification covers destination ownership/consent, concurrent acceptance, provider-id checkpoints, bounded recovery, dynamic amount refresh including quote replay, null terminal data, exact Stellar instructions and the published webhook-signature fixture. The updated production key passed a read-only check through the actual adapter and the local HTTP route. Final checks (before the wallet UI slice): 53 ramp tests, 22 Stellar tests, local D1 integration, type-check, local Next/D1 HTTP smoke and Cloudflare build passed. No TuCOP financial E2E test ran.
 
-Remaining external prerequisites: TuCOP sandbox key/linked business and controlled Stellar payment validation; Pods sandbox access, hosted-KYC enablement/return allowlist, full authenticated sandbox run, Stellar contract validation, verified Cavos session integration, production D1/secrets and scheduled reconciliation. No production Worker deployment or live PIX payment was executed.
+Remaining external prerequisites: TuCOP sandbox key/linked business and controlled Stellar payment validation; Pods sandbox ramp access policy, production hosted-KYC enablement/return allowlist, remaining authenticated sandbox money-movement scenarios, Stellar hosted-KYC wallet-format/funding contract validation, production wallet-flow enablement/D1/secrets and scheduled reconciliation. No production Worker deployment or live PIX payment was executed.
+
+
+## Wallet browser flow (2026-11-29)
+
+Gastar now implements TuCOP PIX/BRL and Bre-B/COP: register destination, display holder/name/bank/document last four, explicitly confirm the current holder revision, quote fiat amount, accept the same quote, review fresh exact USDC deposit and total, sign with Cavos and follow canonical provider status. A changed holder revision clears consent and renews the confirmation idempotency key. An unresolved saved payment blocks a new entry form until its outcome is read. Browser storage contains only the operation id or quote idempotency key, scoped to wallet/network; no CPF, recipient key, provider key or signed envelope is stored there.
+
+Set server-only RAMP_WALLET_ENABLED=true only after environment readiness. RAMP_WEB_ORIGIN must be the exact HTTPS app origin (localhost HTTP is allowed for local development). Capability checks fail closed for disabled providers or a mismatch between the wallet's Stellar network and TuCOP's environment. Current Cavos variables remain testnet/development; no key/network switch was made.
+
+| Method | Path under /api/wallet-ramp | Purpose |
+| --- | --- | --- |
+| GET | /capabilities | Availability for the app's configured network; no credentials exposed |
+| POST | /challenge | Single-use, origin/app/environment/network/account-bound five-minute challenge |
+| POST | /session | Verify Cavos-prefixed Ed25519 proof and Horizon signing authority; set cookie |
+| GET / DELETE | /session | Read short-lived session/CSRF or clear cookie |
+| POST | /destinations | Create owned TuCOP third-party destination |
+| GET | /destinations/:id | Refresh holder data and revision |
+| POST | /destinations/:id/confirm | Confirm displayed revision |
+| POST | /quotes | Create owned TuCOP quote with server-derived wallet/network/provider |
+| GET | /quotes/:key | Recover an unknown quote outcome without another creation POST |
+| GET | /operations/:id | Owned operation; canonical reads after acceptance, including submitted/processing states |
+| POST | /operations/:id/accept | Create/recover the same provider payment |
+| POST | /operations/:id/prepare | Reserve/reuse one exact unsigned inner XDR before signing |
+| POST | /operations/:id/funding | Report hash without treating it as payout proof |
+| POST | /operations/:id/reconcile | Explicit recovery/status reconciliation |
+
+Authentication establishes control of the Stellar wallet, not a separately verified Cavos user/JWT or an applicant's legal identity. The installed Cavos hook exposes signMessage, not a server-verifiable identity token. Verify its exact Cavos domain prefix and an on-chain Ed25519 signer whose weight meets all account thresholds. Consume the D1 challenge atomically. Encrypted HttpOnly SameSite Strict cookie lasts 15 minutes and is bound to origin, app, environment and network; HTTPS adds Secure. Mutations require matching Origin and session CSRF. Host validation uses the incoming Host header (or URL host when absent), because Next may normalize the internal URL to localhost behind a server/proxy; foreign Host/Origin values are rejected. Customer id, source wallet and network come from that proof, never browser headers. The administrator token stays server-side in the facade.
+
+The server checks the latest funding revision and spendable USDC (including selling liabilities), builds classic payment with validated M or G+exact memo and optional Stellar consumer fee, and atomically persists one unsigned XDR/hash/expiry in the encrypted operation. UI reload/timeout retries reuse that same inner transaction; expiry or repricing blocks signing rather than creating a fresh debit. SignXdr output must preserve the reviewed transaction hash/source. The existing sponsored classic relay is used; no SAC/claimable/paid fallback. Logout invalidates signing synchronously before awaiting cookie cleanup, and the relay checks again immediately before submit, after awaiting its fee source.
+
+A relay result awaiting a failed hash-report request has its own local pending-registration notice. It never invents funding_reported. Every canonical terminal state clears that notice; pending/processing never says completed. Polling is single-flight and fenced by active operation/version/account; accepted provider ids query canonical status even after funding was reported. A failed or expired prepared transaction requires status/support review before another debit.
+
+Verification: 65 ramp tests, 29 Stellar/UI/signing tests, wallet-state regression, local D1/workerd integration, Next/D1 HTTP smoke and Cloudflare build passed. Browser fixture flow exercised holder document-only change/new confirmation key, saved-reference remount recovery, exact signed envelope, lost report and automatic processing-to-paid, with desktop/mobile overflow checks. Screenshots are explicitly labeled simulated local responses; no actual wallet/provider financial E2E is claimed. Independent reviewer scored the final logout and terminal-state fixes resolved. Existing design tokens/components were preserved; no redesign or deployment occurred.
+
+## Confirmed Pods staging evidence (2026-11-29)
+
+The dedicated staging key is saved only in ignored .env as PODS_SANDBOX_API_KEY; PODS_API_KEY was preserved. Authenticated sandbox preflight passed. Hosted KYC sandbox passed approval with brlaEnabled=true, final rejection, and retry/reset to approval. The first approved synthetic profile is 691866c0-785c-4c0f-9467-ea5f6a9a33b4. Staging rate headers advertise 10 requests per 60 seconds, so the runner paces requests at least 6.5 seconds apart and respects remaining/reset. The initial burst stopped at RATE_LIMIT_EXCEEDED; the approved profile was reused rather than replaced.
+
+The first pBRL onramp quote was blocked with SANDBOX_CUSTOMER_RESTRICTED. The current official sandbox guide identifies this as a customer access policy requiring Pods to check staging customer configuration. No pBRL mint/burn, PIX payout or refund scenario completed. Do not mark those tests green or retry until Pods lifts the policy. Resume the approved profile after enablement:
+
+```sh
+# From apps/web, using ignored .env and Node22:
+node --env-file=.env scripts/test-pods-sandbox.mjs --resume-approved 691866c0-785c-4c0f-9467-ea5f6a9a33b4
+```
+
+The runner's secondary rejection/reset identities use separate test wallets. It logs only scenario/status/opaque ids/testnet hashes; no CPF, email, links or key. This pBRL/Base Sepolia validation does not verify the Stellar USDC corridor.
+
+Hosted KYC return URL proposed for Pods allowlisting: https://stellar.copby.money/ (existing app root, exact HTTPS origin/path). A return alone never approves KYC; status polling remains authoritative. Production hosted KYC requires Pods enablement. Their current hosted-KYC guide lists EVM/Solana wallet addresses, so ask them to confirm Stellar G support before creating an actual Stellar applicant.
+
+Pods account merging was not performed. Ask for the account identifiers and intended primary business before deciding; keep sandbox and production keys/data separate. No account credentials or KYC identities were migrated.

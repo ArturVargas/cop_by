@@ -3,14 +3,14 @@
 Date: 2026-11-27. Branch: codex/backend-pix-pods. Operational details and current resources: ramp-runbook.md.
 
 ## Confirmed scope
-USDC from a Cavos Stellar wallet pays BRL via PIX. Pods and TuCOP implement the same operation service; TuCOP uses pay with the integrator’s own verified provider account. Signing stays on the user's device. This branch builds private integration APIs and an official sandbox runner; it does not expose them directly to browser users or enable live funds.
+USDC from a Cavos Stellar wallet pays BRL via PIX. Pods and TuCOP implement the same operation service; TuCOP uses pay with the integrator’s own verified provider account. Signing stays on the user's device. This branch builds private integration APIs and an official sandbox runner; a separate wallet-proof browser facade now exposes the TuCOP flow behind a disabled-by-default capability gate. It does not enable live funds.
 
 ## Architecture
 Next.js Route Handlers on Cloudflare/OpenNext with Cloudflare D1 persistence. D1 replaces the initial unused ramp Postgres implementation to respect the user's all-Cloudflare hosting choice. No remote ramp data needed migration. The legacy Celo APIs keep their separate Neon dependency.
 
 The provider id is stored on each operation, so changing the default cannot reroute in-flight payments. A small provider interface handles quotes, funding instructions, status and webhook verification. TuCOP prepares a payment only at acceptance; quotes alone never expose executable funding. TuCOP is disabled unless explicitly configured for the matching key/network environment. Mock returns simulation-only instructions with no executable destination. Official pBRL sandbox uses a separate test client because its Base Sepolia chain, token, decimals and settlement mechanics differ from Stellar.
 
-The private API uses server-only Bearer RAMP_INTERNAL_API_TOKEN and a trusted X-Ramp-Customer-Id. This is an administrator integration principal, not end-user authentication. Customer-facing access still requires verified Cavos identity and wallet ownership. Never put the integration token in a browser.
+The private API uses server-only Bearer RAMP_INTERNAL_API_TOKEN and a trusted X-Ramp-Customer-Id. This is an administrator integration principal, not end-user authentication. The browser facade proves Stellar wallet control with a single-use Cavos-prefixed signature, derives customer ownership and uses an origin/CSRF-bound session; it does not claim to verify a Cavos identity JWT. Never put the integration token in a browser.
 
 ## Data and sources of truth
 Pods owns KYC, currency capability, limits, quotes and canonical settlement status. Stellar owns actual funding. D1 owns application idempotency, operation snapshots, audit revisions, KYC ownership associations, customer-owned TuCOP destination confirmations and webhook inbox. A reported hash or ACTION_UPDATE success is not evidence of payout; query the quote status.
@@ -42,11 +42,11 @@ TuCOP webhooks use Standard Webhooks, distinct from Pods: raw bytes, decoded whs
 
 ## Readiness boundaries
 - Dedicated D1 staging database and migrations exist. No production Worker deploy or production D1 binding was added.
-- API key accepted a limits query at api.pods.finance; sandbox confirmation route returned404 there. Full authenticated staging scenarios remain unexecuted until Pods enables/provides that environment.
+- API key accepted a limits query at api.pods.finance; sandbox confirmation route returned404 there. The separate staging host was confirmed on 2026-11-29; KYC scenarios passed there, while ramp quotes remain blocked by staging customer policy.
 - Hosted KYC requires account enablement and return URL allowlisting. The current currency-unlock schema is USD-only; hosted BRL readiness is checked through brlaEnabled.
 - Stellar token identifier, KYC wallet support, mainnet funding response and third-party payout support need credentialed validation. Keep live Stellar disabled.
 - BR Code amountOut pricing and abnormal/late funding need an explicit product flow before advertising them.
-- Verified Cavos sessions, production secrets/database, scheduled reconciliation and real-corridor verification remain prerequisites for customer-facing payments.
+- Production enablement/review of the wallet-proof facade, production secrets/database, scheduled reconciliation and real-corridor verification remain prerequisites for live customer payments.
 
 ## Primary sources
 - https://admin.ramp.tucop.xyz/docs/own-provider-account
@@ -64,3 +64,8 @@ TuCOP webhooks use Standard Webhooks, distinct from Pods: raw bytes, decoded whs
 - https://docs.pods.finance/openapi.yaml
 - https://developers.cloudflare.com/d1/worker-api/prepared-statements/
 - https://opennext.js.org/cloudflare/bindings
+
+
+Wallet UI delivery on 2026-11-29: Gastar now uses /api/wallet-ramp, keeps all provider/admin secrets server-side, and signs one persisted classic Stellar inner transaction only after user review. Account/logout generation cancels signing before async cleanup and immediately before relay submission. Canonical provider state remains the payout source of truth. See the runbook for endpoint/session/recovery details and simulated browser verification.
+
+Pods staging update: https://staging-api.pods.finance and a dedicated sandbox key passed preflight and hosted KYC approval/rejection/reset scenarios. Money-movement quotes are blocked by SANDBOX_CUSTOMER_RESTRICTED; no pBRL settlement or Stellar financial E2E is established. Test runner isolates staging from PODS_API_KEY and respects the observed 10-per-minute budget. The business account merge and production hosted-KYC enablement/return allowlist remain provider/user decisions.
