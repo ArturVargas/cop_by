@@ -1,3 +1,4 @@
+import type { TucopPayLimits } from "./tucop-pay-limits";
 import type { publicOperation } from "./ramp/service";
 import type { FundingAttempt,RampNetwork } from "./ramp/types";
 export type WalletRampOperation=ReturnType<typeof publicOperation>;
@@ -15,6 +16,7 @@ export class WalletRampClient {
   }catch(error){if(error instanceof WalletRampError)throw error;throw new WalletRampError("CONNECTION_FAILED","No pudimos confirmar el resultado. Consulta el estado antes de repetir el pago.",502);}finally{clearTimeout(timer);}
  }
  capability(){return this.request<RampCapability>("capabilities");}
+ payLimits(currency:"BRL"|"COP"){return this.request<TucopPayLimits>("limits?currency="+currency);}
  async authenticate(wallet:RampSigningWallet,network:RampNetwork){
   type Session={address:string;network:RampNetwork;csrf:string;expiresAt:number};let session:Session|null=null;
   try{session=await this.request<Session>("session");}catch(error){if(!(error instanceof WalletRampError)||!["UNAUTHORIZED","WALLET_PROOF_INVALID"].includes(error.code))throw error;}

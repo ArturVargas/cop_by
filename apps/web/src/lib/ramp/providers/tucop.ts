@@ -7,6 +7,7 @@ import { TucopClient,invalidTucop,tucopObject,tucopText,tucopId } from "../tucop
 import type { TucopDestinations } from "../tucop/destinations";
 import { checkStellarAccount,type StellarAccountCheck } from "../tucop/stellar-account";
 import { verifyTucopWebhook } from "../tucop/webhook";
+import { tucopAmountError } from "@/lib/tucop-pay-limits";
 
 type Options={client:TucopClient;destinations:TucopDestinations;loadAccount?:StellarAccountCheck};
 function money(value:unknown,asset:string,decimals=7):string{const m=tucopObject(value);if(m.asset!==asset)return invalidTucop();const amount=tucopText(m.amount,48);try{return unitsToAmount(amountToUnits(amount,decimals),decimals);}catch{return invalidTucop();}}
@@ -21,7 +22,8 @@ export class TucopRampProvider implements RampProvider {
   private totals(source:string,fees:RampFee[]){return unitsToAmount(amountToUnits(source,7)+amountToUnits(fees.find(f=>f.kind==="consumer")?.amount??"0",7),7);}
   async createQuote(input:QuoteRequest,context?:ProviderContext):Promise<RampQuote>{
     const request=this.request(input);if(!context)throw new Error("TuCOP quote requires an owned operation context");
-    await this.options!.client.account(request.currency);
+    const [limits]=await Promise.all([this.options!.client.payLimits(request.currency),this.options!.client.account(request.currency)]),amountError=tucopAmountError(request.amount,request.currency,limits);
+    if(amountError)throw new RampError(amountToUnits(request.amount,2)<amountToUnits(limits.minimum,2)?"TUCOP_AMOUNT_BELOW_MINIMUM":"TUCOP_PAY_LIMIT_EXCEEDED",amountError,422);
     const destination=await this.options!.destinations.requireConfirmed(context.customerId,request.destinationId,request.currency);
     const body=await this.options!.client.request("/ramp/quotes",{body:{product:"pay",destination_id:destination.externalId,destination_amount:{amount:request.amount,asset:request.currency}},idempotencyKey:context.idempotencyKey});
     if(body.product!=="pay"||tucopId(body.destination_id,"dst")!==destination.externalId||money(body.destination_amount,request.currency,2)!==request.amount)return invalidTucop();

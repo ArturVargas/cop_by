@@ -25,6 +25,12 @@ export async function handleWalletRampRequest(request:Request,path:string[],opti
   const runtime=await (options.runtime?.()??createRampRuntime(env));
   const capability=runtime.providers.tucop?.capability();const available=!!capability?.available&&capability.networks.includes(network);
   if(route==="capabilities"&&request.method==="GET")return response({enabled:available,network,reason:available?null:"NETWORK_UNAVAILABLE"});
+  if(route==="limits"&&request.method==="GET"){
+   if(!available||!runtime.tucop)fail("NETWORK_UNAVAILABLE","Los pagos bancarios no están disponibles en esta red.",503);
+   const query=new URL(request.url).searchParams,currency=query.get("currency");
+   if(query.getAll("currency").length!==1||!["BRL","COP"].includes(currency??"")||[...query.keys()].some(key=>key!=="currency"))fail("INVALID_CURRENCY","Elige BRL o COP.",400);
+   return response(await runtime.tucop.client.payLimits(currency as "BRL"|"COP"));
+  }
   const sessions=runtime.walletSessions;if(!sessions)fail("WALLET_AUTH_UNAVAILABLE","El acceso a pagos todavía no está disponible.",503);
   if(route==="challenge"&&request.method==="POST"){
    if(!available)fail("NETWORK_UNAVAILABLE","Los pagos bancarios no están disponibles en esta red.",503);

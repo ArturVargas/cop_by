@@ -1,6 +1,8 @@
 import { readBytes } from "../body";
 import { RampError } from "../errors";
 import type { FiatCurrency } from "../types";
+import { amountToUnits,unitsToAmount } from "../domain";
+import { formatTucopAmount,type TucopPayLimits } from "@/lib/tucop-pay-limits";
 export type TucopConfig={apiKey?:string;environment:"sandbox"|"production";baseUrl?:string;enabled?:boolean;webhookSecret?:string;fetcher?:typeof fetch;now?:()=>number};
 export function invalidTucop():never{throw new RampError("TUCOP_INVALID_RESPONSE","TuCOP respondió con datos distintos al contrato esperado.",502);}
 export function tucopObject(v:unknown):Record<string,unknown>{if(!v||typeof v!=="object"||Array.isArray(v))return invalidTucop();return v as Record<string,unknown>;}
@@ -20,9 +22,20 @@ export class TucopClient {
     try{
       const response=await (this.config.fetcher??fetch)(new URL(path,base),{method:post?"POST":"GET",headers:{"X-TuCOPRamp-Key":this.config.apiKey!,Accept:"application/json",...(post?{"Content-Type":"application/json","Idempotency-Key":options.idempotencyKey!}:{})},...(options.body!==undefined?{body:JSON.stringify(options.body)}:{}),cache:"no-store",redirect:"manual",signal:controller.signal});
       let body:Record<string,unknown>;try{body=tucopObject(JSON.parse(new TextDecoder().decode(await readBytes(response,1048576))));}catch{return invalidTucop();}
-      if(!response.ok){const code=typeof body.code==="string"&&/^[a-z0-9_]{1,80}$/.test(body.code)?body.code.toUpperCase():`HTTP_${response.status}`;throw new RampError(`TUCOP_${code}`,"TuCOP no pudo completar la solicitud.",response.status>=500?502:response.status,response.status===429||response.status>=500||body.code==="idempotency_in_progress");}
+      if(!response.ok){const code=typeof body.code==="string"&&/^[a-z0-9_]{1,80}$/.test(body.code)?body.code.toUpperCase():`HTTP_${response.status}`;let message="TuCOP no pudo completar la solicitud.";
+        if(code==="AMOUNT_BELOW_MINIMUM"){message="El monto está por debajo del mínimo de TuCOP.";try{const minimum=tucopObject(body.minimum),currency=minimum.asset;if(currency==="COP"||currency==="BRL"||currency==="MXN"){const amount=unitsToAmount(amountToUnits(tucopText(minimum.amount,48),2),2);message=`El mínimo para este pago es ${formatTucopAmount(amount,currency)}.`;}}catch{ /* Retain the sanitized fallback for malformed provider metadata. */ }}
+        if(code==="PAY_LIMIT_EXCEEDED")message="El monto supera un límite de TuCOP. Reduce el importe o consulta soporte.";
+        throw new RampError(`TUCOP_${code}`,message,response.status>=500?502:response.status,response.status===429||response.status>=500||body.code==="idempotency_in_progress");}
       return body;
     }catch(error){if(error instanceof RampError)throw error;throw new RampError(controller.signal.aborted?"TUCOP_TIMEOUT":"TUCOP_UNAVAILABLE","No pudimos consultar TuCOP. Consulta la misma operación antes de reintentar.",502,true);}finally{clearTimeout(timer);}
+  }
+  async payLimits(currency:FiatCurrency):Promise<TucopPayLimits>{
+    if(!["COP","BRL","MXN"].includes(currency))throw new RampError("INVALID_CURRENCY","Moneda no válida.");
+    const body=await this.request(`/ramp/limits?currency=${currency}`),pay=tucopObject(body.pay);
+    const read=(value:unknown)=>{const m=tucopObject(value);if(m.asset!==currency)return invalidTucop();try{return unitsToAmount(amountToUnits(tucopText(m.amount,48),2),2);}catch{return invalidTucop();}};
+    const minimum=read(pay.minimum_per_operation),maximum=pay.maximum_per_operation==null?undefined:read(pay.maximum_per_operation);
+    if(amountToUnits(minimum,2)<=0n||maximum!==undefined&&amountToUnits(maximum,2)<amountToUnits(minimum,2))return invalidTucop();
+    return {currency,minimum,...(maximum===undefined?{}:{maximum})};
   }
   async account(currency:FiatCurrency="BRL"){
     const [identity,profile]=await Promise.all([this.request("/consumer"),this.request("/ramp/parties/me")]);
