@@ -298,3 +298,40 @@ Gastar loads limits for the selected currency, ignores late responses for previo
 Verification: 74 ramp tests, 29 Stellar tests, TypeScript and Cloudflare build passed. Browser regression covered 3999 COP blocked with zero mutation requests, exactly 4000 COP proceeding, optional maximum, BRL 19.99 below 20, lookup retry, and stale BRL response after switching to COP. Emulated 390px mobile and 1280px desktop snapshots passed overflow checks. Fixtures used synthetic limits/recipients; no actual destination, quote or payment was created during validation. Local workerd read-only limits returned COP4000/BRL20, invalid currency 400, and the public-asset scan found no backend secrets. Independent focused review found no material issue; the Impeccable detector returned no findings on the changed form.
 
 Production Worker version a08db0c7-ea5d-4c22-a710-0a126959618d was deployed successfully. HTTPS checks returned home 200, effective limits COP4000/BRL20, unsupported or duplicate currency 400, foreign Origin 403 and unauthenticated private provider API 401. The deployed limits/form bundle matched the local build by SHA-256. The production five-minute reconciler configuration was not changed.
+
+
+## Pods wallet KYC continuation (2026-11-30)
+
+The user confirmed Pods shared Stellar support; the specific Stellar request/response example is still needed. The currently published ramp/hosted-KYC guides fetched on this date do not describe a Stellar route. Read-only USDC catalog queries succeeded with both configured keys (sandbox: 9 entries; production: 16), but neither returned a Stellar entry. This catalog observation does not negate account-specific/private support. Do not invent a token id, memo or execution format from EVM examples.
+
+### Runtime environment isolation
+
+PODS_ENVIRONMENT defaults to production and accepts only production or sandbox. Production selects PODS_API_KEY and the fixed https://api.pods.finance host. Sandbox requires PODS_SANDBOX_ENABLED=true and selects only PODS_SANDBOX_API_KEY and https://staging-api.pods.finance; it never falls back to the production key. Optional PODS_API_BASE_URL/PODS_SANDBOX_API_BASE_URL must match the corresponding official origin and root path, without credentials/query/fragment. The standalone pBRL runner retains its existing dedicated sandbox settings.
+
+Sandbox KYC bindings use a separate owner namespace and environment-scoped identity/wallet/request fingerprints. Existing production bindings and encryption contexts remain compatible. Approval of the same applicant/wallet in sandbox cannot satisfy a production binding. Runtime sandbox settings never enable Stellar mainnet funding or wallet KYC; the pBRL Base Sepolia test client remains separate.
+
+### Same-origin wallet endpoints
+
+All routes remain under the existing RAMP_WALLET_ENABLED parent gate. These new routes do not select the payment provider or alter TuCOP operations:
+
+| Method | Path | Input / behavior |
+| - | - | - |
+| GET | /api/wallet-ramp/pods/capabilities | Public readiness only: enabled, network, environment, reason. Does not return identity or bearer links. |
+| POST | /api/wallet-ramp/pods/kyc/session | Authenticated JSON with only cpf and email; the server supplies the session wallet and derived owner. Returns the owned hosted-verification session. |
+| GET | /api/wallet-ramp/pods/kyc/status | Reads only the authenticated owner's stored profile; no client kycUserId. |
+| POST | /api/wallet-ramp/pods/kyc/reset | Empty JSON object; retry only when the owned profile is rejected_retryable. |
+| GET | /api/wallet-ramp/pods/limits | Reads BRL directional limits only after owned KYC approval and brlaEnabled. |
+
+Query parameters are rejected on Pods wallet routes. Session/reset mutations require the existing CSRF token and exact configured origin. All responses use no-store. Caller-supplied walletAddress, customerId, kycUserId and redirectUrl are rejected; the redirect comes from server configuration. The private integration token and Pods key remain on the server. Hosted bearer links must not be logged or stored in browser storage.
+
+KYC capabilities are independent of TuCOP payment availability. They require configured Pods credentials, PODS_KYC_ENABLED=true, PODS_STELLAR_ENABLED=true, a production Pods environment and Cavos mainnet. Flags alone do not grant provider access: Pods still needs to enable production hosted KYC and allowlist the exact configured return URL. Preserve https://stellar.copby.money/ as the proposed return URL until Pods confirms registration. The wallet challenge is available when either TuCOP payments or Pods KYC is ready. Existing TuCOP payment routes retain their own capability checks.
+
+### Verification and remaining work
+
+- Regression tests were observed failing before each implementation. Final checks: 79 ramp tests, 29 Stellar tests, TypeScript and the OpenNext Cloudflare build passed. The build retains an existing bundled dependency warning about negative zero.
+- Real local D1/workerd integration passed encrypted storage, isolation, idempotency/CAS, atomic audit, webhook deduplication and fair polling. Focused independent review found no actionable issues.
+- Local built-Worker HTTP checks: home 200; Pods capabilities 200 with enabled=false/mainnet/production/KYC_NOT_CONFIGURED; wallet/private KYC status without auth 401; foreign Origin 403.
+- No production deployment, migration, flag/secret update, real applicant, quote, PIX payout or Stellar transfer occurred in this continuation. No browser onboarding screen is included yet.
+- Next: verify the provider's Stellar USDC token identifier, KYC wallet binding and exact funding response (G+memo, M or XDR), plus third-party PIX support; then connect the user-facing KYC/quote/signing flow and configure webhook/return URL readiness. The earlier completed pBRL suite remains sandbox evidence, not proof of Stellar settlement.
+
+References: https://docs.pods.finance/guides/kyc/pods-hosted ; https://docs.pods.finance/guides/ramp/quotes ; https://docs.pods.finance/api-reference/tokens/list-tokens .
