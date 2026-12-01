@@ -7,6 +7,7 @@ import { CAVOS_NETWORK } from "@/lib/cavos-config";
 import { WalletRampClient,WalletRampError,paymentTerminal,type RampCapability,type RampDestination,type WalletRampOperation } from "@/lib/wallet-ramp-client";
 import { walletSigningGuard } from "@/lib/wallet-signing-guard";
 import { submitRampFunding } from "@/lib/submit-ramp-funding";
+import { formatTucopAmount,tucopAmountError,type TucopPayLimits } from "@/lib/tucop-pay-limits";
 type Wallet=NonNullable<ReturnType<typeof useStellarWallet>["wallet"]>;
 const fieldClass="mt-1 min-h-12 w-full rounded-[8px] border border-wallet-muted bg-wallet-card px-3 text-base text-wallet-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wallet-brand";
 type Saved={id?:string;key?:string};
@@ -17,6 +18,18 @@ export function BankPaymentFlow({wallet,onBalance}:{wallet:Wallet;onBalance:()=>
  const [submissionPending,setSubmissionPending]=useState(false),[recoveryMissing,setRecoveryMissing]=useState(false);
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[now,setNow]=useState(Date.now),id=useId();
  const latestOperation=useRef<WalletRampOperation|null>(null),currentOperation=useRef<string|null>(null),lock=useRef(false),active=useRef(true),destinationKey=useRef<string|null>(null),confirmKey=useRef<string|null>(null),quoteKey=useRef<string|null>(null),pendingHash=useRef<string|null>(null);
+ const [limits,setLimits]=useState<TucopPayLimits|null>(null),[limitsFailure,setLimitsFailure]=useState(false),[limitsAttempt,setLimitsAttempt]=useState(0),[amountTouched,setAmountTouched]=useState(false),[amountAnnouncement,setAmountAnnouncement]=useState("");
+ const amountInput=useRef<HTMLInputElement>(null),enabled=!!cap?.enabled;
+ const currentLimits=limits?.currency===currency?limits:null,amountIssue=tucopAmountError(amount,currency,currentLimits),visibleAmountError=amountTouched?amountIssue:null;
+ useEffect(()=>{
+  if(!enabled)return;let canceled=false;setLimits(null);setLimitsFailure(false);
+  void client.payLimits(currency).then(value=>{if(canceled)return;if(value.currency!==currency)throw new Error("Unexpected limits currency");setLimits(value);}).catch(()=>{if(!canceled)setLimitsFailure(true);});
+  return()=>{canceled=true;};
+ },[client,currency,enabled,limitsAttempt]);
+ useEffect(()=>{amountInput.current?.setCustomValidity(amount?amountIssue??"":"");},[amount,amountIssue,currentLimits,destination]);
+ useEffect(()=>{if(visibleAmountError&&!destination)amountInput.current?.focus();},[destination]);
+ useEffect(()=>{setAmountAnnouncement("");if(!visibleAmountError)return;const timer=window.setTimeout(()=>{if(window.document.activeElement!==amountInput.current)setAmountAnnouncement(visibleAmountError);},500);return()=>window.clearTimeout(timer);},[visibleAmountError]);
+ const validateAmount=()=>{setAmountTouched(true);if(amountIssue){amountInput.current?.setCustomValidity(amountIssue);amountInput.current?.reportValidity();return false;}return true;};
  const storageKey=`copby-ramp:${CAVOS_NETWORK}:${wallet.address}`;
  useEffect(()=>{active.current=true;try{const value=JSON.parse(localStorage.getItem(storageKey)??"null");if(value&&(typeof value.id==="string"||typeof value.key==="string"))setSaved(value);}catch{}void client.capability().then(value=>{if(active.current)setCap(value);}).catch(()=>{if(active.current)setCapError(true);});return()=>{active.current=false;};},[client,storageKey]);
  const remember=(value:Saved)=>{try{localStorage.setItem(storageKey,JSON.stringify(value));}catch{}setSaved(value);};
@@ -32,12 +45,12 @@ export function BankPaymentFlow({wallet,onBalance}:{wallet:Wallet;onBalance:()=>
   return()=>{canceled=true;window.clearInterval(timer);};
  },[client,operation?.id,operation?.state]);
  useEffect(()=>{if(destination||operation){window.document.getElementById(operation?"payment-review-title":`${id}-holder`)?.focus();}},[destination?.holderRevision,operation?.state,id]);
- const register=()=>run(async()=>{await authenticate();destinationKey.current??=crypto.randomUUID();const result=await client.destination({currency,key:pixKey.trim(),...(name.trim()?{ownerName:name.trim()}:{}),...(currency==="BRL"?{documentNumber:document}:{})},destinationKey.current);if(active.current){setDestination(result);setConfirmed(false);}});
- const quote=()=>run(async()=>{
+ const register=()=>{if(!validateAmount())return;return run(async()=>{await authenticate();destinationKey.current??=crypto.randomUUID();const result=await client.destination({currency,key:pixKey.trim(),...(name.trim()?{ownerName:name.trim()}:{}),...(currency==="BRL"?{documentNumber:document}:{})},destinationKey.current);if(active.current){setDestination(result);setConfirmed(false);}});};
+ const quote=()=>{if(!validateAmount()){setDestination(null);setConfirmed(false);return;}return run(async()=>{
   if(!destination||!confirmed)return;await authenticate();confirmKey.current??=crypto.randomUUID();
   try{const result=await client.confirm(destination,confirmKey.current);if(active.current)setDestination(result);}catch(e){if(active.current){setConfirmed(false);const fresh=await client.request<RampDestination>(`destinations/${destination.id}`);assertActive();if(fresh.holderRevision!==destination.holderRevision)confirmKey.current=null;setDestination(fresh);}throw e;}
   assertActive();quoteKey.current??=crypto.randomUUID();remember({key:quoteKey.current});receive(await client.quote({currency,destinationId:destination.id,amount:amount.replace(",",".")},quoteKey.current));
- });
+ });};
  const resume=()=>run(async()=>{if(!saved)return;await authenticate();try{const op=saved.id?await client.operation(saved.id):await client.findQuote(saved.key!);receive(op);}catch(e){if(active.current&&!saved.id&&e instanceof WalletRampError&&e.status===404)setRecoveryMissing(true);throw e;}});
  const refresh=()=>run(async()=>{if(!operation)return;await authenticate();if(pendingHash.current){receive(await client.report(operation.id,pendingHash.current));pendingHash.current=null;}receive(await client.reconcile(operation.id));});
  const accept=()=>run(async()=>{if(!operation)return;await authenticate();receive(await client.accept(operation.id));});
@@ -50,7 +63,6 @@ export function BankPaymentFlow({wallet,onBalance}:{wallet:Wallet;onBalance:()=>
   receive(await client.report(operation.id,hash));pendingHash.current=null;
  });
  const fresh=()=>{latestOperation.current=null;setSubmissionPending(false);setRecoveryMissing(false);currentOperation.current=null;setOperation(null);setDestination(null);setConfirmed(false);setError("");setSaved(null);destinationKey.current=null;confirmKey.current=null;quoteKey.current=null;pendingHash.current=null;try{localStorage.removeItem(storageKey);}catch{}};
- const enabled=!!cap?.enabled;
  return <div className="rounded-[8px] border border-wallet-border bg-wallet-card p-4" aria-busy={busy}>
   {error&&<p tabIndex={-1} className="mb-5 rounded-[8px] bg-wallet-negative-soft p-3 text-sm text-wallet-negative" role="alert">{error}</p>}
   {!operation&&<><h2 className="text-xl font-bold text-wallet-ink">Pagar a una cuenta bancaria</h2><p className="mt-2 text-sm text-wallet-muted">Usa USDC de Stellar para pagar por PIX en Brasil o Bre-B en Colombia.</p></>}
@@ -65,12 +77,17 @@ export function BankPaymentFlow({wallet,onBalance}:{wallet:Wallet;onBalance:()=>
    <Button type="submit" disabled={busy||destination.status!=="verified"} className="h-12 w-full">{busy?"Consultando cotización…":"Ver cotización"}</Button><Button type="button" variant="outline" disabled={busy} onClick={()=>{setDestination(null);setConfirmed(false);confirmKey.current=null;quoteKey.current=null;}} className="h-12 w-full">Cambiar destinatario</Button>
   </form>:<form method="post" action="/api/wallet-ramp/destinations" className="mt-5 space-y-5" onSubmit={e=>{e.preventDefault();void register();}}>
    <fieldset disabled={!enabled||busy} className="space-y-5"><legend className="sr-only">Datos del pago bancario</legend>
-    <fieldset><legend className="mb-2 text-sm font-semibold text-wallet-ink">País y forma de pago</legend><div className="flex flex-wrap gap-x-6 gap-y-2">{([['BRL','Brasil · PIX'],['COP','Colombia · Bre-B']] as const).map(([value,label])=><label key={value} className="flex min-h-12 items-center gap-2 text-sm text-wallet-ink"><input type="radio" name="currency" value={value} checked={currency===value} onChange={()=>{setCurrency(value);destinationKey.current=null;}} className="h-4 w-4 accent-wallet-brand"/>{label}</label>)}</div></fieldset>
-    <div><label htmlFor={`${id}-amount`} className="text-sm font-semibold text-wallet-ink">Monto que recibirá ({currency})</label><input id={`${id}-amount`} name="amount" required value={amount} onChange={e=>setAmount(e.target.value)} inputMode="decimal" pattern={currency==="COP"?"[0-9]+":"[0-9]+([.,][0-9]{1,2})?"} maxLength={15} aria-describedby={`${id}-amount-help`} className={fieldClass}/><p id={`${id}-amount-help`} className="mt-1 text-xs text-wallet-muted">{currency==="COP"?"Usa pesos enteros.":"Usa hasta dos decimales."} La cotización mostrará cuánto USDC necesitas.</p></div>
+    <fieldset><legend className="mb-2 text-sm font-semibold text-wallet-ink">País y forma de pago</legend><div className="flex flex-wrap gap-x-6 gap-y-2">{([['BRL','Brasil · PIX'],['COP','Colombia · Bre-B']] as const).map(([value,label])=><label key={value} className="flex min-h-12 items-center gap-2 text-sm text-wallet-ink"><input type="radio" name="currency" value={value} checked={currency===value} onChange={()=>{setCurrency(value);setAmountTouched(false);destinationKey.current=null;}} className="h-4 w-4 accent-wallet-brand"/>{label}</label>)}</div></fieldset>
+    <div><label htmlFor={`${id}-amount`} className="text-sm font-semibold text-wallet-ink">Monto que recibirá ({currency})</label>
+     <p id={`${id}-amount-help`} className="mt-1 text-xs text-wallet-muted">{currentLimits?`Mínimo: ${formatTucopAmount(currentLimits.minimum,currency)}.${currentLimits.maximum?` Máximo: ${formatTucopAmount(currentLimits.maximum,currency)}.`:""}`:limitsFailure?"Límites no disponibles.":"Consultando límites…"} {currency==="COP"?"Usa pesos enteros.":"Usa hasta dos decimales."} La cotización mostrará cuánto USDC necesitas.</p>
+     <input ref={amountInput} id={`${id}-amount`} name="amount" required value={amount} onChange={e=>{e.currentTarget.setCustomValidity("");setAmount(e.target.value);setAmountTouched(false);}} onBlur={()=>{if(amount)setAmountTouched(true);}} onInvalid={()=>setAmountTouched(true)} inputMode="decimal" pattern={currency==="COP"?"[0-9]+":"[0-9]+([.,][0-9]{1,2})?"} maxLength={15} aria-invalid={visibleAmountError?"true":"false"} aria-describedby={`${id}-amount-help${visibleAmountError?` ${id}-amount-error`:""}`} className={`${fieldClass} aria-[invalid=true]:border-wallet-negative`}/>
+     <p id={`${id}-amount-error`} className="mt-1 text-sm text-wallet-negative">{visibleAmountError??""}</p><span className="sr-only" aria-live="polite">{amountAnnouncement}</span>
+     {limitsFailure&&<div className="mt-2 space-y-2"><p role="alert" className="text-sm text-wallet-negative">No pudimos consultar los límites de TuCOP.</p><Button type="button" variant="outline" onClick={()=>setLimitsAttempt(value=>value+1)}>Reintentar límites</Button></div>}
+    </div>
     <div><label htmlFor={`${id}-key`} className="text-sm font-semibold text-wallet-ink">Llave {currency==="BRL"?"PIX":"Bre-B"}</label><input id={`${id}-key`} name="recipientKey" required value={pixKey} onChange={e=>{setPixKey(e.target.value);destinationKey.current=null;}} maxLength={2048} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} className={fieldClass}/></div>
     <div><label htmlFor={`${id}-name`} className="text-sm font-semibold text-wallet-ink">Nombre completo del titular{currency==="COP"?" (opcional)":""}</label><input id={`${id}-name`} name="ownerName" required={currency==="BRL"} value={name} onChange={e=>{setName(e.target.value);destinationKey.current=null;}} maxLength={200} autoComplete="section-recipient name" className={fieldClass}/></div>
     {currency==="BRL"&&<div><label htmlFor={`${id}-document`} className="text-sm font-semibold text-wallet-ink">CPF o CNPJ del titular</label><input id={`${id}-document`} name="documentNumber" required value={document} onChange={e=>{setDocument(e.target.value.replace(/\D/g,""));destinationKey.current=null;}} pattern="[0-9]{11}([0-9]{3})?" maxLength={14} inputMode="numeric" aria-describedby={`${id}-document-help`} className={fieldClass}/><p id={`${id}-document-help`} className="mt-1 text-xs text-wallet-muted">11 o 14 dígitos. Debe corresponder al destinatario del PIX.</p></div>}
-    <Button type="submit" className="h-12 w-full">{busy?"Verificando destinatario…":"Verificar destinatario"}</Button>
+    <Button type="submit" disabled={!currentLimits} className="h-12 w-full">{busy?"Verificando destinatario…":"Verificar destinatario"}</Button>
    </fieldset>
   </form>}
  </div>;
