@@ -188,6 +188,7 @@ Set server-only RAMP_WALLET_ENABLED=true only after environment readiness. RAMP_
 | Method | Path under /api/wallet-ramp | Purpose |
 | --- | --- | --- |
 | GET | /capabilities | Availability for the app's configured network; no credentials exposed |
+| GET | /limits?currency=COP (or BRL) | Read-only effective per-payment min/max; origin/gates checked, no signing session required; no integrator usage exposed |
 | POST | /challenge | Single-use, origin/app/environment/network/account-bound five-minute challenge |
 | POST | /session | Verify Cavos-prefixed Ed25519 proof and Horizon signing authority; set cookie |
 | GET / DELETE | /session | Read short-lived session/CSRF or clear cookie |
@@ -284,3 +285,16 @@ After the organization Gas deposit activated the relayer account, the user's cre
 The observed sponsor balance was 1.9999800 XLM with zero subentries/sponsoring/sponsored and zero selling liabilities. Mainnet ledger 65758369 reported base_reserve_in_stroops=5000000 (0.5 XLM). This SDK's four-operation create includes the new account's two base reserves and its cv:v data entry. Together with the sponsor's own minimum and the subsequent USDC trustline, this setup requires 3 XLM of aggregate sponsor reserves plus transaction fees, assuming no other sponsored entries/liabilities. More wallets require additional reserves. Organizational Gas must provide sufficient actual sponsor liquidity; HTTP 200/source existence alone is not a sponsorship-readiness check. All operations of a failed transaction roll back, explaining why the wallet address remained absent in Horizon.
 
 User action: replenish the organization's Cavos Gas and retry the existing wallet's preparation once. No SDK change, live transaction replay or top-up was executed by the agent during diagnosis. Reference for reserve accounting: https://developers.stellar.org/docs/learn/fundamentals/lumens.
+
+
+## Effective TuCOP payment minimums (2026-11-30)
+
+A read-only production GET /ramp/limits confirmed this integrator's effective pay.minimum_per_operation was 4000.00 COP (Bre-B) and 20.00 BRL (PIX). The documented general COP default is not this account's minimum. The app now reads the effective limits instead of hardcoding either value; optional maximum_per_operation is also enforced.
+
+The browser facade's GET /api/wallet-ramp/limits?currency=COP|BRL exposes only currency, minimum and optional maximum, after the usual origin/enablement checks. It intentionally requires no signing session because these are corridor bounds, and never returns integrator monthly/daily usage. Provider keys remain server-only. Wrong/missing/duplicate currencies are rejected.
+
+Gastar loads limits for the selected currency, ignores late responses for previous currencies and offers explicit retry after lookup failures. The minimum is visible before entry. Native custom validity blocks invalid amounts before wallet authentication or destination creation; inline errors appear after blur/submit, are linked with ARIA, retain input and clear during editing. Failed lookup does not erase form data. Optional maxima and COP whole-peso/BRL cent precision use BigInt comparisons. The backend independently re-reads limits before creating a quote; provider-side minimum errors also get a bounded, sanitized amount-specific message without exposing raw detail.
+
+Verification: 74 ramp tests, 29 Stellar tests, TypeScript and Cloudflare build passed. Browser regression covered 3999 COP blocked with zero mutation requests, exactly 4000 COP proceeding, optional maximum, BRL 19.99 below 20, lookup retry, and stale BRL response after switching to COP. Emulated 390px mobile and 1280px desktop snapshots passed overflow checks. Fixtures used synthetic limits/recipients; no actual destination, quote or payment was created during validation. Local workerd read-only limits returned COP4000/BRL20, invalid currency 400, and the public-asset scan found no backend secrets. Independent focused review found no material issue; the Impeccable detector returned no findings on the changed form.
+
+Production Worker version a08db0c7-ea5d-4c22-a710-0a126959618d was deployed successfully. HTTPS checks returned home 200, effective limits COP4000/BRL20, unsupported or duplicate currency 400, foreign Origin 403 and unauthenticated private provider API 401. The deployed limits/form bundle matched the local build by SHA-256. The production five-minute reconciler configuration was not changed.
