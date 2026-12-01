@@ -25,6 +25,9 @@ export async function handleWalletRampRequest(request:Request,path:string[],opti
   const runtime=await (options.runtime?.()??createRampRuntime(env));
   const capability=runtime.providers.tucop?.capability();const available=!!capability?.available&&capability.networks.includes(network);
   if(route==="capabilities"&&request.method==="GET")return response({enabled:available,network,reason:available?null:"NETWORK_UNAVAILABLE"});
+  const podsKyc=runtime.kyc?.capability(network)??{enabled:false,network,environment:"production",reason:"KYC_NOT_CONFIGURED"};
+  if(path[0]==="pods"&&new URL(request.url).search)fail("INVALID_REQUEST","Esta ruta no admite parámetros de consulta.",400);
+  if(route==="pods/capabilities"&&request.method==="GET")return response(podsKyc);
   if(route==="limits"&&request.method==="GET"){
    if(!available||!runtime.tucop)fail("NETWORK_UNAVAILABLE","Los pagos bancarios no están disponibles en esta red.",503);
    const query=new URL(request.url).searchParams,currency=query.get("currency");
@@ -33,7 +36,7 @@ export async function handleWalletRampRequest(request:Request,path:string[],opti
   }
   const sessions=runtime.walletSessions;if(!sessions)fail("WALLET_AUTH_UNAVAILABLE","El acceso a pagos todavía no está disponible.",503);
   if(route==="challenge"&&request.method==="POST"){
-   if(!available)fail("NETWORK_UNAVAILABLE","Los pagos bancarios no están disponibles en esta red.",503);
+   if(!available&&!podsKyc.enabled)fail("NETWORK_UNAVAILABLE","Los pagos bancarios no están disponibles en esta red.",503);
    const body=await json(request);only(body,["address","network"]);if(typeof body.address!=="string"||body.network!==network)fail("INVALID_WALLET","La cuenta no coincide con la red de la app.",400);
    return response(await sessions.challenge(body.address),201);
   }
@@ -50,8 +53,17 @@ export async function handleWalletRampRequest(request:Request,path:string[],opti
   }
   if(route==="session"&&request.method==="GET")return response({address:session.address,network:session.network,expiresAt:session.expiresAt,csrf:session.csrf});
 
-  if(!available)fail("NETWORK_UNAVAILABLE","Los pagos bancarios no están disponibles en esta red.",503);
   const customer=sessions.customer(session);let action:Parameters<typeof handleRampRequest>[1];let id:string|undefined;let body:Record<string,unknown>|undefined;
+  if(path[0]==="pods"){
+   if(!podsKyc.enabled)fail(podsKyc.reason??"KYC_NOT_CONFIGURED","La verificación de Pods todavía no está disponible para esta red y entorno.",503);
+   if(route==="pods/kyc/session"&&request.method==="POST"){
+    body=await json(request);only(body,["cpf","email"]);body={...body,walletAddress:session.address};action="kyc_session";
+   }else if(route==="pods/kyc/status"&&request.method==="GET")action="kyc_status";
+   else if(route==="pods/kyc/reset"&&request.method==="POST"){body=await json(request);only(body,[]);action="kyc_reset";}
+   else if(route==="pods/limits"&&request.method==="GET")action="limits";
+   else fail("NOT_FOUND","Ruta no encontrada.",404);
+  }else{
+  if(!available)fail("NETWORK_UNAVAILABLE","Los pagos bancarios no están disponibles en esta red.",503);
   if(path[0]==="quotes"&&path.length===2&&request.method==="GET"){const key=validateIdempotencyKey(path[1]);const operation=await runtime.repository.byKey(customer,key);if(!operation||operation.provider!=="tucop")fail("OPERATION_NOT_FOUND","No encontramos una cotización pendiente. Puedes comenzar de nuevo.",404);return response(publicOperation(operation.acceptancePending?operation:await runtime.service.getForClient(customer,operation.id)));}
   if(route==="destinations"&&request.method==="POST"){action="tucop_destination_create";body=await json(request);}
   else if(path[0]==="destinations"&&path.length===2&&request.method==="GET"){action="tucop_destination_get";id=path[1];}
@@ -70,6 +82,7 @@ export async function handleWalletRampRequest(request:Request,path:string[],opti
    else if(path.length===3&&request.method==="POST"&&["accept","funding","reconcile"].includes(path[2])){action=path[2] as "accept"|"funding"|"reconcile";if(action==="funding")body=await json(request);}
    else fail("NOT_FOUND","Ruta no encontrada.",404);
   }else fail("NOT_FOUND","Ruta no encontrada.",404);
+  }
   const headers=new Headers({Authorization:`Bearer ${env.RAMP_INTERNAL_API_TOKEN??""}`,"X-Ramp-Customer-Id":customer});
   const key=request.headers.get("idempotency-key");if(key)headers.set("Idempotency-Key",key);if(body)headers.set("Content-Type","application/json");
   return handleRampRequest(new Request(expected+"/api/ramp",{method:request.method,headers,...(body?{body:JSON.stringify(body)}:{})}),action,id,{env,runtime:()=>runtime});

@@ -45,6 +45,10 @@ export function normalizeRampLimits(body:Record<string,unknown>) {
 }
 export class PodsKycService {
   constructor(private readonly repository:KycRepository,private readonly client:PodsClient,private readonly codec:RampCodec,private readonly config:{enabled:boolean;redirectUrl?:string;allowStellar?:boolean;sandbox?:boolean}) {}
+  capability(network:"mainnet"|"testnet") {
+    const reason=!this.config.enabled ? "KYC_NOT_CONFIGURED" : this.config.sandbox ? "STELLAR_SANDBOX_UNAVAILABLE" : network!=="mainnet" ? "NETWORK_UNAVAILABLE" : !this.config.allowStellar ? "STELLAR_KYC_UNVERIFIED" : null;
+    return {enabled:reason===null,network,environment:this.config.sandbox ? "sandbox" as const : "production" as const,reason};
+  }
   private owner(customer:string){return this.config.sandbox ? `sandbox:${customer}` : customer;}
   private fingerprint(kind:string,values:string[]){return this.codec.fingerprintParts(kind,this.config.sandbox ? ["sandbox",...values] : values);}
   private enabled(){if(!this.config.enabled)throw new RampError("KYC_NOT_CONFIGURED","Habilita KYC hosted en el servidor y en la cuenta de Pods.",503);}
