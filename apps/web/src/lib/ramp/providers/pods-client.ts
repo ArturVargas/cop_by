@@ -2,6 +2,19 @@ import { readBytes } from "../body";
 import { RampError } from "../errors";
 
 export type PodsClientConfig = { apiKey?: string; baseUrl?: string; fetcher?: typeof fetch; timeoutMs?: number };
+/** Runtime environments use separate keys and fixed, provider-confirmed hosts. */
+export function podsSettings(env: Record<string, string | undefined>): PodsClientConfig & { sandbox: boolean } {
+  const environment = env.PODS_ENVIRONMENT ?? "production";
+  if (environment !== "production" && environment !== "sandbox") throw new RampError("INVALID_PODS_ENVIRONMENT", "Selecciona production o sandbox para Pods.", 503);
+  const sandbox = environment === "sandbox";
+  if (sandbox && env.PODS_SANDBOX_ENABLED !== "true") throw new RampError("SANDBOX_NOT_CONFIGURED", "Habilita explícitamente el sandbox de Pods.", 503);
+  const host = sandbox ? "https://staging-api.pods.finance" : "https://api.pods.finance";
+  const baseUrl = (sandbox ? env.PODS_SANDBOX_API_BASE_URL : env.PODS_API_BASE_URL) ?? host;
+  let url: URL;
+  try { url = new URL(baseUrl); } catch { throw new RampError("INVALID_PROVIDER_CONFIG", "La URL de Pods no es válida.", 503); }
+  if (url.origin !== host || url.pathname !== "/" || url.username || url.password || url.search || url.hash) throw new RampError("INVALID_PROVIDER_CONFIG", "La URL de Pods no corresponde al entorno seleccionado.", 503);
+  return { apiKey: sandbox ? env.PODS_SANDBOX_API_KEY : env.PODS_API_KEY, baseUrl: host, sandbox };
+}
 export function invalidPods(): never { throw new RampError("PODS_INVALID_RESPONSE", "La respuesta de Pods no coincide con el contrato esperado.", 502); }
 export function podsObject(value: unknown): Record<string, unknown> { if (!value || typeof value !== "object" || Array.isArray(value)) return invalidPods(); return value as Record<string, unknown>; }
 export function podsText(value: unknown, maximum=256): string { if (typeof value!=="string" || !value || value.length>maximum) return invalidPods(); return value; }

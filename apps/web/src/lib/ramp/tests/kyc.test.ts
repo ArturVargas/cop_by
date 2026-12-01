@@ -32,3 +32,16 @@ test("reused CPF profiles with a foreign wallet never expose their bearer link",
  const client=new PodsClient({apiKey:"fake",fetcher:async()=>Response.json({kycUserId:"550e8400-e29b-41d4-a716-446655440000",status:"created",brlaEnabled:false,walletAddress:"0x0000000000000000000000000000000000000002",verificationLink:"https://in.sumsub.com/private-link",verificationLinkExpiresAt:new Date(Date.now()+600000).toISOString()})});
  const service=new PodsKycService(repo,client,codec,{enabled:true});await assert.rejects(()=>service.session("alice",parseKycApplicant(applicant)),error=>error instanceof Error&&!error.message.includes("private-link"));
 });
+
+
+test("sandbox approval cannot satisfy production ownership for the same applicant and wallet",async()=>{
+ const repo=new MemoryKyc(),codec=new RampCodec(Buffer.alloc(32,7).toString("base64"));
+ const sandboxId="550e8400-e29b-41d4-a716-446655440001",productionId="550e8400-e29b-41d4-a716-446655440002";
+ const client=(id:string)=>new PodsClient({apiKey:"fake-key",fetcher:async()=>Response.json({kycUserId:id,status:"approved",brlaEnabled:true,walletAddress:applicant.walletAddress})});
+ const sandbox=new PodsKycService(repo,client(sandboxId),codec,{enabled:true,sandbox:true});
+ const production=new PodsKycService(repo,client(productionId),codec,{enabled:true});
+ await sandbox.session("alice",parseKycApplicant(applicant));await assert.rejects(()=>production.status("alice"));
+ await production.session("alice",parseKycApplicant(applicant));
+ assert.equal((await sandbox.status("alice")).kycUserId,sandboxId);assert.equal((await production.status("alice")).kycUserId,productionId);
+ assert.equal(repo.rows.size,2);await assert.rejects(()=>production.assertApproved("alice",sandboxId,applicant.walletAddress));
+});

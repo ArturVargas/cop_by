@@ -45,17 +45,20 @@ export function normalizeRampLimits(body:Record<string,unknown>) {
 }
 export class PodsKycService {
   constructor(private readonly repository:KycRepository,private readonly client:PodsClient,private readonly codec:RampCodec,private readonly config:{enabled:boolean;redirectUrl?:string;allowStellar?:boolean;sandbox?:boolean}) {}
+  private owner(customer:string){return this.config.sandbox ? `sandbox:${customer}` : customer;}
+  private fingerprint(kind:string,values:string[]){return this.codec.fingerprintParts(kind,this.config.sandbox ? ["sandbox",...values] : values);}
   private enabled(){if(!this.config.enabled)throw new RampError("KYC_NOT_CONFIGURED","Habilita KYC hosted en el servidor y en la cuenta de Pods.",503);}
-  private async binding(customer:string):Promise<KycBinding>{this.enabled();const binding=await this.repository.get(customer);if(!binding)throw new RampError("KYC_NOT_FOUND","Perfil KYC no encontrado.",404);return binding;}
-  private wallet(binding:KycBinding):string {const {walletAddress}=this.codec.decrypt<{walletAddress:string}>(binding.encryptedWallet,binding.customerId,"pods-kyc-wallet-v1");if(this.codec.fingerprintParts("kyc-wallet",[walletAddress])!==binding.walletHash)throw new Error("KYC wallet integrity mismatch");return walletAddress;}
+  private async binding(customer:string):Promise<KycBinding>{this.enabled();const binding=await this.repository.get(this.owner(customer));if(!binding)throw new RampError("KYC_NOT_FOUND","Perfil KYC no encontrado.",404);return binding;}
+  private wallet(binding:KycBinding):string {const {walletAddress}=this.codec.decrypt<{walletAddress:string}>(binding.encryptedWallet,binding.customerId,"pods-kyc-wallet-v1");if(this.fingerprint("kyc-wallet",[walletAddress])!==binding.walletHash)throw new Error("KYC wallet integrity mismatch");return walletAddress;}
   private redirect(){const redirectUrl=this.config.redirectUrl;if(!redirectUrl)return {};let url:URL;try{url=new URL(redirectUrl);}catch{throw new RampError("INVALID_KYC_CONFIG","URL de retorno KYC no válida.",503);}if(url.protocol!=="https:"||url.username||url.password||url.hash)throw new RampError("INVALID_KYC_CONFIG","URL de retorno KYC no válida.",503);return {redirectUrl};}
   async session(customer:string,applicant:KycApplicant) {
     this.enabled();if(StrKey.isValidEd25519PublicKey(applicant.walletAddress)&&!this.config.allowStellar)throw new RampError("STELLAR_KYC_UNVERIFIED","Pods debe confirmar el soporte de cuentas Stellar para KYC hosted.",503);
-    const expected:KycBinding={customerId:customer,identityHash:this.codec.fingerprintParts("kyc-identity",[applicant.cpf]),walletHash:this.codec.fingerprintParts("kyc-wallet",[applicant.walletAddress]),requestHash:this.codec.fingerprintParts("kyc-request",[applicant.cpf,applicant.email,applicant.walletAddress]),encryptedWallet:this.codec.encrypt({walletAddress:applicant.walletAddress},customer,"pods-kyc-wallet-v1"),providerProfileId:null};
+    const owner=this.owner(customer);
+    const expected:KycBinding={customerId:owner,identityHash:this.fingerprint("kyc-identity",[applicant.cpf]),walletHash:this.fingerprint("kyc-wallet",[applicant.walletAddress]),requestHash:this.fingerprint("kyc-request",[applicant.cpf,applicant.email,applicant.walletAddress]),encryptedWallet:this.codec.encrypt({walletAddress:applicant.walletAddress},owner,"pods-kyc-wallet-v1"),providerProfileId:null};
     const binding=await this.repository.reserve(expected);
     if(binding.requestHash!==expected.requestHash)throw new RampError("KYC_REQUEST_CONFLICT","El usuario ya tiene otro solicitante o wallet vinculados.",409);
     const result=normalizeSession(await this.client.request("/api/v1/kyc/hosted/sessions",{body:{...applicant,externalUserId:customer,...this.redirect()}}));
-    await this.repository.attach(customer,result.kycUserId);
+    await this.repository.attach(owner,result.kycUserId);
     // CPF-idempotent sessions can reuse an older profile; verify its wallet before exposing the bearer link.
     await this.status(customer);
     return {...result,sandbox:this.config.sandbox===true};
