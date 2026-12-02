@@ -119,13 +119,15 @@ try {
           const bankPayment={id:"22222222-2222-4222-8222-222222222222",network:"testnet",state:"paid",txHash,innerHash:"a".repeat(64),from:destination,to:source,commissionWallet:feeWallet,amount:"1.2",commission:"0.012",total:"1.212",currency:"COP",fiatAmount:"4000",recipientName:"Test Holder",keyMasked:"***1111",destinationId:"11111111-1111-4111-8111-111111111111",createdAt:new Date().toISOString()};
           const speiId="33333333-3333-4333-8333-333333333333",clabe="032180000118359719";
           const speiDestination={id:speiId,currency:"MXN",status:"verified",active:true,holder:{name:"Nombre Apellido",bank:"Banco de prueba"},keyMasked:"***9719",holderRevision:"spei-fixture",confirmed:false};
-          const bankHistory={address:destination,network:"testnet",payments:[bankPayment],recipients:[{id:bankPayment.destinationId,currency:"COP",name:"Test Holder",keyMasked:"***1111",lastUsedAt:new Date().toISOString()}]};
+          const pixId="44444444-4444-4444-8444-444444444444";
+          const bankHistory={address:destination,network:"testnet",payments:[bankPayment],recipients:[{id:bankPayment.destinationId,currency:"COP",name:"Test Holder",keyMasked:"***1111",lastUsedAt:new Date().toISOString()},{id:speiId,currency:"MXN",name:"Nombre Apellido",keyMasked:"***9719",lastUsedAt:new Date().toISOString()},{id:pixId,currency:"BRL",name:"Pessoa Brasil",keyMasked:"***4321",lastUsedAt:new Date().toISOString()}]};
           window.fetch=async(url,init)=>{
             const path=String(url);if(path.startsWith("/api/stellar/activity"))return Response.json({items:[{id:"fee",direction:"sent",from:destination,to:feeWallet,amount:"0.012",createdAt:bankPayment.createdAt,txHash},{id:"main",direction:"sent",from:destination,to:source,amount:"1.2",createdAt:bankPayment.createdAt,txHash}],network:"testnet",nextCursor:null});if(!path.startsWith("/api/wallet-ramp/"))return nativeFetch(url,init);
             const body=typeof init?.body==="string"?JSON.parse(init.body):null;requests.push({path,method:init?.method??"GET",body});
             if(path.endsWith("spei-quota"))return Response.json({month:"2026-12",limit:"35000",used:"0",reserved:"0",remaining:speiRemaining});
             if(path.endsWith("history"))return Response.json(bankHistory);
             if(path.includes("/operations/"))return Response.json(savedOperation);
+            if(path.includes("/destinations/"+pixId))return Response.json({id:pixId,currency:"BRL",status:"verified",active:true,holder:{name:"Pessoa Atualizada",documentLast4:"4321"},keyMasked:"***4321",holderRevision:"fresh-pix",confirmed:false});
             if(path.includes("/destinations/"+speiId))return Response.json({...speiDestination,confirmed:path.endsWith("/confirm")});
             if(path.includes("/destinations/"))return Response.json({id:bankPayment.destinationId,currency:"COP",status:"verified",active:true,holder:{name:"Current Verified Holder"},holderRevision:"fresh",confirmed:false});
             if(path.endsWith("capabilities"))return Response.json({enabled:true,network:"testnet"});
@@ -141,6 +143,7 @@ try {
           const radio=value=>host.querySelector('input[type="radio"][value="'+value+'"]');
           const setInput=(name,value)=>{const input=host.querySelector('input[name="'+name+'"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(input,value);input.dispatchEvent(new Event("input",{bubbles:true}));return input;};
           await wait(()=>finishBrl);radio("COP").click();await settle();
+          assert(host.textContent.includes("Test Holder")&&!host.textContent.includes("Pessoa Brasil")&&!host.textContent.includes("Nombre Apellido"),"Country selector mixed saved recipients");
           assert(host.textContent.includes("4.000 COP"),"Effective COP minimum is not shown before submitting");
           finishBrl();await settle();assert(host.textContent.includes("4.000 COP"),"Late BRL limits replaced the active COP limits");
           let amountInput=setInput("amount","3999");setInput("recipientKey","@TEST-KEY");await settle();amountInput.focus();amountInput.blur();await settle();
@@ -184,6 +187,20 @@ try {
           let recoveryRoot=createRoot(host);recoveryRoot.render(<BankPaymentFlow wallet={{...wallet,address:destination}} onBalance={async()=>{}}/>);
           await wait(()=>host.querySelector('input[name="amount"]')&&localStorage.getItem(cacheKey)===null);
           assert(!host.textContent.includes("Comprobar envío"),"Completed operation reappeared as pending");
+          assert(radio("BRL").checked&&host.textContent.includes("Pessoa Brasil")&&!host.textContent.includes("Test Holder"),"Default PIX recipients are not filtered");
+          const beforeReuse=requests.filter(r=>r.path.endsWith("destinations")&&r.method==="POST").length;
+          Array.from(host.querySelectorAll("button")).find(b=>b.textContent.includes("Pessoa Brasil")).click();await settle();
+          assert(host.querySelector('input[name="savedRecipientKey"]').value==="***4321"&&host.querySelector('input[name="savedOwnerName"]').value==="Pessoa Brasil","Saved PIX did not fill its protected key and holder");
+          assert(!host.querySelector('input[name="documentNumber"]'),"Saved PIX asked for CPF again");
+          setInput("amount","20");await settle();host.querySelector("form").requestSubmit();await wait(()=>host.textContent.includes("Pessoa Atualizada"));
+          Array.from(host.querySelectorAll("button")).find(b=>b.textContent==="Cambiar destinatario").click();await settle();
+          Array.from(host.querySelectorAll("button")).find(b=>b.textContent==="Nuevo destinatario").click();await settle();assert(host.querySelector('input[name="recipientKey"]').value===""&&host.querySelector('input[name="ownerName"]').value==="","New recipient retained the previous contact details");
+          radio("MXN").click();await wait(()=>host.textContent.includes("50,00 MXN"));Array.from(host.querySelectorAll("button")).find(b=>b.textContent.includes("Nombre Apellido")).click();await settle();
+          assert(host.querySelector('input[name="savedRecipientKey"]').value==="***9719"&&host.querySelector('input[name="savedOwnerName"]').readOnly,"Saved SPEI did not fill its recipient fields");
+          setInput("amount","50");await settle();host.querySelector("form").requestSubmit();await wait(()=>host.textContent.includes("Confirma el destinatario"));
+          assert(requests.filter(r=>r.path.endsWith("destinations")&&r.method==="POST").length===beforeReuse,"Saved PIX or SPEI was registered a second time");
+          Array.from(host.querySelectorAll("button")).find(b=>b.textContent==="Cambiar destinatario").click();await settle();radio("COP").click();await wait(()=>host.textContent.includes("4.000 COP"));
+          assert(!host.querySelector('input[name="savedRecipientKey"]')&&host.querySelector('input[name="recipientKey"]').value==="","Switching method retained another country's selected contact");
           const chosen=Array.from(host.querySelectorAll("button")).find(button=>button.textContent.includes("Test Holder"));assert(chosen,"Successful recipient is not available for reuse");chosen.click();await wait(()=>host.textContent.includes("4.000 COP"));
           assert(!host.querySelector('input[name="recipientKey"]'),"Reusing a recipient requested the full key again");
           setInput("amount","4000");await settle();const registrations=requests.filter(r=>r.path.endsWith("destinations")&&r.method==="POST").length;
@@ -203,9 +220,9 @@ try {
           const blob=await createReceiptImageBlob(receiptNode),bitmap=await createImageBitmap(blob),bounds=receiptNode.getBoundingClientRect();
           assert(Math.abs(bitmap.width-bounds.width*2)<=2&&Math.abs(bitmap.height-bounds.height*2)<=2,"Export cropped the bank receipt");
           const receiptPng=await new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.readAsDataURL(blob);});
-          if(${JSON.stringify(process.env.WALLET_STATE_SURFACE === "spei")}){activityRoot.unmount();const speiRoot=createRoot(host);speiRoot.render(<BankPaymentFlow wallet={{...wallet,address:destination}} onBalance={async()=>{}}/>);await wait(()=>radio("MXN"));radio("MXN").click();await wait(()=>host.textContent.includes("50,00 MXN"));setInput("amount","50.00");setInput("recipientKey",clabe);setInput("ownerName","Nombre Apellido");await settle();}
+          if(${JSON.stringify(process.env.WALLET_STATE_SURFACE === "spei")}){activityRoot.unmount();const speiRoot=createRoot(host);speiRoot.render(<BankPaymentFlow wallet={{...wallet,address:destination}} onBalance={async()=>{}}/>);await wait(()=>radio("MXN"));radio("MXN").click();await wait(()=>host.textContent.includes("50,00 MXN"));setInput("amount","50.00");Array.from(host.querySelectorAll("button")).find(b=>b.textContent.includes("Nombre Apellido")).click();await settle();}
           window.__bankUi={activityRoot,host,receiptPng};window.scrollTo(0,0);
-          await fetch("/result", {method:"POST",body:JSON.stringify({ok:true,checked:["shared balance","offline retention","retry","request order","account switch","zero balance","setup success/failure","bounded automatic setup","explicit manual retry","effective payment minimum","no invalid destination requests","exact minimum accepted","limits retry","decimal and currency validation","SPEI checksum before registration","SPEI no address or document","SPEI exact minimum","fresh monthly quota before destination","SPEI holder confirmation and quote","terminal cache cleanup","funded recovery retention","successful recipient reuse","fresh holder verification","one bank receipt","exact secondary commission","full bank receipt image export"]})});
+          await fetch("/result", {method:"POST",body:JSON.stringify({ok:true,checked:["shared balance","offline retention","retry","request order","account switch","zero balance","setup success/failure","bounded automatic setup","explicit manual retry","effective payment minimum","no invalid destination requests","exact minimum accepted","limits retry","decimal and currency validation","SPEI checksum before registration","SPEI no address or document","SPEI exact minimum","fresh monthly quota before destination","SPEI holder confirmation and quote","terminal cache cleanup","funded recovery retention","successful recipient reuse","three country buttons with filtered recipients","saved PIX and SPEI prefilled","new recipient clears contact","country switch clears selected contact","fresh holder verification","one bank receipt","exact secondary commission","full bank receipt image export"]})});
         } catch (error) {
           root.unmount();
           await fetch("/result", {method:"POST",body:JSON.stringify({ok:false,error:String(error)})});
@@ -251,6 +268,17 @@ try {
       const [width,height]=(process.env.WALLET_STATE_VIEWPORT??"1280,1000").split(",").map(Number);
       await command("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:width<600});
       await command("Runtime.evaluate",{expression:"new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))",awaitPromise:true});
+      if(process.env.WALLET_STATE_SURFACE==="spei"){
+        await command("Runtime.evaluate",{expression:`document.querySelector('input[name="currency"][value="MXN"]').focus()`});
+        for(const [key,code,expected] of [["ArrowLeft",37,"COP"],["ArrowRight",39,"MXN"]]){
+          await command("Input.dispatchKeyEvent",{type:"keyDown",key,code:key,windowsVirtualKeyCode:code});await command("Input.dispatchKeyEvent",{type:"keyUp",key,code:key,windowsVirtualKeyCode:code});
+          await command("Runtime.evaluate",{expression:"new Promise(resolve=>setTimeout(resolve,100))",awaitPromise:true});
+          const selected=await command("Runtime.evaluate",{expression:`document.querySelector('input[name="currency"]:checked').value`,returnByValue:true});assert.equal(selected.result.value,expected,"Country selector lost native arrow-key navigation");
+        }
+        await command("Runtime.evaluate",{expression:`Array.from(document.querySelectorAll('button')).find(button=>button.textContent.includes('Nombre Apellido')).click();window.scrollTo(0,0)`});
+        await command("Runtime.evaluate",{expression:"new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))",awaitPromise:true});
+        console.log("Payment method keyboard navigation verified");
+      }
       const metrics=await command("Runtime.evaluate",{expression:"({width:innerWidth,scrollWidth:document.documentElement.scrollWidth})",returnByValue:true});assert.equal(metrics.result.value.width,width);assert.ok(metrics.result.value.scrollWidth<=width,"Validation overflows emulated viewport");
       const exported=await command("Runtime.evaluate",{expression:"window.__bankUi?.receiptPng",returnByValue:true});if(exported.result.value)await writeFile(process.env.WALLET_STATE_SCREENSHOT.replace(/\.png$/, "-export.png"),Buffer.from(exported.result.value.split(",")[1],"base64"));
       const capture=await command("Page.captureScreenshot",{format:"png",captureBeyondViewport:false});await writeFile(process.env.WALLET_STATE_SCREENSHOT,Buffer.from(capture.data,"base64"));

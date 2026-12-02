@@ -33,11 +33,21 @@ test("only prepared or submitted funds need a recovery marker; terminal results 
  assert.equal(remember({...operation,state:"awaiting_funding",fundingAttempt:{hash:"a",expiresAt:new Date().toISOString()}}),true);
  assert.equal(remember({...operation,state:"expired",fundingAttempt:{hash:"a"}}),false);
 });
-test("successful bank recipients are visibly separated by Bre-B, PIX and SPEI without exposing full documents",()=>{
- const List=(views as any).BankRecipients;assert.equal(typeof List,"function");
+test("payment method selector exposes three native exclusive choices with country flags",()=>{
+ const Selector=(views as any).PaymentMethodSelector;assert.equal(typeof Selector,"function");
+ const html=renderToStaticMarkup(<Selector id="method" currency="COP" disabled={false} onChange={()=>{}}/>);
+ assert.match(html,/<legend[^>]*>Forma de pago<\/legend>/);assert.equal((html.match(/type="radio"/g)||[]).length,3);
+ assert.match(html,/Brasil/);assert.match(html,/Colombia/);assert.match(html,/México/);assert.match(html,/🇧🇷/);assert.match(html,/🇨🇴/);assert.match(html,/🇲🇽/);
+ assert.match(html.match(/<input(?=[^>]*value="COP")[^>]*>/)![0],/checked=""/);assert.doesNotMatch(html,/role="tab"/);
+});
+test("saved recipients show only the selected payment method and an explicit new recipient action",()=>{
+ const List=(views as any).BankRecipients;
  const recipients=[{id:"cop",currency:"COP",name:"Persona Colombia",keyMasked:"***1111"},{id:"brl",currency:"BRL",name:"Pessoa Brasil",keyMasked:"***2222"},{id:"mxn",currency:"MXN",name:"Persona México",keyMasked:"***3333"}];
- const html=renderToStaticMarkup(<List recipients={recipients} busy={false} onChoose={()=>{}}/>);
- assert.match(html,/Bre-B/);assert.match(html,/PIX/);assert.match(html,/SPEI/);assert.doesNotMatch(html,/Próximamente/);assert.match(html,/Persona México/);
- assert.ok(html.indexOf("Persona Colombia")<html.indexOf("PIX"));assert.ok(html.indexOf("Pessoa Brasil")>html.indexOf("PIX"));
- assert.match(html,/type="button"/);assert.doesNotMatch(html,/documentNumber|52998224725/);
+ for(const currency of ["COP","BRL","MXN"]){
+  const html=renderToStaticMarkup(<List recipients={recipients} currency={currency} selectedId={currency.toLowerCase()} busy={false} onChoose={()=>{}} onNew={()=>{}}/>);
+  const shown=recipients.find(r=>r.currency===currency)!;assert.ok(html.includes(shown.name));assert.ok(html.includes(shown.keyMasked));
+  for(const hidden of recipients.filter(r=>r.currency!==currency))assert.ok(!html.includes(hidden.name));
+  assert.match(html,/Nuevo destinatario/);assert.match(html,/aria-pressed="true"/);assert.doesNotMatch(html,/<details|<summary|documentNumber/);
+ }
+ const empty=renderToStaticMarkup(<List recipients={[]} currency="MXN" busy={false} onChoose={()=>{}} onNew={()=>{}}/>);assert.match(empty,/SPEI/);assert.match(empty,/Nuevo destinatario/);
 });
