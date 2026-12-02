@@ -2,7 +2,7 @@ import { StrKey,MuxedAccount } from "@stellar/stellar-sdk";
 import { STELLAR_USDC_MAINNET,STELLAR_USDC_TESTNET } from "@/lib/cavos-config";
 import { amountToUnits,unitsToAmount } from "../domain";
 import { RampError } from "../errors";
-import type { ProviderContext,ProviderObservation,QuoteRequest,RampFee,RampProvider,RampQuote,RampState,TucopQuoteRequest } from "../types";
+import type { FiatCurrency,ProviderContext,ProviderObservation,QuoteRequest,RampFee,RampProvider,RampQuote,RampState,TucopQuoteRequest } from "../types";
 import { TucopClient,invalidTucop,tucopObject,tucopText,tucopId } from "../tucop/client";
 import type { TucopDestinations } from "../tucop/destinations";
 import { checkStellarAccount,type StellarAccountCheck } from "../tucop/stellar-account";
@@ -14,6 +14,10 @@ function money(value:unknown,asset:string,decimals=7):string{const m=tucopObject
 function stellarFeeWallet(value:unknown):string|null{if(value===null)return null;if(typeof value!=="string"||!StrKey.isValidEd25519PublicKey(value))return invalidTucop();return value;}
 function time(value:unknown):number {const ms=Date.parse(tucopText(value));if(!Number.isFinite(ms))return invalidTucop();return ms;}
 const states:Record<string,RampState>={awaiting_funds:"awaiting_funding",processing:"processing",completed:"paid",failed:"failed",refunded:"refunded",canceled:"expired",creating:"needs_attention"};
+export function assertTucopStellarMinimum(currency:FiatCurrency,sourceAmount:string,fees:RampFee[]):void{
+  const minimum=currency==="COP"?"1":"2",fee=fees.find(value=>value.kind==="tucop")?.amount??"0";
+  if(amountToUnits(sourceAmount,7)-amountToUnits(fee,7)<amountToUnits(minimum,7))throw new RampError("TUCOP_AMOUNT_BELOW_MINIMUM",`El mínimo neto para este pago desde Stellar es ${minimum} USDC después de la comisión de TuCOP.`,422);
+}
 export class TucopRampProvider implements RampProvider {
   readonly id="tucop" as const;
   constructor(private readonly options?:Options){}
@@ -56,7 +60,7 @@ export class TucopRampProvider implements RampProvider {
   }
   async prepareFunding(input:QuoteRequest,quote:RampQuote,context:ProviderContext):Promise<RampQuote>{
     const request=this.request(input);const knownId=quote.providerPaymentId;
-    if(!quote.providerPaymentId){await this.options!.client.account(request.currency);await this.options!.destinations.requireConfirmed(context.customerId,request.destinationId,request.currency);const account=await (this.options!.loadAccount??checkStellarAccount)(request.network,request.sourceAddress);if(!account.trustsUsdc)throw new RampError("STELLAR_ACCOUNT_NOT_READY","La cuenta de devolución debe existir y tener trustline USDC.",422);if(!context.recovery&&amountToUnits(account.balance,7)<amountToUnits(quote.totalAmount??quote.sourceAmount,7))throw new RampError("INSUFFICIENT_USDC","El saldo USDC no cubre el pago y la comisión.",422);
+    if(!quote.providerPaymentId){if(!context.recovery)assertTucopStellarMinimum(request.currency,quote.sourceAmount,quote.fees);await this.options!.client.account(request.currency);await this.options!.destinations.requireConfirmed(context.customerId,request.destinationId,request.currency);const account=await (this.options!.loadAccount??checkStellarAccount)(request.network,request.sourceAddress);if(!account.trustsUsdc)throw new RampError("STELLAR_ACCOUNT_NOT_READY","La cuenta de devolución debe existir y tener trustline USDC.",422);if(!context.recovery&&amountToUnits(account.balance,7)<amountToUnits(quote.totalAmount??quote.sourceAmount,7))throw new RampError("INSUFFICIENT_USDC","El saldo USDC no cubre el pago y la comisión.",422);
       const body=await this.options!.client.request("/ramp/payments",{body:{quote_id:quote.providerQuoteId,source_chain:"stellar",return_address:request.sourceAddress,return_memo:request.returnMemo},idempotencyKey:context.idempotencyKey});
       const id=tucopId(body.id,"op");await context.rememberPayment?.(id);quote={...quote,providerPaymentId:id,providerActionId:id};
     }
