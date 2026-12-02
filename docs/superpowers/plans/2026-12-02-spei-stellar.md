@@ -19,7 +19,7 @@ Rail implementation owns /api/wallet-ramp/spei-quota (authenticated,no-query,no-
 ## Execution
 - [x] Task A: atomic monthly budget. Test exact35000, one-cent boundary, concurrent preparation, same-id replay/CAS, owner and UTC-month isolation, draft exclusion, paid/processing usage, canonical failure/expiry/refund release, unknown-outcome retention, truthful late settlement. No real D1 migrations or provider calls by subagent.
 - [x] Task B: adapt CLABE validation + third-party destination/verified SPEI local confirmation; add MXN form/limits, no address, successful-recipient reuse, monthly quota display, bank receipt MXN. Existing PIX/Bre-B and Stellar exact/memo/M funding remain intact. Test backend shape/checksum/ownership and MXN sandbox fixture lifecycle.
-- [ ] Root: extend real browser regression for50MXN floor, bad checksum no POST, address omission, fresh holder,35000 cap and quota changes; run full ramp/Stellar/D1/TypeScript, focused reviews and Cloudflare build. One desktop/mobile visual pass. Apply additive D1 migration before app deployment, verify HTTPS and no funds moved. Commit backend, UI and rollout separately; try authorized publication, report genuine auth blockers.
+- [x] Root: extend real browser regression for50MXN floor, bad checksum no POST, address omission, fresh holder,35000 cap and quota changes; run full ramp/Stellar/D1/TypeScript, focused reviews and Cloudflare build. One desktop/mobile visual pass. Apply additive D1 migration before app deployment, verify HTTPS and no funds moved. Commit backend, UI and rollout separately; try authorized publication, report genuine auth blockers.
 
 ## Constraints
 Use existing Node22/pnpm8/OpenNext/D1/Stellar SDK and design tokens; no new dependencies, no global Git auth changes, no main merge or force push. Source branch remains read-only. Keep all integration secrets server-only. The existing unresolved Git push403 is not permission to grant third-party repo access. Financial records/idempotency are retained; no destructive cleanup.
@@ -29,3 +29,6 @@ Use existing Node22/pnpm8/OpenNext/D1/Stellar SDK and design tokens; no new depe
 
 ## Verification checkpoint
 100 ramp tests and34 Stellar tests passed; TypeScript and actual local D1 passed. Chrome fixtures passed at390px and1280px with no financial execution; inspected both SPEI form captures. Production snapshot preflight found6 operations, zeroMXN, so0005 requires no historical backfill. SSH verified the source ref and successfully published the previous5 commits through9992765; no global auth change.
+
+## Completion
+Final whole-change review of861ed39 ande7bcb6f: no actionable issues or declined behaviors. Migration0005 applied to staging/production; Worker d0267a31-6b73-4701-82bf-49de0323f818 deployed and HTTPS/build parity checks passed. Monthly policy35,000MXN preserved. No real financial action performed. Keep the existing feature branch, publish without merge/force.
