@@ -1,9 +1,10 @@
+import type { SpeiQuota } from "./spei";
 import type { BankPaymentHistory } from "./bank-payment-history";
 import type { TucopPayLimits } from "./tucop-pay-limits";
 import type { publicOperation } from "./ramp/service";
 import type { FundingAttempt,RampNetwork } from "./ramp/types";
 export type WalletRampOperation=ReturnType<typeof publicOperation>;
-export type RampDestination={id:string;currency:"BRL"|"COP";status:string;active:boolean;holder:{name:string;bank?:string;documentLast4?:string}|null;holderRevision:string;confirmed:boolean;keyMasked?:string};
+export type RampDestination={id:string;currency:"BRL"|"COP"|"MXN";status:string;active:boolean;holder:{name:string;bank?:string;documentLast4?:string}|null;holderRevision:string;confirmed:boolean;keyMasked?:string};
 export type RampCapability={enabled:boolean;network:RampNetwork;reason?:string|null};
 export type RampSigningWallet={address:string;signMessage:(message:string)=>Promise<{curve:string;publicKey:string;signature:Uint8Array}>};
 export class WalletRampError extends Error {constructor(readonly code:string,message:string,readonly status:number){super(message);}}
@@ -16,9 +17,10 @@ export class WalletRampClient {
    const value=await result.json();if(!result.ok)throw new WalletRampError(value.error?.code??"REQUEST_FAILED",value.error?.message??"No pudimos completar la solicitud.",result.status);return value as T;
   }catch(error){if(error instanceof WalletRampError)throw error;throw new WalletRampError("CONNECTION_FAILED","No pudimos confirmar el resultado. Consulta el estado antes de repetir el pago.",502);}finally{clearTimeout(timer);}
  }
+ speiQuota(){return this.request<SpeiQuota>("spei-quota");}
  history(){return this.request<BankPaymentHistory>("history");}
  capability(){return this.request<RampCapability>("capabilities");}
- payLimits(currency:"BRL"|"COP"){return this.request<TucopPayLimits>("limits?currency="+currency);}
+ payLimits(currency:"BRL"|"COP"|"MXN"){return this.request<TucopPayLimits>("limits?currency="+currency);}
  async authenticate(wallet:RampSigningWallet,network:RampNetwork){
   type Session={address:string;network:RampNetwork;csrf:string;expiresAt:number};let session:Session|null=null;
   try{session=await this.request<Session>("session");}catch(error){if(!(error instanceof WalletRampError)||!["UNAUTHORIZED","WALLET_PROOF_INVALID"].includes(error.code))throw error;}

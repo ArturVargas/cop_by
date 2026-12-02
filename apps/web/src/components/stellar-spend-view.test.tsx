@@ -35,9 +35,9 @@ test("only prepared or submitted funds need a recovery marker; terminal results 
 });
 test("successful bank recipients are visibly separated by Bre-B, PIX and SPEI without exposing full documents",()=>{
  const List=(views as any).BankRecipients;assert.equal(typeof List,"function");
- const recipients=[{id:"cop",currency:"COP",name:"Persona Colombia",keyMasked:"***1111"},{id:"brl",currency:"BRL",name:"Pessoa Brasil",keyMasked:"***2222"}];
+ const recipients=[{id:"cop",currency:"COP",name:"Persona Colombia",keyMasked:"***1111"},{id:"brl",currency:"BRL",name:"Pessoa Brasil",keyMasked:"***2222"},{id:"mxn",currency:"MXN",name:"Persona México",keyMasked:"***3333"}];
  const html=renderToStaticMarkup(<List recipients={recipients} busy={false} onChoose={()=>{}}/>);
- assert.match(html,/Bre-B/);assert.match(html,/PIX/);assert.match(html,/SPEI/);assert.match(html,/Próximamente/);
+ assert.match(html,/Bre-B/);assert.match(html,/PIX/);assert.match(html,/SPEI/);assert.doesNotMatch(html,/Próximamente/);assert.match(html,/Persona México/);
  assert.ok(html.indexOf("Persona Colombia")<html.indexOf("PIX"));assert.ok(html.indexOf("Pessoa Brasil")>html.indexOf("PIX"));
  assert.match(html,/type="button"/);assert.doesNotMatch(html,/documentNumber|52998224725/);
 });

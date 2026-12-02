@@ -29,7 +29,7 @@ test("wallet limits are read-only and currency-scoped without requiring a signin
  let calls=0;const options:any={env:{RAMP_WALLET_ENABLED:"true",RAMP_WEB_ORIGIN:"https://stellar.example",NEXT_PUBLIC_CAVOS_NETWORK:"mainnet"},runtime:()=>({providers:{tucop:{capability:()=>({available:true,networks:["mainnet"]})}},tucop:{client:{payLimits:async(currency:string)=>{calls++;return {currency,minimum:"4000"};}}}})};
  const call=(currency:string)=>handleWalletRampRequest(new Request("https://stellar.example/api/wallet-ramp/limits?currency="+currency),["limits"],options);
  const response=await call("COP");assert.equal(response.status,200);assert.deepEqual(await response.json(),{currency:"COP",minimum:"4000"});assert.equal(calls,1);
- assert.equal((await call("USD")).status,400);assert.equal(calls,1);
+ assert.equal((await call("USD")).status,400);assert.equal(calls,1);const mxn=await call("MXN");assert.equal(mxn.status,200);assert.equal((await mxn.json()).currency,"MXN");assert.equal(calls,2);
 });
 
 test("fiat amount boundaries use exact cents and retain currency precision",()=>{

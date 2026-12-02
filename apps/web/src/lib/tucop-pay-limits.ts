@@ -1,3 +1,4 @@
+import { SPEI_MONTHLY_LIMIT } from "./spei";
 import type { FiatCurrency } from "./ramp/types";
 export type TucopPayLimits={currency:FiatCurrency;minimum:string;maximum?:string};
 function minorUnits(value:string):bigint|null {
@@ -13,7 +14,8 @@ export function tucopAmountError(value:string,currency:FiatCurrency,limits:Tucop
  if(!limits||limits.currency!==currency)return "Consulta los límites de pago antes de continuar.";
  const minimum=minorUnits(limits.minimum),maximum=limits.maximum===undefined?null:minorUnits(limits.maximum);
  if(minimum===null||minimum<=0n||limits.maximum!==undefined&&maximum===null)return "No pudimos validar los límites del pago. Reintenta la consulta.";
- if(amount<minimum)return `El mínimo para ${currency==="COP"?"Bre-B":currency==="BRL"?"PIX":"este pago"} es ${formatTucopAmount(limits.minimum,currency)}.`;
+ if(amount<minimum)return `El mínimo para ${currency==="COP"?"Bre-B":currency==="BRL"?"PIX":"SPEI"} es ${formatTucopAmount(limits.minimum,currency)}.`;
+ if(currency==="MXN"&&amount>minorUnits(SPEI_MONTHLY_LIMIT)!)return `El máximo para SPEI es ${formatTucopAmount(SPEI_MONTHLY_LIMIT,currency)} al mes.`;
  if(maximum!==null&&amount>maximum)return `El máximo por pago es ${formatTucopAmount(limits.maximum!,currency)}.`;
  return null;
 }

@@ -114,19 +114,25 @@ try {
           state.failCreate = false; prepare().click(); await wait(() => state.b.trustlineReady);
           await settle(); assert(state.createCalls === 3, "Successful manual setup was repeated");
           root.unmount();
-          const nativeFetch=window.fetch,requests=[];let brlFailure=false,deferBrl=true,finishBrl,savedOperation=null;
+          const nativeFetch=window.fetch,requests=[];let brlFailure=false,deferBrl=true,finishBrl,savedOperation=null,speiRemaining="35000";
           const txHash="b".repeat(64),feeWallet="GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
           const bankPayment={id:"22222222-2222-4222-8222-222222222222",network:"testnet",state:"paid",txHash,innerHash:"a".repeat(64),from:destination,to:source,commissionWallet:feeWallet,amount:"1.2",commission:"0.012",total:"1.212",currency:"COP",fiatAmount:"4000",recipientName:"Test Holder",keyMasked:"***1111",destinationId:"11111111-1111-4111-8111-111111111111",createdAt:new Date().toISOString()};
+          const speiId="33333333-3333-4333-8333-333333333333",clabe="032180000118359719";
+          const speiDestination={id:speiId,currency:"MXN",status:"verified",active:true,holder:{name:"Nombre Apellido",bank:"Banco de prueba"},keyMasked:"***9719",holderRevision:"spei-fixture",confirmed:false};
           const bankHistory={address:destination,network:"testnet",payments:[bankPayment],recipients:[{id:bankPayment.destinationId,currency:"COP",name:"Test Holder",keyMasked:"***1111",lastUsedAt:new Date().toISOString()}]};
           window.fetch=async(url,init)=>{
             const path=String(url);if(path.startsWith("/api/stellar/activity"))return Response.json({items:[{id:"fee",direction:"sent",from:destination,to:feeWallet,amount:"0.012",createdAt:bankPayment.createdAt,txHash},{id:"main",direction:"sent",from:destination,to:source,amount:"1.2",createdAt:bankPayment.createdAt,txHash}],network:"testnet",nextCursor:null});if(!path.startsWith("/api/wallet-ramp/"))return nativeFetch(url,init);
-            requests.push({path,method:init?.method??"GET"});
+            const body=typeof init?.body==="string"?JSON.parse(init.body):null;requests.push({path,method:init?.method??"GET",body});
+            if(path.endsWith("spei-quota"))return Response.json({month:"2026-12",limit:"35000",used:"0",reserved:"0",remaining:speiRemaining});
             if(path.endsWith("history"))return Response.json(bankHistory);
             if(path.includes("/operations/"))return Response.json(savedOperation);
+            if(path.includes("/destinations/"+speiId))return Response.json({...speiDestination,confirmed:path.endsWith("/confirm")});
             if(path.includes("/destinations/"))return Response.json({id:bankPayment.destinationId,currency:"COP",status:"verified",active:true,holder:{name:"Current Verified Holder"},holderRevision:"fresh",confirmed:false});
             if(path.endsWith("capabilities"))return Response.json({enabled:true,network:"testnet"});
-            if(path.includes("limits?")){const currency=new URL(path,location.origin).searchParams.get("currency");if(currency==="BRL"&&deferBrl){deferBrl=false;return new Promise(resolve=>{finishBrl=()=>resolve(Response.json({currency:"BRL",minimum:"20"}));});}if(currency==="BRL"&&brlFailure)return Response.json({error:{code:"UNAVAILABLE",message:"No pudimos consultar los límites."}},{status:503});return Response.json({currency,minimum:currency==="COP"?"4000":"20",maximum:currency==="COP"?"1000000":"1000"});}
+            if(path.includes("limits?")){const currency=new URL(path,location.origin).searchParams.get("currency");if(currency==="BRL"&&deferBrl){deferBrl=false;return new Promise(resolve=>{finishBrl=()=>resolve(Response.json({currency:"BRL",minimum:"20"}));});}if(currency==="BRL"&&brlFailure)return Response.json({error:{code:"UNAVAILABLE",message:"No pudimos consultar los límites."}},{status:503});return Response.json({currency,minimum:currency==="COP"?"4000":currency==="MXN"?"50":"20",maximum:currency==="COP"?"1000000":currency==="MXN"?"35000":"1000"});}
             if(path.endsWith("session"))return Response.json({address:destination,network:"testnet",csrf:"fixture",expiresAt:Date.now()+10000});
+            if(path.endsWith("quotes")){savedOperation={id:bankPayment.id,provider:"tucop",version:1,state:"quoted",network:"testnet",quote:{destinationCurrency:"MXN",destinationAmount:"50",sourceAmount:"3",totalAmount:"3.03",fees:[{kind:"consumer",amount:"0.03"}],recipientName:"Nombre Apellido",expiresAt:new Date(Date.now()+60000).toISOString()}};return Response.json(savedOperation);}
+            if(path.endsWith("destinations")&&body?.currency==="MXN")return Response.json(speiDestination);
             if(path.endsWith("destinations"))return Response.json({id:"11111111-1111-4111-8111-111111111111",currency:"COP",status:"verified",active:true,holder:{name:"Test Holder"},holderRevision:"fixture",confirmed:false});
             throw Error("Unexpected payment request: "+path);
           };
@@ -152,6 +158,26 @@ try {
           amountInput=setInput("amount","19,99");await settle();amountInput.focus();amountInput.blur();await settle();assert(amountInput.getAttribute("aria-invalid")==="true","BRL decimal minimum was not checked");
           radio("COP").click();await wait(()=>host.textContent.includes("4.000 COP"));amountInput=setInput("amount","3999");await settle();amountInput.focus();amountInput.blur();await settle();window.scrollTo(0,0);
           assert(document.documentElement.scrollWidth<=window.innerWidth,"Payment validation overflows the viewport");
+          radio("MXN").click();await wait(()=>host.textContent.includes("50,00 MXN"));
+          assert(!host.querySelector('input[name="documentNumber"]')&&!host.querySelector('input[name="address"]'),"SPEI requested PIX document or address");
+          let clabeInput=setInput("recipientKey",clabe.slice(0,-1)+"8");setInput("ownerName","Nombre Apellido");setInput("amount","50");await settle();
+          assert(clabeInput.getAttribute("aria-invalid")!=="true","CLABE was marked invalid before interaction");
+          clabeInput.focus();clabeInput.blur();await settle();
+          assert(clabeInput.getAttribute("aria-invalid")==="true","Checksum error was not attached to CLABE");
+          const beforeSpei=requests.filter(r=>r.path.endsWith("destinations")&&r.method==="POST").length;
+          host.querySelector("form").requestSubmit();await settle();assert(requests.filter(r=>r.path.endsWith("destinations")&&r.method==="POST").length===beforeSpei,"Invalid CLABE reached destination registration");
+          clabeInput=setInput("recipientKey",clabe);await settle();assert(clabeInput.getAttribute("aria-invalid")!=="true","CLABE error persisted while correcting input");
+          setInput("amount","49.99");await settle();host.querySelector("form").requestSubmit();await settle();assert(requests.filter(r=>r.path.endsWith("destinations")&&r.method==="POST").length===beforeSpei,"SPEI below minimum reached registration");
+          setInput("amount","50");await settle();speiRemaining="49.99";host.querySelector("form").requestSubmit();await wait(()=>host.textContent.includes("disponible mensual para SPEI"));
+          assert(requests.filter(r=>r.path.endsWith("destinations")&&r.method==="POST").length===beforeSpei,"Fresh monthly quota was not checked before registration");
+          assert(host.querySelector('input[name="recipientKey"]').value===clabe,"Quota failure discarded CLABE");
+          speiRemaining="35000";host.querySelector("form").requestSubmit();await wait(()=>host.textContent.includes("Confirma el destinatario"));
+          const speiRequest=requests.find(r=>r.path.endsWith("destinations")&&r.method==="POST"&&r.body?.currency==="MXN");
+          assert(speiRequest?.body.key===clabe&&speiRequest.body.ownerName==="Nombre Apellido","SPEI lost CLABE leading zero or holder name");
+          assert(Object.keys(speiRequest.body).sort().join(",")==="currency,key,ownerName","SPEI sent address, document, or extra destination fields");
+          host.querySelector('input[name="confirmHolder"]').click();await settle();host.querySelector("form").requestSubmit();await wait(()=>host.textContent.includes("Revisa la cotización"));
+          const quoteRequest=requests.find(r=>r.path.endsWith("quotes")&&r.method==="POST");assert(quoteRequest?.body.currency==="MXN"&&quoteRequest.body.destinationId===speiId&&quoteRequest.body.amount==="50","SPEI quote did not retain exact currency, amount, and destination");
+          assert(!requests.some(r=>r.path.endsWith("/prepare")),"Fixture prepared a financial transaction");
           paymentRoot.unmount();
           const cacheKey="copby-ramp:testnet:"+destination;
           localStorage.setItem(cacheKey,JSON.stringify({id:bankPayment.id}));savedOperation={id:bankPayment.id,provider:"tucop",version:1,state:"paid",network:"testnet"};
@@ -177,8 +203,9 @@ try {
           const blob=await createReceiptImageBlob(receiptNode),bitmap=await createImageBitmap(blob),bounds=receiptNode.getBoundingClientRect();
           assert(Math.abs(bitmap.width-bounds.width*2)<=2&&Math.abs(bitmap.height-bounds.height*2)<=2,"Export cropped the bank receipt");
           const receiptPng=await new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.readAsDataURL(blob);});
+          if(${JSON.stringify(process.env.WALLET_STATE_SURFACE === "spei")}){activityRoot.unmount();const speiRoot=createRoot(host);speiRoot.render(<BankPaymentFlow wallet={{...wallet,address:destination}} onBalance={async()=>{}}/>);await wait(()=>radio("MXN"));radio("MXN").click();await wait(()=>host.textContent.includes("50,00 MXN"));setInput("amount","50.00");setInput("recipientKey",clabe);setInput("ownerName","Nombre Apellido");await settle();}
           window.__bankUi={activityRoot,host,receiptPng};window.scrollTo(0,0);
-          await fetch("/result", {method:"POST",body:JSON.stringify({ok:true,checked:["shared balance","offline retention","retry","request order","account switch","zero balance","setup success/failure","bounded automatic setup","explicit manual retry","effective payment minimum","no invalid destination requests","exact minimum accepted","limits retry","decimal and currency validation","terminal cache cleanup","funded recovery retention","successful recipient reuse","fresh holder verification","one bank receipt","exact secondary commission","full bank receipt image export"]})});
+          await fetch("/result", {method:"POST",body:JSON.stringify({ok:true,checked:["shared balance","offline retention","retry","request order","account switch","zero balance","setup success/failure","bounded automatic setup","explicit manual retry","effective payment minimum","no invalid destination requests","exact minimum accepted","limits retry","decimal and currency validation","SPEI checksum before registration","SPEI no address or document","SPEI exact minimum","fresh monthly quota before destination","SPEI holder confirmation and quote","terminal cache cleanup","funded recovery retention","successful recipient reuse","fresh holder verification","one bank receipt","exact secondary commission","full bank receipt image export"]})});
         } catch (error) {
           root.unmount();
           await fetch("/result", {method:"POST",body:JSON.stringify({ok:false,error:String(error)})});

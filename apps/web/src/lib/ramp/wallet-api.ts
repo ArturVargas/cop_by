@@ -32,8 +32,8 @@ export async function handleWalletRampRequest(request:Request,path:string[],opti
   if(route==="limits"&&request.method==="GET"){
    if(!available||!runtime.tucop)fail("NETWORK_UNAVAILABLE","Los pagos bancarios no están disponibles en esta red.",503);
    const query=new URL(request.url).searchParams,currency=query.get("currency");
-   if(query.getAll("currency").length!==1||!["BRL","COP"].includes(currency??"")||[...query.keys()].some(key=>key!=="currency"))fail("INVALID_CURRENCY","Elige BRL o COP.",400);
-   return response(await runtime.tucop.client.payLimits(currency as "BRL"|"COP"));
+   if(query.getAll("currency").length!==1||!["BRL","COP","MXN"].includes(currency??"")||[...query.keys()].some(key=>key!=="currency"))fail("INVALID_CURRENCY","Elige BRL, COP o MXN.",400);
+   return response(await runtime.tucop.client.payLimits(currency as "BRL"|"COP"|"MXN"));
   }
   const sessions=runtime.walletSessions;if(!sessions)fail("WALLET_AUTH_UNAVAILABLE","El acceso a pagos todavía no está disponible.",503);
   if(route==="challenge"&&request.method==="POST"){
@@ -54,7 +54,9 @@ export async function handleWalletRampRequest(request:Request,path:string[],opti
   }
   if(route==="session"&&request.method==="GET")return response({address:session.address,network:session.network,expiresAt:session.expiresAt,csrf:session.csrf});
 
-  const customer=sessions.customer(session);let action:Parameters<typeof handleRampRequest>[1];let id:string|undefined;let body:Record<string,unknown>|undefined;
+  const customer=sessions.customer(session);
+  if(route==="spei-quota"&&request.method==="GET"){if(new URL(request.url).search)fail("INVALID_REQUEST","Esta ruta no admite parámetros de consulta.",400);if(!available)fail("NETWORK_UNAVAILABLE","Los pagos bancarios no están disponibles en esta red.",503);return response(await runtime.repository.speiQuota(customer,Date.now()));}
+  let action:Parameters<typeof handleRampRequest>[1];let id:string|undefined;let body:Record<string,unknown>|undefined;
   if(route==="history"&&request.method==="GET"){if(new URL(request.url).search)fail("INVALID_REQUEST","El historial no admite parámetros de consulta.",400);return response(await walletBankHistory(runtime,customer,session.address,session.network));}
   if(path[0]==="pods"){
    if(!podsKyc.enabled)fail(podsKyc.reason??"KYC_NOT_CONFIGURED","La verificación de Pods todavía no está disponible para esta red y entorno.",503);

@@ -1,14 +1,21 @@
+import { isValidClabe,normalizeClabe } from "../../spei";
 import type { RampCodec } from "../codec";
 import { RampError } from "../errors";
 import type { FiatCurrency } from "../types";
 import { TucopClient,invalidTucop,tucopObject,tucopText,tucopId } from "./client";
 import type { DestinationStore,OwnedDestination,TucopDestination } from "./destination-store";
-export type DestinationInput={currency:"COP";key:string;ownerName?:string}|{currency:"BRL";key:string;ownerName:string;documentNumber:string};
+export type DestinationInput={currency:"MXN";key:string;ownerName:string}|{currency:"COP";key:string;ownerName?:string}|{currency:"BRL";key:string;ownerName:string;documentNumber:string};
 export function parseDestinationInput(body:unknown):DestinationInput {
   if(!body||typeof body!=="object"||Array.isArray(body))throw new RampError("INVALID_DESTINATION","Se requiere un destino.");const b=body as Record<string,unknown>;
-  if(Object.keys(b).some(k=>!["currency","key","ownerName","documentNumber"].includes(k))||b.currency!=="COP"&&b.currency!=="BRL")throw new RampError("INVALID_DESTINATION","TuCOP pay admite destinos Bre-B o PIX en esta integración.");
-  if(typeof b.key!=="string"||!b.key.trim()||b.key.length>2048||/[\x00-\x1f\x7f]/.test(b.key))throw new RampError("INVALID_DESTINATION_KEY","Llave de destino no válida.");
+  if(Object.keys(b).some(k=>!["currency","key","ownerName","documentNumber"].includes(k))||b.currency!=="COP"&&b.currency!=="BRL"&&b.currency!=="MXN")throw new RampError("INVALID_DESTINATION","Elige un destino Bre-B, PIX o SPEI.");
+  if(typeof b.key!=="string"||!b.key.trim()||b.key.length>2048||/[\x00-\x1f\x7f]/.test(b.currency==="MXN"?normalizeClabe(b.key):b.key))throw new RampError("INVALID_DESTINATION_KEY","Llave de destino no válida.");
   if(b.ownerName!==undefined&&(typeof b.ownerName!=="string"||b.ownerName.length>200||!/^\S+\s+\S/.test(b.ownerName.trim())||/[\x00-\x1f\x7f]/.test(b.ownerName)))throw new RampError("INVALID_OWNER_NAME","Indica el nombre completo del titular.");
+  if(b.currency==="MXN"){
+    if(typeof b.ownerName!=="string"||b.ownerName.trim().length<5||b.ownerName.trim().length>120)throw new RampError("INVALID_OWNER_NAME","Indica el nombre completo del titular (5 a 120 caracteres).");
+    if(b.documentNumber!==undefined)throw new RampError("INVALID_DESTINATION","SPEI no admite documentNumber en esta solicitud.");
+    const clabe=normalizeClabe(b.key);if(!isValidClabe(clabe))throw new RampError("INVALID_CLABE","Revisa la CLABE: debe tener 18 dígitos y un dígito verificador válido.");
+    return {currency:"MXN",key:clabe,ownerName:b.ownerName.trim()};
+  }
   if(b.currency==="BRL"){if(typeof b.ownerName!=="string"||typeof b.documentNumber!=="string"||!/^\d{11}(?:\d{3})?$/.test(b.documentNumber))throw new RampError("INVALID_HOLDER_DOCUMENT","PIX requiere nombre y CPF o CNPJ del destinatario.");return {currency:"BRL",key:b.key.trim(),ownerName:b.ownerName.trim(),documentNumber:b.documentNumber};}
   if(b.documentNumber!==undefined)throw new RampError("INVALID_DESTINATION","Bre-B no admite documentNumber en esta solicitud.");return {currency:"COP",key:b.key.trim(),...(typeof b.ownerName==="string"?{ownerName:b.ownerName.trim()}:{})};
 }
@@ -28,7 +35,7 @@ export class TucopDestinations {
   async register(customer:string,key:string,input:DestinationInput){
     this.enabled();
     await this.client.account(input.currency);
-    const body=input.currency==="BRL"?{ownership:"third_party",rail:"pix",pix_key:input.key,owner_name:input.ownerName,document_number:input.documentNumber}:{ownership:"third_party",bre_b_key:input.key,...(input.ownerName?{owner_name:input.ownerName}:{})};
+    const body=input.currency==="BRL"?{ownership:"third_party",rail:"pix",pix_key:input.key,owner_name:input.ownerName,document_number:input.documentNumber}:input.currency==="MXN"?{ownership:"third_party",rail:"spei",clabe:input.key,owner_name:input.ownerName}:{ownership:"third_party",bre_b_key:input.key,...(input.ownerName?{owner_name:input.ownerName}:{})};
     const snapshot=normalize(await this.client.request("/ramp/destinations",{body,idempotencyKey:this.codec.fingerprintParts("tucop-destination-create",[customer,key])}));
     if(snapshot.currency!==input.currency)return invalidTucop();const own=await this.store.put(customer,snapshot);return this.refresh(customer,own.id);
   }
@@ -46,7 +53,7 @@ export class TucopDestinations {
     const value=await this.refresh(customer,id),version=value.version;
     if(!value.snapshot.active||value.snapshot.status!=="verified"||!value.snapshot.holder)throw new RampError("DESTINATION_NOT_VERIFIED","Espera la verificación del destinatario.",409);
     if(revision!==this.hash(value.snapshot))throw new RampError("HOLDER_CHANGED","Los datos del titular cambiaron. Revísalos antes de confirmar.",409);
-    const latest=normalize(await this.client.request(`/ramp/destinations/${encodeURIComponent(value.snapshot.externalId)}/confirm`,{post:true,idempotencyKey:this.codec.fingerprintParts("tucop-destination-confirm",[customer,key])}));
+    const latest=value.snapshot.currency==="MXN"&&value.snapshot.confirmedAt?value.snapshot:normalize(await this.client.request(`/ramp/destinations/${encodeURIComponent(value.snapshot.externalId)}/confirm`,{post:true,idempotencyKey:this.codec.fingerprintParts("tucop-destination-confirm",[customer,key])}));
     if(latest.externalId!==value.snapshot.externalId||this.hash(latest)!==revision||!latest.confirmedAt||latest.status!=="verified"||!latest.active)return invalidTucop();
     value.snapshot=latest;value.confirmedHash=revision;value.version++;if(!await this.store.save(value,version))throw new RampError("DESTINATION_BUSY","El titular cambió durante la confirmación. Revísalo de nuevo.",409,true);return value;
   }

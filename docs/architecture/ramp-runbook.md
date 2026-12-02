@@ -47,7 +47,7 @@ All private requests require Authorization: Bearer RAMP_INTERNAL_API_TOKEN. Cust
 | POST | /reconcile | Scheduler batch, `{ "limit": 5 }`, maximum 20 |
 | POST | /webhooks/pods | Public only with valid Pods HMAC; durable inbox |
 | GET | /tucop/account?currency=BRL | Read-only own-business readiness; no per-user TuCOP session |
-| POST | /tucop/destinations | Register/reuse owned third-party PIX or Bre-B destination; Idempotency-Key |
+| POST | /tucop/destinations | Register/reuse owned third-party PIX, Bre-B or SPEI destination; Idempotency-Key |
 | GET | /tucop/destinations/:id | Refresh holder, status and the customer's confirmation revision |
 | POST | /tucop/destinations/:id/confirm | Confirm displayed holderRevision; Idempotency-Key |
 | POST | /webhooks/tucop | Public only with valid Standard Webhooks signature; durable inbox |
@@ -104,7 +104,7 @@ Example destination body for POST /tucop/destinations (synthetic values only):
 {"currency":"BRL","key":"recipient@example.com","ownerName":"Test Recipient","documentNumber":"52998224725"}
 ```
 
-BRL requires the recipient's CPF/CNPJ digits (11/14) and full name. COP uses {"currency":"COP","key":"BRE_B_KEY"}, optionally ownerName. No SPEI destination creation is exposed in this slice. Confirm the returned holder explicitly by POSTing {"holderRevision":"REVISION_FROM_THE_DISPLAYED_DESTINATION"} to /tucop/destinations/:id/confirm. Each customer must confirm independently, even if TuCOP already marked its shared destination confirmed. A holder change invalidates local consent.
+BRL requires the recipient's CPF/CNPJ digits (11/14) and full name. COP uses {"currency":"COP","key":"BRE_B_KEY"}, optionally ownerName. MXN uses {"currency":"MXN","key":"18_DIGIT_CLABE","ownerName":"Test Recipient"}; normalize whitespace and validate the CLABE checksum before contacting TuCOP. Address is omitted, per user instruction. Registration triggers a 0.01 MXN provider validation deposit. A provider-confirmed SPEI destination still requires local approval of the current holder revision; do not repeat the Bre-B provider confirmation call when SPEI is already confirmed. Confirm the returned holder explicitly by POSTing {"holderRevision":"REVISION_FROM_THE_DISPLAYED_DESTINATION"} to /tucop/destinations/:id/confirm. Each customer must confirm independently, even if TuCOP already marked its shared destination confirmed. A holder change invalidates local consent.
 
 A TuCOP quote request uses the destination fiat amount, unlike Pods' source USDC input:
 
@@ -366,3 +366,18 @@ Browser storage no longer saves quote keys or unsigned drafts, and removes paid/
 Gastar lists successful reusable recipients separately under Bre-B, PIX and inactive SPEI (Próximamente). Selecting a recipient keeps only its local id in memory; submitting an amount refreshes the owned destination and requires confirmation of the current holder. It does not re-register the raw key or ask for the full CPF again. Switching currency clears the other rail's recipient inputs. No address is added to a CLABE registration; the SPEI payment corridor is still out of this slice.
 
 Validation: 86 ramp tests, 33 Stellar tests, TypeScript, actual local D1/workerd and OpenNext Cloudflare build passed. Extended Chrome regressions cover one bank item/receipt, exact commission, complete image export, legacy terminal cleanup, uncertain-funding retention and fresh saved-recipient verification. Desktop/mobile captures and exported PNG were inspected. Independent review had no actionable findings. Worker version 97668813-6c11-4a2f-9615-b2e6a253afea was deployed; production checks verify home/activity200, unauthenticated history401, foreign-Origin403 and matching BUILD_ID. TuCOP stays enabled on mainnet, Pods KYC stays disabled, and the five-minute reconciler was not changed. No live payment was created or signed for this verification.
+
+
+## SPEI on Stellar — 2026-12-02
+
+Adapted the read-only Cop-BY/cop_by feat/off_spei implementation at 7e7abb77943c2a0aec81817e5ecd38bf4c67e62b, verified against its remote SSH ref. Reused CLABE checksum, third-party ownership, immediate SPEI verification and the user-approved 35,000 MXN monthly product cap. The legacy address requirement was explicitly excluded. Stellar funding continues to use the existing exact Circle USDC amount, memo/M account and same-transaction consumer commission; no Celo swap logic was copied.
+
+Read-only production checks found TuCOP party KYC/terms accepted and SPEI approved, with an effective 50 MXN minimum. Stellar also requires at least 2 USDC after TuCOP fees. The provider minimum is fetched dynamically; the 35,000 MXN product cap is additional.
+
+The monthly cap applies per authenticated wallet/network, using the UTC month of payment acceptance (createdAt fallback). Processing/paid payouts count as used. A first persisted unsigned funding attempt atomically reserves allowance; unsigned quotes or unprepared deposits do not. Uncertain outcomes retain their hold, while canonical failed/expired/refunded states release it. Actual settlement observations are always recorded even if a late correction exceeds the cap; future funding remains blocked.
+
+GET /api/wallet-ramp/spei-quota requires the wallet session, rejects query parameters and returns uncached {month,limit,used,reserved,remaining} decimal strings. The browser rereads it after authentication and before destination registration/reuse; private quote/accept checks and the final D1 trigger enforce the same policy. The UI is advisory; D1 is authoritative under concurrent requests.
+
+Migration 0005_spei_budget.sql must be applied before deploying code that reads its three budget columns. It adds metadata/index/trigger without removing financial records. Existing MXN snapshots would require a backfill: the rollout preflight privately decrypted all six production snapshots and found zero MXN operations, so no backfill was necessary. Keep RAMP_ENCRYPTION_KEY unchanged. Successful SPEI recipients appear only after canonical paid status, in a separate México · SPEI group; the browser stores no raw CLABE.
+
+Verification used synthetic provider data only: 100 ramp tests, 34 Stellar/receipt tests, TypeScript, actual local workerd/D1 atomic-budget tests and Chrome mobile/desktop form regressions. No real CLABE was registered or financial transaction signed by the agent.

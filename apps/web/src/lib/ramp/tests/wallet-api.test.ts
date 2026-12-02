@@ -43,3 +43,14 @@ test("browser origin validation uses the incoming host when Next normalizes the 
  const forged=new Request(origin+"/api/wallet-ramp/capabilities",{headers:{Host:"attacker.example"}});assert.equal((await handler(forged,["capabilities"],{env})).status,403);
  const crossOrigin=new Request("http://localhost:3017/api/wallet-ramp/session",{method:"DELETE",headers:{Host:"stellar.example",Origin:"https://attacker.example"}});assert.equal((await handler(crossOrigin,["session"],{env})).status,403);
 });
+
+test("SPEI quota is authenticated, wallet-scoped, current and never query-controlled",async()=>{
+ const {call,repository}=setup();let calls=0;
+ (repository as any).speiQuota=async(customer:string,at:number)=>{calls++;assert.equal(customer,`wallet_testnet_${address}`);assert.ok(Math.abs(Date.now()-at)<1000);return {month:"2026-12",limit:"35000",used:"50",reserved:"25",remaining:"34925"};};
+ assert.equal((await call("spei-quota",undefined,{Cookie:""})).status,401);assert.equal(calls,0);
+ const result=await call("spei-quota");assert.equal(result.status,200);assert.match(result.headers.get("Cache-Control")??"",/no-store/);assert.equal((await result.json()).remaining,"34925");assert.equal(calls,1);
+ const handler=(api as any).handleWalletRampRequest;
+ // Keep the actual router path separate from the URL query, as Next does.
+ const response=await handler(new Request(origin+"/api/wallet-ramp/spei-quota?month=2025-01",{headers:{Cookie:"copby_ramp=alice"}}),["spei-quota"],{env:{RAMP_WALLET_ENABLED:"true",RAMP_WEB_ORIGIN:origin},runtime:()=>({providers:{tucop:{capability:()=>({available:true,networks:["testnet"]})}},walletSessions:{read:()=>({address,network:"testnet",csrf}),customer:()=>"alice"},repository})});
+ assert.equal(response.status,400);assert.equal(calls,1);
+});
