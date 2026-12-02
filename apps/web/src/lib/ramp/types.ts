@@ -11,8 +11,8 @@ export type FundingInstructions =
   | { kind: "simulation" }
   | { kind: "unavailable"; reason: string };
 export type RampFee = { kind: string; label: string; amount: string; currency: "USDC" | FiatCurrency };
-export type RampQuote = { providerQuoteId: string; providerActionId?: string; providerTokenId?: string; providerPaymentId?:string; providerDestinationId?:string; paymentState?:RampState; providerStatus?:string; destinationCurrency?:FiatCurrency; totalAmount?:string; consumerFeeWallet?:string; settlementTime?:{minMinutes:number;maxMinutes:number}; expiresAt: string; sourceAmount: string; destinationAmount: string; fees: RampFee[]; recipientName?: string; funding: FundingInstructions };
-export type ProviderObservation = { fees?:RampFee[]; funding?:FundingInstructions; sourceAmount?:string; totalAmount?:string; providerStatus?:string; state: RampState; observedAt: number; receiptId?: string; refundReceiptId?: string; failureCode?: string };
+export type RampQuote = { providerQuoteId: string; providerActionId?: string; providerTokenId?: string; providerPaymentId?:string; providerDestinationId?:string; paymentState?:RampState; providerStatus?:string; destinationCurrency?:FiatCurrency; totalAmount?:string; consumerFeeWallet?:string|null; settlementTime?:{minMinutes:number;maxMinutes:number}; expiresAt: string; sourceAmount: string; destinationAmount: string; fees: RampFee[]; recipientName?: string; funding: FundingInstructions };
+export type ProviderObservation = { consumerFeeWallet?:string|null; fees?:RampFee[]; funding?:FundingInstructions; sourceAmount?:string; totalAmount?:string; providerStatus?:string; state: RampState; observedAt: number; receiptId?: string; refundReceiptId?: string; failureCode?: string };
 export type ProviderEvent = { id: string; digest: string; actionId: string | null; relevant: boolean };
 export type ProviderCapability = { id: RampProviderId; available: boolean; networks: RampNetwork[]; reason?: string };
 export interface RampProvider {

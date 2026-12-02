@@ -11,6 +11,7 @@ import { tucopAmountError } from "@/lib/tucop-pay-limits";
 
 type Options={client:TucopClient;destinations:TucopDestinations;loadAccount?:StellarAccountCheck};
 function money(value:unknown,asset:string,decimals=7):string{const m=tucopObject(value);if(m.asset!==asset)return invalidTucop();const amount=tucopText(m.amount,48);try{return unitsToAmount(amountToUnits(amount,decimals),decimals);}catch{return invalidTucop();}}
+function stellarFeeWallet(value:unknown):string|null{if(value===null)return null;if(typeof value!=="string"||!StrKey.isValidEd25519PublicKey(value))return invalidTucop();return value;}
 function time(value:unknown):number {const ms=Date.parse(tucopText(value));if(!Number.isFinite(ms))return invalidTucop();return ms;}
 const states:Record<string,RampState>={awaiting_funds:"awaiting_funding",processing:"processing",completed:"paid",failed:"failed",refunded:"refunded",canceled:"expired",creating:"needs_attention"};
 export class TucopRampProvider implements RampProvider {
@@ -30,7 +31,7 @@ export class TucopRampProvider implements RampProvider {
     const source=money(body.source_amount,"USDC",2),fees=this.fees(body),total=this.totals(source,fees),expiry=time(body.expires_at),now=this.options!.client.config.now?.()??Date.now();
     if(amountToUnits(source,7)<=0n||expiry<=now||expiry>now+180000||money(body.total_amount,"USDC")!==total)return invalidTucop();
     const feeWallet=body.consumer_fee_wallet;
-    if(amountToUnits(fees.find(f=>f.kind==="consumer")?.amount??"0",7)>0n&&(typeof feeWallet!=="string"||!/^0x[0-9a-f]{40}$/i.test(feeWallet)&&!StrKey.isValidEd25519PublicKey(feeWallet)))return invalidTucop();
+    if(amountToUnits(fees.find(f=>f.kind==="consumer")?.amount??"0",7)>0n&&feeWallet!=null&&(typeof feeWallet!=="string"||!/^0x[0-9a-f]{40}$/i.test(feeWallet)&&!StrKey.isValidEd25519PublicKey(feeWallet)))return invalidTucop();
     const settlement=body.settlement_time?tucopObject(body.settlement_time):null;
     if(settlement&&(!Number.isSafeInteger(settlement.min_minutes)||!Number.isSafeInteger(settlement.max_minutes)||Number(settlement.min_minutes)<0||Number(settlement.max_minutes)<Number(settlement.min_minutes)))return invalidTucop();
     return {providerQuoteId:tucopId(body.id,"qte"),providerDestinationId:destination.externalId,expiresAt:new Date(expiry).toISOString(),sourceAmount:source,totalAmount:total,destinationAmount:request.amount,destinationCurrency:request.currency,fees,recipientName:destination.holder?.name,funding:{kind:"unavailable",reason:"TUCOP_ACCEPT_TO_CREATE_PAYMENT"},...(typeof body.consumer_fee_wallet==="string"?{consumerFeeWallet:tucopText(body.consumer_fee_wallet,128)}:{}),...(settlement?{settlementTime:{minMinutes:Number(settlement.min_minutes),maxMinutes:Number(settlement.max_minutes)}}:{})};
@@ -39,6 +40,8 @@ export class TucopRampProvider implements RampProvider {
     const id=tucopId(body.id,"op"),status=tucopText(body.status),state=states[status];if(status==="creating")throw new RampError("TUCOP_PAYMENT_CREATING","TuCOP está preparando el mismo pago. Consulta de nuevo.",503,true);
     if(!state||quote.providerPaymentId&&id!==quote.providerPaymentId||body.product!=="pay"||body.source_chain!=="stellar"||body.currency!==request.currency)return invalidTucop();
     const fundable=status==="awaiting_funds";
+    // Quotes are chain-agnostic; each canonical payment response owns its fee destination.
+    if(fundable||body.consumer_fee_wallet!==undefined)quote={...quote,consumerFeeWallet:stellarFeeWallet(body.consumer_fee_wallet)};
     if((fundable||body.destination_id!=null)&&tucopId(body.destination_id,"dst")!==quote.providerDestinationId||(fundable||body.quote_id!=null)&&tucopId(body.quote_id,"qte")!==quote.providerQuoteId||(fundable||body.return_address!=null)&&body.return_address!==request.sourceAddress||(fundable||body.return_memo!=null)&&body.return_memo!==request.returnMemo||(fundable||body.destination_amount!=null)&&money(body.destination_amount,request.currency,2)!==quote.destinationAmount)return invalidTucop();
     const created=time(body.created_at),now=this.options!.client.config.now?.()??Date.now();if(created>now+60000||time(body.updated_at)<created)return invalidTucop();
     if(!fundable)return {...quote,providerPaymentId:id,providerActionId:id,paymentState:state,providerStatus:status,expiresAt:new Date(created+28*60000).toISOString(),funding:{kind:"unavailable",reason:"TUCOP_PAYMENT_NOT_FUNDABLE"}};
@@ -70,7 +73,7 @@ export class TucopRampProvider implements RampProvider {
     const request=this.request(input);if(!quote.providerPaymentId)throw new RampError("TUCOP_PAYMENT_NOT_CREATED","Acepta la cotización antes de consultar el pago.",409);
     const body=await this.options!.client.request(`/ramp/payments/${encodeURIComponent(quote.providerPaymentId)}`),latest=this.payment(body,request,quote);
     if(latest.providerPaymentId!==quote.providerPaymentId)return invalidTucop();const observedAt=time(body.updated_at),now=this.options!.client.config.now?.()??Date.now();if(observedAt>now+300000)return invalidTucop();
-    return {state:latest.paymentState!,providerStatus:latest.providerStatus,observedAt,funding:latest.funding,sourceAmount:latest.sourceAmount,totalAmount:latest.totalAmount,fees:latest.fees,...(typeof body.error_code==="string"&&/^[a-z0-9_]{1,80}$/i.test(body.error_code)?{failureCode:body.error_code}:{})};
+    return {state:latest.paymentState!,providerStatus:latest.providerStatus,observedAt,...(latest.consumerFeeWallet!==undefined?{consumerFeeWallet:latest.consumerFeeWallet}:{}),funding:latest.funding,sourceAmount:latest.sourceAmount,totalAmount:latest.totalAmount,fees:latest.fees,...(typeof body.error_code==="string"&&/^[a-z0-9_]{1,80}$/i.test(body.error_code)?{failureCode:body.error_code}:{})};
   }
   verifyWebhook(raw:Uint8Array,headers:Headers){return verifyTucopWebhook(raw,headers,this.options?.client.config.webhookSecret,this.options?.client.config.now?.()??Date.now());}
 }

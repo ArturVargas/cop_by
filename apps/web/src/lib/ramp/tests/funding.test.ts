@@ -36,3 +36,25 @@ test("client polling refreshes canonical TuCOP status after funding is reported"
  f.mutatePayment(v=>({...v,status:"processing"}));assert.equal((await service.getForClient("alice",op.id)).state,"processing");
  f.mutatePayment(v=>({...v,status:"completed"}));assert.equal((await service.getForClient("alice",op.id)).state,"paid");
 });
+
+
+test("canonical Stellar payment fee wallet replaces the chain-agnostic quote wallet",async()=>{
+ const f=await tucopFixture();await f.confirm();const service=new RampService(new MemoryRepository(),()=>f.provider,f.codec,()=>now);
+ const op=await service.create("alice","canonical-fee-wallet",f.request);assert.match(op.quote!.consumerFeeWallet!,/^0x/);
+ f.mutatePayment(v=>({...v,consumer_fee_wallet:f.request.sourceAddress}));
+ const accepted=await service.accept("alice",op.id);assert.equal(accepted.quote!.consumerFeeWallet,f.request.sourceAddress);
+ const plan=builder()(accepted,new Account(op.request.sourceAddress,"10"),"100","testnet",now);
+ const tx=TransactionBuilder.fromXDR(plan.unsignedXdr,Networks.TESTNET) as any;assert.equal(tx.operations[1].destination,f.request.sourceAddress);assert.equal(tx.operations[1].amount,"0.0250000");
+});
+test("canonical fee wallet changes invalidate review and explicit null never falls back to the quote",async()=>{
+ const {f,op,service}=await setup(),before=publicOperation(op,now).quote!.reviewRevision;
+ f.mutatePayment(v=>({...v,consumer_fee_wallet:null}));
+ const cleared=await service.getForClient("alice",op.id);assert.equal(cleared.quote!.consumerFeeWallet,null);
+ assert.notEqual(publicOperation(cleared,now).quote!.reviewRevision,before);
+ await assert.rejects(()=>service.reserveFunding("alice",op.id,publicOperation(cleared,now).quote!.reviewRevision,operation=>builder()(operation,new Account(operation.request.sourceAddress,"10"),"100","testnet",now)),(error:any)=>error.code==="UNSUPPORTED_FEE_WALLET");
+ assert.equal((await service.get("alice",op.id)).fundingAttempt,undefined);
+ if(op.quote!.funding.kind!=="stellar_payment")throw Error();const changedWallet=op.quote!.funding.destination;
+ f.mutatePayment(v=>({...v,consumer_fee_wallet:changedWallet}));
+ const refreshed=await service.getForClient("alice",op.id);assert.equal(refreshed.quote!.consumerFeeWallet,changedWallet);
+ await assert.rejects(()=>service.reserveFunding("alice",op.id,before,()=>{throw Error("stale review reached signer");}));
+});

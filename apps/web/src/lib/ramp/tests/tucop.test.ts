@@ -72,3 +72,12 @@ test("known creating payments never resume POST after the retention safety windo
  f.mutatePayment(v=>({...v,status:"creating",deposit:null}));await assert.rejects(()=>service.accept("alice",op.id));time+=23*60*60*1000+1;
  await assert.rejects(()=>service.accept("alice",op.id),(error:unknown)=>error instanceof Error&&"code" in error&&error.code==="ACCEPTANCE_REVIEW_REQUIRED");assert.equal(f.calls.filter(v=>v.path==="/ramp/payments"&&v.method==="POST").length,1);
 });
+
+
+test("Stellar funding rejects a malformed or missing canonical fee wallet instead of using the Celo quote",async()=>{
+ for(const wallet of [undefined,"0x"+"4".repeat(40),"G-invalid"]){
+  const f=await tucopFixture();await f.confirm();const quote=await f.provider.createQuote(f.request,context);
+  f.mutatePayment(v=>({...v,consumer_fee_wallet:wallet}));
+  await assert.rejects(()=>f.provider.prepareFunding(f.request,quote,{...context,idempotencyKey:"payment:canonical-fee"}),(error:any)=>error.code==="TUCOP_INVALID_RESPONSE");
+ }
+});

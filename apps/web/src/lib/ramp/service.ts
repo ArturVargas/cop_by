@@ -133,6 +133,7 @@ export class RampService {
       if(operation.quote&&observation.funding) {
         operation.quote.funding=observation.funding;
         if(observation.fees)operation.quote.fees=observation.fees;
+        if(observation.consumerFeeWallet!==undefined)operation.quote.consumerFeeWallet=observation.consumerFeeWallet;
         if(observation.sourceAmount)operation.quote.sourceAmount=observation.sourceAmount;
         if(observation.totalAmount)operation.quote.totalAmount=observation.totalAmount;
       }
