@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { mkdtempSync, readFileSync, writeFileSync, rmSync, symlinkSync } from "node:fs";
@@ -11,7 +12,7 @@ writeFileSync(config,JSON.stringify({name:"copby-ramp-d1-test",compatibility_dat
 let proxy;
 try {
   proxy=await getPlatformProxy({configPath:config,persist:false});const db=proxy.env.RAMP_DB;
-  for(const name of ["0001_ramp.sql","0002_kyc.sql","0003_tucop_destinations.sql","0004_wallet_challenges.sql"])for(const sql of readFileSync(join(root,"migrations/d1",name),"utf8").split("-- statement-breakpoint").filter(v=>v.trim())) await db.prepare(sql).run();
+  for(const name of ["0001_ramp.sql","0002_kyc.sql","0003_tucop_destinations.sql","0004_wallet_challenges.sql","0005_spei_budget.sql"])for(const sql of readFileSync(join(root,"migrations/d1",name),"utf8").split("-- statement-breakpoint").filter(v=>v.trim())) await db.prepare(sql).run();
   buildSync({entryPoints:[join(root,"src/lib/ramp/repository.ts"),join(root,"src/lib/ramp/codec.ts"),join(root,"src/lib/ramp/service.ts"),join(root,"src/lib/ramp/providers/mock.ts"),join(root,"src/lib/ramp/kyc-repository.ts"),join(root,"src/lib/ramp/tucop/destination-store.ts"),join(root,"src/lib/ramp/wallet-session.ts")],outdir:directory,outbase:join(root,"src/lib/ramp"),bundle:true,platform:"node",format:"cjs",packages:"external",alias:{"@":join(root,"src")},logLevel:"silent"});
   const {D1RampRepository}=require(join(directory,"repository.js")),{RampCodec}=require(join(directory,"codec.js")),{RampService}=require(join(directory,"service.js")),{MockRampProvider}=require(join(directory,"providers/mock.js"));
   const codec=new RampCodec(Buffer.alloc(32,9).toString("base64")),repo=new D1RampRepository(db,codec),provider=new MockRampProvider(),service=new RampService(repo,()=>provider,codec);
@@ -45,5 +46,43 @@ try {
   const bankRecord={...structuredClone(operation),id:"dddddddd-dddd-4ddd-8ddd-dddddddddddd",customerId:"bank-owner",provider:"tucop",state:"quoting",version:0,quote:undefined,fundingAttempt:undefined,idempotencyKey:"bank-history-key"};
   bankRecord.request={provider:"tucop",network:"testnet",sourceAddress:request.sourceAddress,amount:"4000",currency:"COP",destinationId:"eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",returnMemo:"test"};
   await repo.reserve(bankRecord);assert.equal((await repo.history("bank-owner"))[0].id,bankRecord.id);assert.equal((await repo.history("other-owner")).length,0);assert.equal((await repo.history("alice")).length,0);
-  console.log("D1 workerd integration passed: encrypted persistence, owner isolation, concurrent idempotency/CAS, atomic audit, webhook dedupe and fair polling under provider failure.");
+  // The same real workerd database exercises the authoritative first-XDR budget guard.
+  const budgetOwner="wallet_testnet_synthetic",budgetTime=Date.now(),budgetMonth=new Date(budgetTime).toISOString().slice(0,7);
+  const {quoteRevision}=require(join(directory,"service.js"));
+  const budgetOperation=(amount,state="awaiting_funding",customer=budgetOwner,acceptedAt=new Date(budgetTime).toISOString())=>{
+    const id=randomUUID();return {id,customerId:customer,provider:"tucop",idempotencyKey:id,requestHash:id,state,version:0,
+      request:{provider:"tucop",network:"testnet",sourceAddress:request.sourceAddress,amount,currency:"MXN",destinationId:"eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",returnMemo:"synthetic"},
+      createdAt:new Date(budgetTime).toISOString(),updatedAt:new Date(budgetTime).toISOString(),acceptedAt,
+      quote:{providerQuoteId:id,expiresAt:new Date(budgetTime+120000).toISOString(),sourceAmount:"5",destinationAmount:amount,destinationCurrency:"MXN",fees:[],funding:{kind:"simulation"}}};
+  };
+  const seedBudget=async(op)=>{await repo.reserve({...op,state:"quoting",quote:undefined,acceptedAt:undefined,fundingAttempt:undefined});op.version++;assert.equal(await repo.save(op,0),true);return op;};
+  const budgetPlan=(op)=>({unsignedXdr:"private-synthetic-xdr-"+op.id,hash:op.id.replaceAll("-","").padEnd(64,"0"),expiresAt:new Date(budgetTime+60000).toISOString(),reviewRevision:quoteRevision(op.quote),source:op.request.sourceAddress,network:op.request.network});
+  const reserveBudget=(op)=>service.reserveFunding(op.customerId,op.id,quoteRevision(op.quote),budgetPlan);
+  const draft=await seedBudget(budgetOperation("35000","quoted"));delete draft.acceptedAt;draft.version++;await repo.save(draft,draft.version-1);
+  assert.deepEqual(await repo.speiQuota(budgetOwner,budgetTime),{month:budgetMonth,limit:"35000",used:"0",reserved:"0",remaining:"35000"});
+  const race=await Promise.all([seedBudget(budgetOperation("20000")),seedBudget(budgetOperation("20000"))]);
+  const raced=await Promise.allSettled(race.map(reserveBudget));assert.equal(raced.filter(v=>v.status==="fulfilled").length,1);
+  const rejected=raced.find(v=>v.status==="rejected");assert.equal(rejected.reason.code,"SPEI_MONTHLY_LIMIT");assert.equal(rejected.reason.status,422);assert.match(rejected.reason.message,/15000/);
+  const held=await repo.get(budgetOwner,race[raced.findIndex(v=>v.status==="fulfilled")].id);
+  const replayed=await Promise.all([reserveBudget(held),reserveBudget(held)]);assert.equal(replayed[0].hash,held.fundingAttempt.hash);assert.equal(replayed[1].hash,held.fundingAttempt.hash);
+  const staleBudget=structuredClone(held);staleBudget.version++;assert.equal(await repo.save(staleBudget,held.version-1),false);
+  const cents=await seedBudget(budgetOperation("14999.99"));await reserveBudget(cents);const lastCent=await seedBudget(budgetOperation("0.01"));await reserveBudget(lastCent);
+  assert.equal((await repo.speiQuota(budgetOwner,budgetTime)).reserved,"35000");
+  const overflow=await seedBudget(budgetOperation("0.01"));await assert.rejects(()=>reserveBudget(overflow),e=>e.code==="SPEI_MONTHLY_LIMIT"&&e.status===422);assert.equal((await repo.get(budgetOwner,overflow.id)).fundingAttempt,undefined);
+  const metadata=await db.prepare("SELECT mxn_cents,mxn_month,mxn_reserved,typeof(mxn_cents) AS storage,encrypted_data FROM ramp_operations WHERE id=?1").bind(cents.id).first();
+  assert.equal(metadata.mxn_cents,1499999);assert.equal(metadata.mxn_month,budgetMonth);assert.equal(metadata.mxn_reserved,1);assert.equal(metadata.storage,"integer");assert.ok(!metadata.encrypted_data.includes("private-synthetic-xdr"));
+  held.state="needs_attention";held.version++;await repo.save(held,held.version-1);assert.equal((await repo.speiQuota(budgetOwner,budgetTime)).reserved,"35000");
+  held.state="processing";held.version++;await repo.save(held,held.version-1);assert.equal((await repo.speiQuota(budgetOwner,budgetTime)).used,"20000");assert.equal((await repo.speiQuota(budgetOwner,budgetTime)).reserved,"15000");
+  held.state="paid";held.version++;await repo.save(held,held.version-1);assert.equal((await repo.speiQuota(budgetOwner,budgetTime)).used,"20000");
+  held.state="refunded";held.version++;await repo.save(held,held.version-1);assert.equal((await repo.speiQuota(budgetOwner,budgetTime)).remaining,"20000");
+  for(const terminal of ["failed","expired"]){const terminalOp=await seedBudget(budgetOperation("1"));await reserveBudget(terminalOp);const latest=await repo.get(budgetOwner,terminalOp.id);latest.state=terminal;latest.version++;await repo.save(latest,latest.version-1);assert.equal((await repo.speiQuota(budgetOwner,budgetTime)).remaining,"20000");}
+  const mainnetOwner="wallet_mainnet_synthetic";await seedBudget(budgetOperation("35000","paid",mainnetOwner));assert.equal((await repo.speiQuota(mainnetOwner,budgetTime)).used,"35000");assert.equal((await repo.speiQuota("another-owner",budgetTime)).remaining,"35000");
+  const date=new Date(budgetTime),previousMonth=Date.UTC(date.getUTCFullYear(),date.getUTCMonth()-1,1);
+  await seedBudget(budgetOperation("35000","paid",budgetOwner,new Date(previousMonth).toISOString()));assert.equal((await repo.speiQuota(budgetOwner,previousMonth)).used,"35000");assert.equal((await repo.speiQuota(budgetOwner,budgetTime)).used,"0");
+  // Late canonical observations can exceed policy; they must still be recorded truthfully.
+  const late=await seedBudget(budgetOperation("35000","failed"));late.state="paid";late.version++;assert.equal(await repo.save(late,late.version-1),true);assert.equal((await repo.speiQuota(budgetOwner,budgetTime)).used,"35000");assert.equal((await repo.speiQuota(budgetOwner,budgetTime)).remaining,"0");
+  held.state="paid";held.version++;assert.equal(await repo.save(held,held.version-1),true);assert.equal((await repo.speiQuota(budgetOwner,budgetTime)).used,"55000");
+  const exact=await seedBudget(budgetOperation("90071992547409.93","paid","exact-cents-owner"));
+  const integer=await db.prepare("SELECT CAST(mxn_cents AS TEXT) AS cents,typeof(mxn_cents) AS storage FROM ramp_operations WHERE id=?1").bind(exact.id).first();assert.equal(integer.cents,"9007199254740993");assert.equal(integer.storage,"integer");assert.equal((await repo.speiQuota("exact-cents-owner",budgetTime)).used,"90071992547409.93");
+  console.log("D1 workerd integration passed: encrypted persistence, owner isolation, concurrent idempotency/CAS, atomic audit, webhook dedupe, fair polling, and exact SPEI monthly quota/atomic funding reservation.");
 } finally {if(proxy)await proxy.dispose();rmSync(directory,{recursive:true,force:true});}

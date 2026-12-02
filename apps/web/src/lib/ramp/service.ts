@@ -1,3 +1,4 @@
+import { assertSpeiQuota } from "./spei-limit";
 import { randomUUID,createHash } from "node:crypto";
 import { applyObservation } from "./domain";
 import { asRampError, RampError } from "./errors";
@@ -62,6 +63,7 @@ export class RampService {
   }
   async accept(customer: string, id: string): Promise<RampOperation> {
     const current=await this.get(customer,id),provider=this.provider(current.provider);
+    if(!current.acceptedAt&&!current.acceptanceStartedAt&&!current.acceptancePending&&!current.quote?.providerPaymentId)await assertSpeiQuota(this.repository,customer,current.request,this.now());
     if(provider.prepareFunding) {
       if(current.acceptedAt)return this.reconcile(customer,id);
       const pending=await this.change(customer,id,operation=>{

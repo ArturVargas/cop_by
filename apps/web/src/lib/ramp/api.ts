@@ -1,3 +1,4 @@
+import { assertSpeiQuota, isSpei } from "./spei-limit";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { readBytes } from "./body";
 import { parseQuoteRequest, validateCustomerId, validateIdempotencyKey } from "./domain";
@@ -68,6 +69,7 @@ export async function handleRampRequest(request: Request, action: Action, operat
     if (action === "quotes") {
       const key = validateIdempotencyKey(request.headers.get("idempotency-key"));
       const input = parseQuoteRequest(await json(request), runtime.defaultProvider);
+      if(isSpei(input)&&!await runtime.repository.byKey(customer!,key))await assertSpeiQuota(runtime.repository,customer!,input);
       if (input.provider === "pods" && runtime.kyc) await runtime.kyc.assertApproved(customer!,input.kycUserId,input.sourceAddress);
       const operation=await runtime.service.create(customer!,key,input);
       return response(publicOperation(await runtime.service.getForClient(customer!,operation.id)),201);

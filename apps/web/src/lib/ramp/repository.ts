@@ -1,3 +1,4 @@
+import { speiBudget, speiLimitError, speiMonth, speiQuotaFromCents } from "./spei-limit";
 import type { RampCodec } from "./codec";
 import { RampError } from "./errors";
 import type { ProviderEvent, RampOperation, RampProviderId, RampRepository } from "./types";
@@ -23,15 +24,31 @@ export class D1RampRepository implements RampRepository {
     if (!existing) throw new Error("Missing ramp idempotency reservation");
     return { operation: this.decode(existing), created: false };
   }
+  async speiQuota(customer:string,at=Date.now()) {
+    const month=speiMonth(at);
+    const row=await this.db.prepare(`SELECT
+      CAST(COALESCE(SUM(CASE WHEN state IN ('processing','paid') THEN mxn_cents ELSE 0 END),0) AS TEXT) AS used,
+      CAST(COALESCE(SUM(CASE WHEN state NOT IN ('processing','paid') THEN mxn_cents ELSE 0 END),0) AS TEXT) AS reserved
+      FROM ramp_operations WHERE customer_id=?1 AND mxn_month=?2 AND mxn_reserved=1`).bind(customer,month).first();
+    return speiQuotaFromCents(month,BigInt(String(row?.used??"0")),BigInt(String(row?.reserved??"0")));
+  }
   async history(customer:string){const rows=await this.db.prepare("SELECT * FROM ramp_operations WHERE customer_id=?1 AND provider='tucop' ORDER BY created_at DESC,id DESC LIMIT 200").bind(customer).all();return rows.results.map(row=>this.decode(row));}
   async get(customer: string, id: string) {
     const row = await this.db.prepare("SELECT * FROM ramp_operations WHERE customer_id=?1 AND id=?2").bind(customer, id).first();
     return row ? this.decode(row) : null;
   }
   async save(operation: RampOperation, version: number) {
-    const row = await this.db.prepare(`UPDATE ramp_operations SET state=?1,version=?2,encrypted_data=?3,provider_quote_id=?4,provider_action_id=?5,updated_at=?6
-      WHERE id=?7 AND customer_id=?8 AND version=?9 RETURNING id`).bind(operation.state, operation.version, this.codec.encrypt(operation, operation.customerId, operation.id), operation.quote?.providerQuoteId ?? null, operation.quote?.providerActionId ?? null, operation.updatedAt, operation.id, operation.customerId, version).first();
-    return row !== null;
+    const budget=speiBudget(operation);
+    try {
+      const row = await this.db.prepare(`UPDATE ramp_operations SET state=?1,version=?2,encrypted_data=?3,provider_quote_id=?4,provider_action_id=?5,updated_at=?6,
+        mxn_cents=?10,mxn_month=?11,mxn_reserved=?12
+        WHERE id=?7 AND customer_id=?8 AND version=?9 RETURNING id`).bind(operation.state, operation.version, this.codec.encrypt(operation, operation.customerId, operation.id), operation.quote?.providerQuoteId ?? null, operation.quote?.providerActionId ?? null, operation.updatedAt, operation.id, operation.customerId, version,budget.cents,budget.month,budget.reserved).first();
+      return row !== null;
+    } catch(error) {
+      if(!String(error).includes("SPEI_MONTHLY_LIMIT"))throw error;
+      const quota=await this.speiQuota(operation.customerId,Date.parse(operation.acceptedAt??operation.createdAt));
+      throw speiLimitError(quota.remaining);
+    }
   }
   async candidates(limit: number) {
     const result = await this.db.prepare(`UPDATE ramp_operations SET reconcile_attempted_at=?1 WHERE id IN (
