@@ -9,6 +9,7 @@ export class MemoryRepository implements RampRepository {
     if (existing) return { operation: structuredClone(existing), created: false };
     this.operations.set(operation.id, structuredClone(operation)); return { operation, created: true };
   }
+  async history(customer:string){return [...this.operations.values()].filter(v=>v.customerId===customer&&v.provider==="tucop").sort((a,b)=>b.createdAt.localeCompare(a.createdAt)||b.id.localeCompare(a.id)).slice(0,200).map(v=>structuredClone(v));}
   async get(customer: string, id: string) { const v = this.operations.get(id); return v?.customerId === customer ? structuredClone(v) : null; }
   async save(operation: RampOperation, version: number) {
     if (this.operations.get(operation.id)?.version !== version) return false;

@@ -23,6 +23,7 @@ export class D1RampRepository implements RampRepository {
     if (!existing) throw new Error("Missing ramp idempotency reservation");
     return { operation: this.decode(existing), created: false };
   }
+  async history(customer:string){const rows=await this.db.prepare("SELECT * FROM ramp_operations WHERE customer_id=?1 AND provider='tucop' ORDER BY created_at DESC,id DESC LIMIT 200").bind(customer).all();return rows.results.map(row=>this.decode(row));}
   async get(customer: string, id: string) {
     const row = await this.db.prepare("SELECT * FROM ramp_operations WHERE customer_id=?1 AND id=?2").bind(customer, id).first();
     return row ? this.decode(row) : null;

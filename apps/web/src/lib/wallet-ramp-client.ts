@@ -1,3 +1,4 @@
+import type { BankPaymentHistory } from "./bank-payment-history";
 import type { TucopPayLimits } from "./tucop-pay-limits";
 import type { publicOperation } from "./ramp/service";
 import type { FundingAttempt,RampNetwork } from "./ramp/types";
@@ -15,6 +16,7 @@ export class WalletRampClient {
    const value=await result.json();if(!result.ok)throw new WalletRampError(value.error?.code??"REQUEST_FAILED",value.error?.message??"No pudimos completar la solicitud.",result.status);return value as T;
   }catch(error){if(error instanceof WalletRampError)throw error;throw new WalletRampError("CONNECTION_FAILED","No pudimos confirmar el resultado. Consulta el estado antes de repetir el pago.",502);}finally{clearTimeout(timer);}
  }
+ history(){return this.request<BankPaymentHistory>("history");}
  capability(){return this.request<RampCapability>("capabilities");}
  payLimits(currency:"BRL"|"COP"){return this.request<TucopPayLimits>("limits?currency="+currency);}
  async authenticate(wallet:RampSigningWallet,network:RampNetwork){

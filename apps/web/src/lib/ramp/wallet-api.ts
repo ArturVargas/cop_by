@@ -1,3 +1,4 @@
+import { walletBankHistory } from "./history";
 import { createHash,timingSafeEqual } from "node:crypto";
 import { handleRampRequest,json,response } from "./api";
 import { createRampRuntime,type RampRuntime } from "./runtime";
@@ -54,6 +55,7 @@ export async function handleWalletRampRequest(request:Request,path:string[],opti
   if(route==="session"&&request.method==="GET")return response({address:session.address,network:session.network,expiresAt:session.expiresAt,csrf:session.csrf});
 
   const customer=sessions.customer(session);let action:Parameters<typeof handleRampRequest>[1];let id:string|undefined;let body:Record<string,unknown>|undefined;
+  if(route==="history"&&request.method==="GET"){if(new URL(request.url).search)fail("INVALID_REQUEST","El historial no admite parámetros de consulta.",400);return response(await walletBankHistory(runtime,customer,session.address,session.network));}
   if(path[0]==="pods"){
    if(!podsKyc.enabled)fail(podsKyc.reason??"KYC_NOT_CONFIGURED","La verificación de Pods todavía no está disponible para esta red y entorno.",503);
    if(route==="pods/kyc/session"&&request.method==="POST"){

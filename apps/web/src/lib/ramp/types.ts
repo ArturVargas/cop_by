@@ -26,6 +26,7 @@ export interface RampProvider {
 export type FundingAttempt={unsignedXdr:string;hash:string;expiresAt:string;reviewRevision:string;source:string;network:RampNetwork};
 export type RampOperation = { id: string; customerId: string; provider: RampProviderId; idempotencyKey: string; requestHash: string; request: QuoteRequest; state: RampState; version: number; quote?: RampQuote; fundingAttempt?:FundingAttempt; acceptanceStartedAt?:string; acceptancePending?:boolean; providerStatus?:string; acceptedAt?: string; reportedTxHash?: string; providerObservedAt?: number; receiptId?: string; refundReceiptId?: string; failureCode?: string; errorCode?: string; createdAt: string; updatedAt: string };
 export interface RampRepository {
+  history(customerId:string):Promise<RampOperation[]>;
   reserve(operation: RampOperation): Promise<{ operation: RampOperation; created: boolean }>;
   get(customerId: string, id: string): Promise<RampOperation | null>;
   save(operation: RampOperation, expectedVersion: number): Promise<boolean>;
