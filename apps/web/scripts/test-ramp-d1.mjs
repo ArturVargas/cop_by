@@ -42,5 +42,8 @@ try {
   assert.equal(await challenges.put(challenge),true);assert.equal(await challenges.put({...challenge,id:"too-soon"}),false);assert.equal((await challenges.get(challenge.id)).message,challenge.message);
   const consumed=await Promise.all([challenges.consume(challenge.id,stamp),challenges.consume(challenge.id,stamp)]);assert.equal(consumed.filter(Boolean).length,1);
   const expired={...challenge,id:"expired",expiresAt:stamp-1};assert.equal(await challenges.put(expired),true);assert.equal(await challenges.consume(expired.id,stamp),false);
+  const bankRecord={...structuredClone(operation),id:"dddddddd-dddd-4ddd-8ddd-dddddddddddd",customerId:"bank-owner",provider:"tucop",state:"quoting",version:0,quote:undefined,fundingAttempt:undefined,idempotencyKey:"bank-history-key"};
+  bankRecord.request={provider:"tucop",network:"testnet",sourceAddress:request.sourceAddress,amount:"4000",currency:"COP",destinationId:"eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",returnMemo:"test"};
+  await repo.reserve(bankRecord);assert.equal((await repo.history("bank-owner"))[0].id,bankRecord.id);assert.equal((await repo.history("other-owner")).length,0);assert.equal((await repo.history("alice")).length,0);
   console.log("D1 workerd integration passed: encrypted persistence, owner isolation, concurrent idempotency/CAS, atomic audit, webhook dedupe and fair polling under provider failure.");
 } finally {if(proxy)await proxy.dispose();rmSync(directory,{recursive:true,force:true});}
