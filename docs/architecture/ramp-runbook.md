@@ -335,3 +335,19 @@ KYC capabilities are independent of TuCOP payment availability. They require con
 - Next: verify the provider's Stellar USDC token identifier, KYC wallet binding and exact funding response (G+memo, M or XDR), plus third-party PIX support; then connect the user-facing KYC/quote/signing flow and configure webhook/return URL readiness. The earlier completed pBRL suite remains sandbox evidence, not proof of Stellar settlement.
 
 References: https://docs.pods.finance/guides/kyc/pods-hosted ; https://docs.pods.finance/guides/ramp/quotes ; https://docs.pods.finance/api-reference/tokens/list-tokens .
+
+
+## TuCOP Stellar commission wallet and net minimum rollout (2026-12-02)
+
+TuCOP confirmed its Stellar commission fix in production. The quote remains chain-agnostic and may carry the Celo 0x consumer_fee_wallet. Each canonical Stellar payment response instead carries the registered Stellar G account or null; changing it in the console also changes later responses for an existing payment. fees.consumer remains the quote's amount. Official contract: https://admin.ramp.tucop.xyz/docs/payments#usdc-on-stellar (Your fee on Stellar / Minimum on Stellar).
+
+The adapter now reads and validates the canonical payment wallet rather than retaining the quote wallet. Reconciliation propagates the address, including explicit null, into the encrypted snapshot and review revision. A missing/malformed fee-wallet field on fundable payment responses fails closed. A positive fee with no usable Stellar account still cannot prepare a transaction; the app never drops that fee or sends it to the old Celo wallet. The existing two-operation transaction charges the exact fee in the same signed transaction as the deposit, retaining the deposit's single memo.
+
+New Stellar payment creation checks source_amount minus fees.tucop with seven-decimal integer arithmetic: at least 1 USDC for COP and 2 USDC for BRL/MXN. The consumer fee is added separately and is not subtracted in this floor check. Existing/unknown creation outcomes retain their original recovery/idempotency path; this check never authorizes a second debit. Provider amount_below_minimum responses with minimum.asset=USDC now show sanitized USDC/Stellar messages rather than assuming fiat. Effective fiat limits remain an additional independent validation.
+
+Verification:
+- Regressions first failed for stale quote wallet, explicit null, malformed canonical wallet, net ledger-unit boundaries, pre-POST rejection and USDC error messages. Final ramp suite: 85 passed; Stellar suite: 29 passed; TypeScript and OpenNext Cloudflare build passed. Independent review found no actionable findings and independently passed all85 ramp tests.
+- Read-only production checks confirmed TuCOP now returns a valid registered Stellar fee account. Horizon returned 200 for that account with the correct Circle USDC trustline authorized and no SEP-29 memo-required flag. No account address or credentials are recorded here.
+- App Worker version 660ee8c0-774c-48bb-b8b7-386fa1009dc8 deployed successfully with the production D1 binding. Live HTTPS: home200, TuCOP mainnet capabilities enabled, effective COP minimum4000, private API401, unsigned TuCOP webhook401; BUILD_ID matched the verified local build.
+- An authenticated read of the previous rejected preparation refreshed its fee wallet to the canonical Stellar account. That old operation was expired and had no funding attempt; testing must start a new operation.
+- Pods wallet-KYC backend routes from the earlier verified commits are now included in the app build but remain disabled in production (KYC_NOT_CONFIGURED). No Pods key/flag, TuCOP secret, D1 migration, five-minute scheduler setting, destination, quote or payment was created/changed for this rollout. No funds were signed or transferred by the agent; a complete mainnet payout still requires the user's controlled test.
