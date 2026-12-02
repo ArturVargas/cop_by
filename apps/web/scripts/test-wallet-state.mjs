@@ -49,6 +49,8 @@ try {
         import { StellarWalletProvider, useStellarWallet } from "./src/hooks/use-stellar-wallet";
         import { StellarHome } from "./src/components/stellar-home";
         import { BankPaymentFlow } from "./src/components/stellar-spend";
+        import ActivityPage from "./src/app/activity/page";
+        import { createReceiptImageBlob } from "./src/lib/receipt-share";
         const source = "GANTUVPE7JSXMMZHEOHWAWBJY5BIKDW2KYYI2ELBWBRC2TL7THMT6Z5I";
         const destination = "GBIMQFMFVQ2JGNSKL6RGPBYW3MCV7WTUEMOEBB44EAVMKRXBZW7VROGR";
         const state = { balance: "20", fail: false, defer: false, failSetup: false };
@@ -112,10 +114,16 @@ try {
           state.failCreate = false; prepare().click(); await wait(() => state.b.trustlineReady);
           await settle(); assert(state.createCalls === 3, "Successful manual setup was repeated");
           root.unmount();
-          const nativeFetch=window.fetch,requests=[];let brlFailure=false,deferBrl=true,finishBrl;
+          const nativeFetch=window.fetch,requests=[];let brlFailure=false,deferBrl=true,finishBrl,savedOperation=null;
+          const txHash="b".repeat(64),feeWallet="GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
+          const bankPayment={id:"22222222-2222-4222-8222-222222222222",network:"testnet",state:"paid",txHash,innerHash:"a".repeat(64),from:destination,to:source,commissionWallet:feeWallet,amount:"1.2",commission:"0.012",total:"1.212",currency:"COP",fiatAmount:"4000",recipientName:"Test Holder",keyMasked:"***1111",destinationId:"11111111-1111-4111-8111-111111111111",createdAt:new Date().toISOString()};
+          const bankHistory={address:destination,network:"testnet",payments:[bankPayment],recipients:[{id:bankPayment.destinationId,currency:"COP",name:"Test Holder",keyMasked:"***1111",lastUsedAt:new Date().toISOString()}]};
           window.fetch=async(url,init)=>{
-            const path=String(url);if(!path.startsWith("/api/wallet-ramp/"))return nativeFetch(url,init);
+            const path=String(url);if(path.startsWith("/api/stellar/activity"))return Response.json({items:[{id:"fee",direction:"sent",from:destination,to:feeWallet,amount:"0.012",createdAt:bankPayment.createdAt,txHash},{id:"main",direction:"sent",from:destination,to:source,amount:"1.2",createdAt:bankPayment.createdAt,txHash}],network:"testnet",nextCursor:null});if(!path.startsWith("/api/wallet-ramp/"))return nativeFetch(url,init);
             requests.push({path,method:init?.method??"GET"});
+            if(path.endsWith("history"))return Response.json(bankHistory);
+            if(path.includes("/operations/"))return Response.json(savedOperation);
+            if(path.includes("/destinations/"))return Response.json({id:bankPayment.destinationId,currency:"COP",status:"verified",active:true,holder:{name:"Current Verified Holder"},holderRevision:"fresh",confirmed:false});
             if(path.endsWith("capabilities"))return Response.json({enabled:true,network:"testnet"});
             if(path.includes("limits?")){const currency=new URL(path,location.origin).searchParams.get("currency");if(currency==="BRL"&&deferBrl){deferBrl=false;return new Promise(resolve=>{finishBrl=()=>resolve(Response.json({currency:"BRL",minimum:"20"}));});}if(currency==="BRL"&&brlFailure)return Response.json({error:{code:"UNAVAILABLE",message:"No pudimos consultar los límites."}},{status:503});return Response.json({currency,minimum:currency==="COP"?"4000":"20",maximum:currency==="COP"?"1000000":"1000"});}
             if(path.endsWith("session"))return Response.json({address:destination,network:"testnet",csrf:"fixture",expiresAt:Date.now()+10000});
@@ -144,7 +152,33 @@ try {
           amountInput=setInput("amount","19,99");await settle();amountInput.focus();amountInput.blur();await settle();assert(amountInput.getAttribute("aria-invalid")==="true","BRL decimal minimum was not checked");
           radio("COP").click();await wait(()=>host.textContent.includes("4.000 COP"));amountInput=setInput("amount","3999");await settle();amountInput.focus();amountInput.blur();await settle();window.scrollTo(0,0);
           assert(document.documentElement.scrollWidth<=window.innerWidth,"Payment validation overflows the viewport");
-          await fetch("/result", {method:"POST",body:JSON.stringify({ok:true,checked:["shared balance","offline retention","retry","request order","account switch","zero balance","setup success/failure","bounded automatic setup","explicit manual retry","effective payment minimum","no invalid destination requests","exact minimum accepted","limits retry","decimal and currency validation"]})});
+          paymentRoot.unmount();
+          const cacheKey="copby-ramp:testnet:"+destination;
+          localStorage.setItem(cacheKey,JSON.stringify({id:bankPayment.id}));savedOperation={id:bankPayment.id,provider:"tucop",version:1,state:"paid",network:"testnet"};
+          let recoveryRoot=createRoot(host);recoveryRoot.render(<BankPaymentFlow wallet={{...wallet,address:destination}} onBalance={async()=>{}}/>);
+          await wait(()=>host.querySelector('input[name="amount"]')&&localStorage.getItem(cacheKey)===null);
+          assert(!host.textContent.includes("Comprobar envío"),"Completed operation reappeared as pending");
+          const chosen=Array.from(host.querySelectorAll("button")).find(button=>button.textContent.includes("Test Holder"));assert(chosen,"Successful recipient is not available for reuse");chosen.click();await wait(()=>host.textContent.includes("4.000 COP"));
+          assert(!host.querySelector('input[name="recipientKey"]'),"Reusing a recipient requested the full key again");
+          setInput("amount","4000");await settle();const registrations=requests.filter(r=>r.path.endsWith("destinations")&&r.method==="POST").length;
+          host.querySelector("form").requestSubmit();await wait(()=>host.textContent.includes("Current Verified Holder"));
+          assert(requests.filter(r=>r.path.endsWith("destinations")&&r.method==="POST").length===registrations,"Reusing a recipient created a new registration");
+          assert(localStorage.getItem(cacheKey)===null,"An unsigned recipient draft was cached");recoveryRoot.unmount();
+          localStorage.setItem(cacheKey,JSON.stringify({id:bankPayment.id}));savedOperation={id:bankPayment.id,provider:"tucop",version:2,state:"processing",network:"testnet"};
+          recoveryRoot=createRoot(host);recoveryRoot.render(<BankPaymentFlow wallet={{...wallet,address:destination}} onBalance={async()=>{}}/>);
+          await wait(()=>host.textContent.includes("Pago en proceso"));assert(localStorage.getItem(cacheKey)!==null,"Uncertain funded payment lost its recovery reference");
+          savedOperation={...savedOperation,state:"paid",version:3};Array.from(host.querySelectorAll("button")).find(button=>button.textContent==="Consultar estado").click();await wait(()=>host.textContent.includes("Pago completado"));assert(localStorage.getItem(cacheKey)===null,"Confirmed payment retained a stale marker");recoveryRoot.unmount();
+          const activityRoot=createRoot(host);activityRoot.render(<StellarWalletProvider><ActivityPage/></StellarWalletProvider>);
+          await wait(()=>host.textContent.includes("4.000 COP")&&host.querySelectorAll("li").length===1);
+          assert(Array.from(host.querySelectorAll("button")).filter(button=>button.textContent==="Ver comprobante").length===1,"Bank transaction produced duplicate receipt buttons");
+          Array.from(host.querySelectorAll("button")).find(button=>button.textContent==="Ver comprobante").click();await wait(()=>host.textContent.includes("Comisión COP By")&&host.textContent.includes("Total enviado"));
+          assert(host.textContent.includes("0,012"),"Unified receipt rounded away the exact commission");
+          const receiptNode=host.querySelector('[data-receipt="bank"]');assert(receiptNode.scrollWidth<=receiptNode.clientWidth,"Bank receipt clips horizontal content");
+          const blob=await createReceiptImageBlob(receiptNode),bitmap=await createImageBitmap(blob),bounds=receiptNode.getBoundingClientRect();
+          assert(Math.abs(bitmap.width-bounds.width*2)<=2&&Math.abs(bitmap.height-bounds.height*2)<=2,"Export cropped the bank receipt");
+          const receiptPng=await new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.readAsDataURL(blob);});
+          window.__bankUi={activityRoot,host,receiptPng};window.scrollTo(0,0);
+          await fetch("/result", {method:"POST",body:JSON.stringify({ok:true,checked:["shared balance","offline retention","retry","request order","account switch","zero balance","setup success/failure","bounded automatic setup","explicit manual retry","effective payment minimum","no invalid destination requests","exact minimum accepted","limits retry","decimal and currency validation","terminal cache cleanup","funded recovery retention","successful recipient reuse","fresh holder verification","one bank receipt","exact secondary commission","full bank receipt image export"]})});
         } catch (error) {
           root.unmount();
           await fetch("/result", {method:"POST",body:JSON.stringify({ok:false,error:String(error)})});
@@ -191,6 +225,7 @@ try {
       await command("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:width<600});
       await command("Runtime.evaluate",{expression:"new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))",awaitPromise:true});
       const metrics=await command("Runtime.evaluate",{expression:"({width:innerWidth,scrollWidth:document.documentElement.scrollWidth})",returnByValue:true});assert.equal(metrics.result.value.width,width);assert.ok(metrics.result.value.scrollWidth<=width,"Validation overflows emulated viewport");
+      const exported=await command("Runtime.evaluate",{expression:"window.__bankUi?.receiptPng",returnByValue:true});if(exported.result.value)await writeFile(process.env.WALLET_STATE_SCREENSHOT.replace(/\.png$/, "-export.png"),Buffer.from(exported.result.value.split(",")[1],"base64"));
       const capture=await command("Page.captureScreenshot",{format:"png",captureBeyondViewport:false});await writeFile(process.env.WALLET_STATE_SCREENSHOT,Buffer.from(capture.data,"base64"));
     }finally{socket.close();}
   }

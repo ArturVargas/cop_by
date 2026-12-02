@@ -24,3 +24,20 @@ test("canonical failure and expiry override a pending local report notice",()=>{
  const View=(views as any).SpendOperationView;
  for(const state of ["failed","expired"]){const html=renderToStaticMarkup(<View operation={{...operation,state}} submissionPending={true} busy={false} now={Date.now()} onAccept={()=>{}} onSend={()=>{}} onRefresh={()=>{}} onNew={()=>{}}/>);assert.doesNotMatch(html,/Envío pendiente de registrar/);assert.match(html,state==="failed"?/No se completó el pago/:/Pago vencido/);}
 });
+
+
+test("only prepared or submitted funds need a recovery marker; terminal results and unsigned drafts do not",()=>{
+ const remember=(views as any).shouldRememberPayment;assert.equal(typeof remember,"function");
+ for(const state of ["quoting","quoted","awaiting_funding","paid","failed","expired","refunded"])assert.equal(remember({...operation,state}),false,state);
+ for(const state of ["processing","funding_reported"])assert.equal(remember({...operation,state}),true,state);
+ assert.equal(remember({...operation,state:"awaiting_funding",fundingAttempt:{hash:"a",expiresAt:new Date().toISOString()}}),true);
+ assert.equal(remember({...operation,state:"expired",fundingAttempt:{hash:"a"}}),false);
+});
+test("successful bank recipients are visibly separated by Bre-B, PIX and SPEI without exposing full documents",()=>{
+ const List=(views as any).BankRecipients;assert.equal(typeof List,"function");
+ const recipients=[{id:"cop",currency:"COP",name:"Persona Colombia",keyMasked:"***1111"},{id:"brl",currency:"BRL",name:"Pessoa Brasil",keyMasked:"***2222"}];
+ const html=renderToStaticMarkup(<List recipients={recipients} busy={false} onChoose={()=>{}}/>);
+ assert.match(html,/Bre-B/);assert.match(html,/PIX/);assert.match(html,/SPEI/);assert.match(html,/Próximamente/);
+ assert.ok(html.indexOf("Persona Colombia")<html.indexOf("PIX"));assert.ok(html.indexOf("Pessoa Brasil")>html.indexOf("PIX"));
+ assert.match(html,/type="button"/);assert.doesNotMatch(html,/documentNumber|52998224725/);
+});
