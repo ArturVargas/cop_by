@@ -1,4 +1,4 @@
-import { Check,Clock3,RotateCcw,CircleAlert } from "lucide-react";
+import { Check,Clock3,RotateCcw,AlertCircle } from "lucide-react";
 import { bankPaymentTitle,type BankPayment } from "@/lib/bank-payment-history";
 import { formatTucopAmount } from "@/lib/tucop-pay-limits";
 import { formatPesoAmountFromString } from "@/lib/format-peso";
@@ -39,7 +39,7 @@ function formatAddressPreview(address: string) {
 export function ShareableReceipt({ data }: { data: ShareableReceiptData | StellarReceiptData }) {
   const stellar = data.variant === "stellar-transfer";
   const bank=stellar?data.bankPayment:undefined;
-  const ReceiptIcon=!bank||bank.state==="paid"?Check:bank.state==="refunded"?RotateCcw:["failed","expired"].includes(bank.state)?CircleAlert:Clock3;
+  const ReceiptIcon=!bank||bank.state==="paid"?Check:bank.state==="refunded"?RotateCcw:["failed","expired"].includes(bank.state)?AlertCircle:Clock3;
   const formattedDate = data.completedAt
     ? new Intl.DateTimeFormat("es-CO", {
         dateStyle: "medium",

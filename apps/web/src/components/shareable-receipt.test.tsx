@@ -91,4 +91,5 @@ test("a bank receipt gives the fiat payout priority and retains an exact seconda
  assert.match(html,/Pago completado/);assert.match(html,/4\.000/);assert.match(html,/COP/);assert.match(html,/Comisión COP By/);assert.match(html,/0,012/);assert.match(html,/1,212/);assert.match(html,/María Pérez/);
  const pending=renderToStaticMarkup(<ShareableReceipt data={{...receipt,amount:"1.20",bankPayment:{...bank,state:"processing"}} as any}/>);
  assert.doesNotMatch(pending,/Pago completado|Recibió/);assert.match(pending,/proceso/);
+ const failed=renderToStaticMarkup(<ShareableReceipt data={{...receipt,bankPayment:{...bank,state:"failed"}} as any}/>);assert.match(failed,/Pago no completado/);
 });
