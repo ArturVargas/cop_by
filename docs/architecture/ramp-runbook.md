@@ -383,3 +383,10 @@ Migration 0005_spei_budget.sql must be applied before deploying code that reads 
 Verification used synthetic provider data only: 100 ramp tests, 34 Stellar/receipt tests, TypeScript, actual local workerd/D1 atomic-budget tests and Chrome mobile/desktop form regressions. No real CLABE was registered or financial transaction signed by the agent.
 
 Rollout completed: migration0005 applied to staging and production D1, then app Worker version d0267a31-6b73-4701-82bf-49de0323f818 deployed at https://stellar.copby.money. Verified home/activity200, mainnet capability, public MXN minimum50, private quota/history401 without a session, foreign-origin quota403, matching BUILD_ID and exact uploaded SPEI bundle. Remote D1 lists both migration0005 and ramp_spei_budget trigger. App-only deploy; the existing five-minute reconciler schedule remains unchanged. Final read-only whole-change review found no actionable issues. Real payout validation remains the user's next step.
+
+
+## Country selector and recipient reuse — 2026-12-02
+
+Gastar now has a single «Forma de pago» selector: Brasil · PIX, Colombia · Bre-B, México · SPEI with country flags. Native radios retain keyboard semantics and visible focus. Only the active rail's successful recipients are displayed. Selecting one fills the protected key/CLABE and holder fields and reuses its owned destination id, including the stored PIX data; registration is not repeated. «Nuevo destinatario» and switching rail clear the previous contact. Verification still refreshes the canonical holder before the user approves a quote. No plaintext banking keys or documents were added to browser storage.
+
+Validated35 Stellar/UI tests, TypeScript, Chrome contact-reuse/country-switch regressions, native arrow-key navigation, desktop1280/mobile390 screenshots and OpenNext build. App-only Worker version718fa0a9-6688-4682-9772-538fec30fee5 deployed. HTTPS home/activity200, mainnet capability, BUILD_ID and selector bundle parity verified. No real payments or destination registrations were executed.
