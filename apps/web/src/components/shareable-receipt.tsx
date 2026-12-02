@@ -1,3 +1,6 @@
+import { Check,Clock3,RotateCcw,CircleAlert } from "lucide-react";
+import { bankPaymentTitle,type BankPayment } from "@/lib/bank-payment-history";
+import { formatTucopAmount } from "@/lib/tucop-pay-limits";
 import { formatPesoAmountFromString } from "@/lib/format-peso";
 import { formatUsdcAmount } from "@/lib/format-usdc";
 
@@ -15,6 +18,7 @@ export type ShareableReceiptData = {
 
 export type StellarReceiptData = {
   variant: "stellar-transfer";
+  bankPayment?: Pick<BankPayment,"state"|"currency"|"fiatAmount"|"commission"|"total"|"recipientName"|"keyMasked">;
   direction?: "sent" | "received";
   delivery?: "claimable";
   amount: string;
@@ -34,17 +38,19 @@ function formatAddressPreview(address: string) {
 
 export function ShareableReceipt({ data }: { data: ShareableReceiptData | StellarReceiptData }) {
   const stellar = data.variant === "stellar-transfer";
+  const bank=stellar?data.bankPayment:undefined;
+  const ReceiptIcon=!bank||bank.state==="paid"?Check:bank.state==="refunded"?RotateCcw:["failed","expired"].includes(bank.state)?CircleAlert:Clock3;
   const formattedDate = data.completedAt
     ? new Intl.DateTimeFormat("es-CO", {
         dateStyle: "medium",
         timeStyle: "short",
       }).format(new Date(data.completedAt))
     : null;
-  const amount = stellar
+  const amount = bank?formatTucopAmount(bank.fiatAmount,bank.currency).replace(/\s(?:COP|BRL|MXN)$/u,""):stellar
     ? formatUsdcAmount(data.amount)
     : formatPesoAmountFromString(data.receivedCopm);
-  const title = stellar ? (data.delivery === "claimable" ? "Saldo reclamable creado" : data.direction === "received" ? "USDC recibido" : "Envío completado") : data.title;
-  const amountLabel = stellar ? (data.delivery === "claimable" ? "Monto reservado" : data.direction === "received" ? "Recibiste" : "Enviaste") : data.amountLabel;
+  const title = bank?bankPaymentTitle(bank.state):stellar ? (data.delivery === "claimable" ? "Saldo reclamable creado" : data.direction === "received" ? "USDC recibido" : "Envío completado") : data.title;
+  const amountLabel = bank?(bank.state==="paid"?"Recibió el destinatario":"Monto del pago"):stellar ? (data.delivery === "claimable" ? "Monto reservado" : data.direction === "received" ? "Recibiste" : "Enviaste") : data.amountLabel;
   const destination = data.recipientAddress
     ? stellar ? data.recipientAddress : data.recipientAlias
       ? `${data.recipientAlias} (${formatAddressPreview(data.recipientAddress)})`
@@ -53,6 +59,7 @@ export function ShareableReceipt({ data }: { data: ShareableReceiptData | Stella
 
   return (
     <div
+      data-receipt={bank?"bank":"transfer"}
       className="w-full max-w-[360px] overflow-hidden rounded-[12px] border border-wallet-border bg-wallet-card"
       style={{ fontFamily: "system-ui, sans-serif" }}
     >
@@ -70,18 +77,23 @@ export function ShareableReceipt({ data }: { data: ShareableReceiptData | Stella
 
       <div className="px-6 py-5">
         <div className="mb-4 inline-flex h-10 w-10 items-center justify-center rounded-full bg-wallet-positive-soft text-wallet-brand">
-          <span className="text-lg font-bold">✓</span>
+          <ReceiptIcon className="h-5 w-5" aria-hidden="true"/>
         </div>
         <h2 className="text-xl font-bold text-wallet-ink">{title}</h2>
         <p className="mt-1 text-sm text-wallet-muted">{amountLabel}</p>
         <p className="mt-3 break-words text-4xl font-bold leading-none text-wallet-brand">
-          {amount} <span className="text-lg font-semibold">{stellar ? "USDC" : "pesos"}</span>
+          {amount} <span className="text-lg font-semibold">{bank?bank.currency:stellar ? "USDC" : "pesos"}</span>
         </p>
         <p className="mt-2 text-xs text-wallet-muted">
           {stellar ? `Stellar ${data.network === "testnet" ? "Testnet · Fondos de prueba" : "Mainnet"}` : "Equivalente en COPm onchain"}
         </p>
         {stellar && data.delivery === "claimable" && <p className="mt-3 text-sm text-wallet-muted">La operación reservó estos fondos para su reclamación. Consulta su estado actual en Stellar Expert.</p>}
 
+        {bank&&stellar&&<dl className="mt-5 space-y-3 border-t border-wallet-border pt-4 text-sm">
+          <div className="flex justify-between gap-4 font-semibold text-wallet-ink"><dt>Pago</dt><dd className="tabular-nums">{formatUsdcAmount(data.amount)} USDC</dd></div>
+          <div className="flex justify-between gap-4 text-xs text-wallet-muted"><dt>Comisión COP By</dt><dd className="tabular-nums">{formatUsdcAmount(bank.commission)} USDC</dd></div>
+          <div className="flex justify-between gap-4 border-t border-wallet-border pt-3 font-semibold text-wallet-ink"><dt>Total enviado</dt><dd className="tabular-nums">{formatUsdcAmount(bank.total)} USDC</dd></div>
+        </dl>}
         <div className="mt-5 space-y-3 rounded-[8px] bg-wallet-surface p-4 text-sm">
           {stellar && (
             <div>
@@ -93,8 +105,8 @@ export function ShareableReceipt({ data }: { data: ShareableReceiptData | Stella
             <p className="text-xs font-semibold uppercase tracking-wide text-wallet-muted">
               {stellar || data.variant === "transfer" ? "Destinatario" : "Destino"}
             </p>
-            {stellar && data.recipientAlias && <p className="mt-1 break-words font-semibold text-wallet-ink">{data.recipientAlias}</p>}
-            <p className={stellar ? "mt-1 break-all font-mono text-xs text-wallet-ink" : "mt-1 font-semibold text-wallet-ink"}>{destination}</p>
+            {stellar && (bank?.recipientName||data.recipientAlias) && <p className="mt-1 break-words font-semibold text-wallet-ink">{bank?.recipientName??data.recipientAlias}</p>}
+            <p className={stellar ? "mt-1 break-all font-mono text-xs text-wallet-ink" : "mt-1 font-semibold text-wallet-ink"}>{bank?.keyMasked??destination}</p>
           </div>
           {formattedDate && (
             <div>
