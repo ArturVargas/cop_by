@@ -18,7 +18,7 @@ export function PodsPixFlow(props:Props){return <PodsPixSession key={`${CAVOS_NE
 function PodsPixSession({wallet,onBalance,onLockChange}:Props){
  const [client]=useState(()=>new PodsWalletClient()),[sessionGuard]=useState(walletSigningGuard),id=useId();
  const [cap,setCap]=useState<PodsCapability|null>(null),[capError,setCapError]=useState(false),[authenticated,setAuthenticated]=useState(false);
- const [profile,setProfile]=useState<PodsProfile|null>(null),[profileMissing,setProfileMissing]=useState(false),[limits,setLimits]=useState<PodsLimits|null>(null);
+ const [profile,setProfile]=useState<PodsProfile|null>(null),[profileMissing,setProfileMissing]=useState(false),[sessionPending,setSessionPending]=useState(false),[limits,setLimits]=useState<PodsLimits|null>(null);
  const [cpf,setCpf]=useState(""),[email,setEmail]=useState(""),[amount,setAmount]=useState(""),[pixKey,setPixKey]=useState(""),[ownership,setOwnership]=useState("");
  const [operation,setOperation]=useState<WalletRampOperation|null>(null),[savedId,setSavedId]=useState<string|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState("");
  const [submissionPending,setSubmissionPending]=useState(false),[preparationPending,setPreparationPending]=useState(false),[quoteUncertain,setQuoteUncertain]=useState(false),[now,setNow]=useState(Date.now);
@@ -40,10 +40,10 @@ function PodsPixSession({wallet,onBalance,onLockChange}:Props){
  const authenticate=async()=>{await client.authenticate(wallet,CAVOS_NETWORK);assertActive();setAuthenticated(true);};
  const loadLimits=async()=>{const value=await client.limits();assertActive();setLimits(value);};
  const applyProfile=async(value:PodsProfile)=>{
-  assertActive();setProfile(old=>value.status==="created"&&old?.kycUserId===value.kycUserId&&!value.verificationLink?{...value,verificationLink:old.verificationLink,verificationLinkExpiresAt:old.verificationLinkExpiresAt}:value);setProfileMissing(false);
+  assertActive();setProfile(value);setProfileMissing(false);setSessionPending(false);
   if(value.status==="approved"&&value.brlaEnabled)await loadLimits();else setLimits(null);
  };
- const loadStatus=async()=>{try{await applyProfile(await client.status());}catch(e){if(e instanceof WalletRampError&&e.status===404){assertActive();setProfile(null);setProfileMissing(true);setLimits(null);}else throw e;}};
+ const loadStatus=async()=>{try{await applyProfile(await client.status());}catch(e){if(e instanceof WalletRampError&&(e.status===404||e.status===409&&e.code==="KYC_SESSION_PENDING")){assertActive();setProfile(null);setProfileMissing(e.status===404);setSessionPending(e.code==="KYC_SESSION_PENDING");setLimits(null);}else throw e;}};
  const connect=()=>run(async()=>{await authenticate();await loadStatus();});
  useEffect(()=>{
   active.current=true;let stored:string|null=null;
@@ -63,7 +63,9 @@ function PodsPixSession({wallet,onBalance,onLockChange}:Props){
   const timer=window.setInterval(()=>{if(lock.current||inFlight||window.document.hidden)return;inFlight=true;void client.operation(operationId).then(value=>{if(!canceled&&active.current&&latest.current?.id===operationId)receive(value);}).catch(()=>{if(!canceled&&active.current)setError("No pudimos actualizar el pago. Usa Consultar estado para reintentar.");}).finally(()=>{inFlight=false;});},5000);
   return()=>{canceled=true;window.clearInterval(timer);};
  },[client,operation?.id,operation?.state]);
- useEffect(()=>{if(operation)window.document.getElementById(`${id}-review`)?.focus();else if(profileMissing)window.document.getElementById(`${id}-cpf`)?.focus();else if(limits)window.document.getElementById(`${id}-amount`)?.focus();},[operation?.state,profileMissing,!!limits,id]);
+ const approved=profile?.status==="approved"&&profile.brlaEnabled,link=safePodsVerificationLink(profile?.verificationLink??null),linkValid=!!link&&!!profile?.verificationLinkExpiresAt&&Date.parse(profile.verificationLinkExpiresAt)>now;
+ const recoverSession=sessionPending||profile?.status==="created"&&!linkValid;
+ useEffect(()=>{if(operation)window.document.getElementById(`${id}-review`)?.focus();else if(profileMissing||recoverSession)window.document.getElementById(`${id}-cpf`)?.focus();else if(limits)window.document.getElementById(`${id}-amount`)?.focus();},[operation?.state,profileMissing,recoverSession,!!limits,id]);
  const createSession=()=>run(async()=>{await authenticate();await applyProfile(await client.createSession({cpf:cpf.trim(),email:email.trim()}));assertActive();setCpf("");setEmail("");});
  const quote=()=>run(async()=>{
   if(!limits||limits.blocked||!ownership)return;await authenticate();assertActive();
@@ -80,8 +82,7 @@ function PodsPixSession({wallet,onBalance,onLockChange}:Props){
   const hash=await submitRampFunding(wallet,prepared.transaction,assertActive);assertActive();pendingHash.current=hash;setSubmissionPending(true);void onBalance().catch(()=>undefined);
   receive(await client.report(value.id,hash));pendingHash.current=null;
  });
- const fresh=()=>{if(operation&&shouldRememberPayment(operation)||pendingHash.current||uncertainPrepare.current)return;latest.current=null;setOperation(null);remember(null);quoteKey.current=null;setQuoteUncertain(false);setAmount("");setPixKey("");setOwnership("");setError("");if(authenticated)void run(loadStatus);};
- const approved=profile?.status==="approved"&&profile.brlaEnabled,link=safePodsVerificationLink(profile?.verificationLink??null),linkValid=!!link&&!!profile?.verificationLinkExpiresAt&&Date.parse(profile.verificationLinkExpiresAt)>now;
+ const fresh=()=>{if(busy||submissionPending||preparationPending||operation&&shouldRememberPayment(operation)||pendingHash.current||uncertainPrepare.current)return;latest.current=null;setOperation(null);remember(null);quoteKey.current=null;setQuoteUncertain(false);setAmount("");setPixKey("");setOwnership("");setError("");if(authenticated)void run(loadStatus);};
  return <section className="text-wallet-ink" aria-busy={busy} aria-label="Pago PIX con Pods">
   {error&&<p role="alert" className="mb-4 rounded-[8px] bg-wallet-negative-soft p-3 text-sm text-wallet-negative">{error}</p>}
   {operation?<PodsOperationView id={`${id}-review`} operation={operation} busy={busy} now={now} submissionPending={submissionPending} preparationPending={preparationPending} onAccept={accept} onSend={send} onRefresh={refresh} onNew={fresh}/>:savedId?<div className="space-y-4"><h2 className="text-xl font-bold">Comprobar envío de Pods</h2><p className="text-sm text-wallet-muted">Hay un envío pendiente. Consulta su estado antes de crear otro pago.</p><p className="break-all text-xs text-wallet-muted">Referencia COP By: {savedId}</p><Button className="h-12 w-full" disabled={busy} onClick={()=>void run(async()=>{await authenticate();receive(await client.operation(savedId));})}>Comprobar envío</Button></div>:<>
@@ -90,18 +91,18 @@ function PodsPixSession({wallet,onBalance,onLockChange}:Props){
    {capError&&<p role="alert" className="mt-4 text-sm text-wallet-negative">No pudimos consultar Pods. Vuelve a abrir Gastar para reintentar.</p>}
    {cap&&!cap.enabled&&<p role="status" className="mt-4 text-sm text-wallet-muted">Pods todavía no está disponible en esta red.</p>}
    {!authenticated&&!capError&&(!cap||cap.enabled)&&<Button className="mt-4 h-12 w-full" disabled={busy||!cap?.enabled} onClick={()=>void connect()}>{busy?"Conectando…":"Conectar con Pods"}</Button>}
-   {authenticated&&!profile&&!profileMissing&&<Button variant="outline" className="mt-4 h-12 w-full" disabled={busy} onClick={()=>void run(loadStatus)}>Consultar verificación</Button>}
-   {authenticated&&profileMissing&&<form method="post" action="/api/wallet-ramp/pods/kyc/session" className="mt-6 space-y-4" onSubmit={e=>{e.preventDefault();void createSession();}}>
-    <p className="text-sm text-wallet-muted">Usa el CPF y correo del titular de esta wallet. La verificación continúa en la página segura de Pods.</p>
+   {authenticated&&!profile&&!profileMissing&&!sessionPending&&<Button variant="outline" className="mt-4 h-12 w-full" disabled={busy} onClick={()=>void run(loadStatus)}>Consultar verificación</Button>}
+   {authenticated&&(profileMissing||recoverSession)&&<form method="post" action="/api/wallet-ramp/pods/kyc/session" aria-describedby={`${id}-identity-help`} className="mt-6 space-y-4" onSubmit={e=>{e.preventDefault();void createSession();}}>
+    <p id={`${id}-identity-help`} className="text-sm text-wallet-muted">{recoverSession?"Ingresa el mismo CPF y correo que usaste antes para recuperar el enlace de verificación de Pods.":"Usa el CPF y correo del titular de esta wallet. La verificación continúa en la página segura de Pods."}</p>
     <div><label htmlFor={`${id}-cpf`} className="text-sm font-semibold">Tu CPF (obligatorio)</label><input id={`${id}-cpf`} name="cpf" required value={cpf} onChange={e=>setCpf(e.target.value)} inputMode="numeric" autoComplete="off" autoCapitalize="none" spellCheck={false} pattern="[0-9.\-]{11,14}" maxLength={14} className={fieldClass}/></div>
     <div><label htmlFor={`${id}-email`} className="text-sm font-semibold">Tu correo (obligatorio)</label><input id={`${id}-email`} type="email" name="email" required value={email} onChange={e=>setEmail(e.target.value)} autoComplete="email" autoCapitalize="none" spellCheck={false} maxLength={254} className={fieldClass}/></div>
-    <Button type="submit" disabled={busy||!cap?.enabled} className="h-12 w-full">{busy?"Creando verificación…":"Verificar mi identidad"}</Button>
+    <Button type="submit" disabled={busy||!cap?.enabled} className="h-12 w-full">{busy?"Creando verificación…":recoverSession?"Recuperar enlace de verificación":"Verificar mi identidad"}</Button>
    </form>}
    {profile&&!approved&&<div className="mt-6 space-y-4">
     <h3 className="text-lg font-bold">{profile.status==="blocked"?"Verificación bloqueada":profile.status==="rejected"?"Verificación no aprobada":profile.status==="rejected_retryable"?"Puedes repetir la verificación":profile.status==="approved"?"PIX pendiente de habilitar":"Verificación pendiente"}</h3>
     <p role="status" className="text-sm text-wallet-muted">{profile.status==="created"?"Completa la verificación en Pods y vuelve aquí. Abrir el enlace no confirma la aprobación.":profile.status==="provider_pending"?"Pods está revisando tu identidad. Todavía no puedes cotizar un pago.":profile.status==="approved"?"Tu identidad está aprobada; falta que Pods habilite PIX para esta cuenta.":profile.status==="rejected_retryable"?"Solicita un nuevo intento para continuar en Pods.":"Contacta a soporte de Pods para revisar tu perfil."}</p>
     {profile.status==="created"&&linkValid&&<a className="flex min-h-12 items-center justify-center rounded-[8px] bg-wallet-brand px-4 text-center text-sm font-semibold text-wallet-on-brand hover:bg-wallet-brand-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wallet-brand" href={link!} target="_blank" rel="noopener noreferrer">Continuar verificación en Pods</a>}
-    {profile.status==="created"&&!linkValid&&<p className="text-sm text-wallet-muted">El enlace no está disponible o venció. Actualiza la verificación para consultar el estado.</p>}
+    {profile.status==="created"&&!linkValid&&<p className="text-sm text-wallet-muted">El enlace no está disponible o venció. Ingresa el mismo CPF y correo para obtener uno nuevo.</p>}
     {profile.status==="rejected_retryable"&&<Button className="h-12 w-full" disabled={busy} onClick={()=>void run(async()=>{await authenticate();await applyProfile(await client.reset());})}>Reintentar verificación</Button>}
     <Button variant="outline" className="h-12 w-full" disabled={busy} onClick={()=>void run(async()=>{await authenticate();await loadStatus();})}>Actualizar verificación</Button>
    </div>}
@@ -134,7 +135,7 @@ export function PodsOperationView({id="pods-review",operation:op,busy,now,submis
   <div className="space-y-3">{op.state==="quoted"&&!expired&&<Button className="h-12 w-full" disabled={busy} onClick={onAccept}>Aceptar cotización PIX</Button>}
    {!submissionPending&&op.state==="awaiting_funding"&&(q?.canFund||canRetry)&&<Button className="h-12 w-full" disabled={busy} onClick={onSend}>{busy?"Confirmando envío…":canRetry?"Reintentar el mismo envío":preparationPending?"Reintentar preparación del mismo envío":`Firmar y enviar ${q?.totalAmount??q?.sourceAmount} USDC`}</Button>}
    {!terminal&&<Button variant="outline" className="h-12 w-full" disabled={busy} onClick={onRefresh}>Consultar estado</Button>}
-   {!terminal&&!attempt&&!submissionPending&&!preparationPending&&["quoted","awaiting_funding"].includes(op.state)&&<Button variant="outline" className="h-12 w-full" disabled={busy} onClick={onNew}>Descartar borrador</Button>}
+   {!terminal&&!attempt&&!submissionPending&&!preparationPending&&(["quoted","awaiting_funding"].includes(op.state)||op.state==="needs_attention"&&!q)&&<Button variant="outline" className="h-12 w-full" disabled={busy} onClick={onNew}>Descartar borrador</Button>}
    {terminal&&<Button className="h-12 w-full" disabled={busy} onClick={onNew}>Nuevo pago PIX</Button>}
   </div>{op.receiptId&&<p className="break-all text-xs text-wallet-muted">Comprobante PIX: {op.receiptId}</p>}{op.refundReceiptId&&<p className="break-all text-xs text-wallet-muted">Comprobante de devolución: {op.refundReceiptId}</p>}<p className="break-all text-xs text-wallet-muted">Referencia COP By: {op.id}</p>
  </section>;

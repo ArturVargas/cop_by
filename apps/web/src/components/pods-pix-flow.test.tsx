@@ -28,3 +28,13 @@ test("Pods starts with wallet authentication and accepts only HTTPS hosted verif
  assert.match(html,/Conectar con Pods/);assert.doesNotMatch(html,/name="cpf"|name="pixKey"/);
  assert.equal(safePodsVerificationLink("javascript:alert(1)"),null);assert.equal(safePodsVerificationLink("http://example.test"),null);assert.equal(safePodsVerificationLink("https://example.test/verify"),"https://example.test/verify");
 });
+
+test("only an unfunded Pods operation without a quote can leave needs_attention",()=>{
+ const op={...operation,state:"needs_attention",quote:null};
+ assert.match(renderToStaticMarkup(<PodsOperationView operation={op} {...actions}/>),/Descartar borrador/);
+ for(const state of ["quoting","funding_reported","processing"]){assert.doesNotMatch(renderToStaticMarkup(<PodsOperationView operation={{...op,state}} {...actions}/>),/Descartar borrador/);}
+ assert.doesNotMatch(renderToStaticMarkup(<PodsOperationView operation={{...op,quote:operation.quote}} {...actions}/>),/Descartar borrador/);
+ assert.doesNotMatch(renderToStaticMarkup(<PodsOperationView operation={{...op,fundingAttempt:{hash:"a"}}} {...actions}/>),/Descartar borrador/);
+ assert.doesNotMatch(renderToStaticMarkup(<PodsOperationView operation={op} {...actions} submissionPending/>),/Descartar borrador/);
+ assert.doesNotMatch(renderToStaticMarkup(<PodsOperationView operation={op} {...actions} preparationPending/>),/Descartar borrador/);
+});
