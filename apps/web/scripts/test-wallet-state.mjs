@@ -114,7 +114,7 @@ try {
           state.failCreate = false; prepare().click(); await wait(() => state.b.trustlineReady);
           await settle(); assert(state.createCalls === 3, "Successful manual setup was repeated");
           root.unmount();
-          const nativeFetch=window.fetch,requests=[];let brlFailure=false,deferBrl=true,finishBrl,savedOperation=null,speiRemaining="35000";
+          const nativeFetch=window.fetch,requests=[];let brlFailure=false,deferBrl=true,finishBrl,savedOperation=null,speiRemaining="35000",historyFailure=false;
           const txHash="b".repeat(64),feeWallet="GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
           const bankPayment={id:"22222222-2222-4222-8222-222222222222",network:"testnet",state:"paid",txHash,innerHash:"a".repeat(64),from:destination,to:source,commissionWallet:feeWallet,amount:"1.2",commission:"0.012",total:"1.212",currency:"COP",fiatAmount:"4000",recipientName:"Test Holder",keyMasked:"***1111",destinationId:"11111111-1111-4111-8111-111111111111",createdAt:new Date().toISOString()};
           const speiId="33333333-3333-4333-8333-333333333333",clabe="032180000118359719";
@@ -125,7 +125,7 @@ try {
             const path=String(url);if(path.startsWith("/api/stellar/activity"))return Response.json({items:[{id:"fee",direction:"sent",from:destination,to:feeWallet,amount:"0.012",createdAt:bankPayment.createdAt,txHash},{id:"main",direction:"sent",from:destination,to:source,amount:"1.2",createdAt:bankPayment.createdAt,txHash}],network:"testnet",nextCursor:null});if(!path.startsWith("/api/wallet-ramp/"))return nativeFetch(url,init);
             const body=typeof init?.body==="string"?JSON.parse(init.body):null;requests.push({path,method:init?.method??"GET",body});
             if(path.endsWith("spei-quota"))return Response.json({month:"2026-12",limit:"35000",used:"0",reserved:"0",remaining:speiRemaining});
-            if(path.endsWith("history"))return Response.json(bankHistory);
+            if(path.endsWith("history"))return historyFailure?Response.json({error:{code:"UNAVAILABLE",message:"No se pudo consultar."}},{status:503}):Response.json(bankHistory);
             if(path.includes("/operations/"))return Response.json(savedOperation);
             if(path.includes("/destinations/"+pixId))return Response.json({id:pixId,currency:"BRL",status:"verified",active:true,holder:{name:"Pessoa Atualizada",documentLast4:"4321"},keyMasked:"***4321",holderRevision:"fresh-pix",confirmed:false});
             if(path.includes("/destinations/"+speiId))return Response.json({...speiDestination,confirmed:path.endsWith("/confirm")});
@@ -174,7 +174,7 @@ try {
           setInput("amount","50");await settle();speiRemaining="49.99";host.querySelector("form").requestSubmit();await wait(()=>host.textContent.includes("disponible mensual para SPEI"));
           assert(requests.filter(r=>r.path.endsWith("destinations")&&r.method==="POST").length===beforeSpei,"Fresh monthly quota was not checked before registration");
           assert(host.querySelector('input[name="recipientKey"]').value===clabe,"Quota failure discarded CLABE");
-          speiRemaining="35000";host.querySelector("form").requestSubmit();await wait(()=>host.textContent.includes("Confirma el destinatario"));
+          speiRemaining="35000",historyFailure=false;host.querySelector("form").requestSubmit();await wait(()=>host.textContent.includes("Confirma el destinatario"));
           const speiRequest=requests.find(r=>r.path.endsWith("destinations")&&r.method==="POST"&&r.body?.currency==="MXN");
           assert(speiRequest?.body.key===clabe&&speiRequest.body.ownerName==="Nombre Apellido","SPEI lost CLABE leading zero or holder name");
           assert(Object.keys(speiRequest.body).sort().join(",")==="currency,key,ownerName","SPEI sent address, document, or extra destination fields");
@@ -207,10 +207,25 @@ try {
           host.querySelector("form").requestSubmit();await wait(()=>host.textContent.includes("Current Verified Holder"));
           assert(requests.filter(r=>r.path.endsWith("destinations")&&r.method==="POST").length===registrations,"Reusing a recipient created a new registration");
           assert(localStorage.getItem(cacheKey)===null,"An unsigned recipient draft was cached");recoveryRoot.unmount();
+          const speiPayment={...bankPayment,currency:"MXN",fiatAmount:"60",amount:"3.1386139",commission:"0.0313861",total:"3.17",recipientName:"Persona Mexico",keyMasked:"***9719"};
+          bankHistory.payments=[{...speiPayment,state:"processing"}];
           localStorage.setItem(cacheKey,JSON.stringify({id:bankPayment.id}));savedOperation={id:bankPayment.id,provider:"tucop",version:2,state:"processing",network:"testnet"};
           recoveryRoot=createRoot(host);recoveryRoot.render(<BankPaymentFlow wallet={{...wallet,address:destination}} onBalance={async()=>{}}/>);
           await wait(()=>host.textContent.includes("Pago en proceso"));assert(localStorage.getItem(cacheKey)!==null,"Uncertain funded payment lost its recovery reference");
-          savedOperation={...savedOperation,state:"paid",version:3};Array.from(host.querySelectorAll("button")).find(button=>button.textContent==="Consultar estado").click();await wait(()=>host.textContent.includes("Pago completado"));assert(localStorage.getItem(cacheKey)===null,"Confirmed payment retained a stale marker");recoveryRoot.unmount();
+          assert(!host.querySelector('[data-receipt="bank"]'),"Pending bank payout was shown as completed receipt");
+          bankHistory.payments=[speiPayment];historyFailure=true;
+          savedOperation={...savedOperation,state:"paid",version:3};Array.from(host.querySelectorAll("button")).find(button=>button.textContent==="Consultar estado").click();await wait(()=>host.textContent.includes("Pago completado"));
+          await wait(()=>Array.from(host.querySelectorAll("button")).some(button=>button.textContent==="Reintentar comprobante"&&!button.disabled));
+          assert(!host.querySelector('[data-receipt="bank"]'),"Failed receipt lookup displayed an invented receipt");
+          assert(localStorage.getItem(cacheKey)===null,"Confirmed payment retained a stale marker");
+          historyFailure=false;Array.from(host.querySelectorAll("button")).find(button=>button.textContent==="Reintentar comprobante").click();
+          await wait(()=>host.querySelector('[data-receipt="bank"]')&&Array.from(host.querySelectorAll("button")).some(button=>button.textContent.includes("Descargar imagen")&&!button.disabled));
+          assert(host.textContent.includes("MXN")&&host.textContent.includes("60,00"),"SPEI completion did not show the fiat payout receipt");
+          assert(host.textContent.includes("3,17")&&host.textContent.includes("0,0313861"),"Completion receipt lost total or exact secondary commission");
+          assert(host.querySelectorAll('[data-receipt="bank"]').length===1,"Completion created duplicate payment and fee receipts");
+          assert(document.activeElement?.id==="payment-receipt-title","Completion did not focus the new receipt heading");
+          Array.from(host.querySelectorAll("button")).find(button=>button.textContent==="Nuevo pago").click();await wait(()=>host.querySelector('input[name="amount"]'));assert(!host.querySelector('[data-receipt="bank"]'),"New payment retained old completion receipt");
+          recoveryRoot.unmount();bankHistory.payments=[bankPayment];
           const activityRoot=createRoot(host);activityRoot.render(<StellarWalletProvider><ActivityPage/></StellarWalletProvider>);
           await wait(()=>host.textContent.includes("4.000 COP")&&host.querySelectorAll("li").length===1);
           assert(Array.from(host.querySelectorAll("button")).filter(button=>button.textContent==="Ver comprobante").length===1,"Bank transaction produced duplicate receipt buttons");
@@ -219,13 +234,14 @@ try {
           const receiptNode=host.querySelector('[data-receipt="bank"]');assert(receiptNode.scrollWidth<=receiptNode.clientWidth,"Bank receipt clips horizontal content");
           const blob=await createReceiptImageBlob(receiptNode),bitmap=await createImageBitmap(blob),bounds=receiptNode.getBoundingClientRect();
           assert(Math.abs(bitmap.width-bounds.width*2)<=2&&Math.abs(bitmap.height-bounds.height*2)<=2,"Export cropped the bank receipt");
-          const receiptPng=await new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.readAsDataURL(blob);});
+          let receiptPng=await new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.readAsDataURL(blob);});
           if(${JSON.stringify(process.env.WALLET_STATE_SURFACE === "spei")}){activityRoot.unmount();const speiRoot=createRoot(host);speiRoot.render(<BankPaymentFlow wallet={{...wallet,address:destination}} onBalance={async()=>{}}/>);await wait(()=>radio("MXN"));radio("MXN").click();await wait(()=>host.textContent.includes("50,00 MXN"));setInput("amount","50.00");Array.from(host.querySelectorAll("button")).find(b=>b.textContent.includes("Nombre Apellido")).click();await settle();}
+          if(${JSON.stringify(process.env.WALLET_STATE_SURFACE === "completion")}){activityRoot.unmount();bankHistory.payments=[speiPayment];savedOperation={id:bankPayment.id,provider:"tucop",version:4,state:"processing",network:"testnet"};localStorage.setItem(cacheKey,JSON.stringify({id:bankPayment.id}));const completionRoot=createRoot(host);completionRoot.render(<BankPaymentFlow wallet={{...wallet,address:destination}} onBalance={async()=>{}}/>);await wait(()=>host.textContent.includes("Pago en proceso"));savedOperation={...savedOperation,state:"paid",version:5};Array.from(host.querySelectorAll("button")).find(button=>button.textContent==="Consultar estado").click();await wait(()=>host.querySelector('[data-receipt="bank"]')&&Array.from(host.querySelectorAll("button")).some(button=>button.textContent.includes("Descargar imagen")&&!button.disabled));const finalBlob=await createReceiptImageBlob(host.querySelector('[data-receipt="bank"]'));receiptPng=await new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.readAsDataURL(finalBlob);});}
           window.__bankUi={activityRoot,host,receiptPng};window.scrollTo(0,0);
-          await fetch("/result", {method:"POST",body:JSON.stringify({ok:true,checked:["shared balance","offline retention","retry","request order","account switch","zero balance","setup success/failure","bounded automatic setup","explicit manual retry","effective payment minimum","no invalid destination requests","exact minimum accepted","limits retry","decimal and currency validation","SPEI checksum before registration","SPEI no address or document","SPEI exact minimum","fresh monthly quota before destination","SPEI holder confirmation and quote","terminal cache cleanup","funded recovery retention","successful recipient reuse","three country buttons with filtered recipients","saved PIX and SPEI prefilled","new recipient clears contact","country switch clears selected contact","fresh holder verification","one bank receipt","exact secondary commission","full bank receipt image export"]})});
+          await fetch("/result", {method:"POST",body:JSON.stringify({ok:true,checked:["shared balance","offline retention","retry","request order","account switch","zero balance","setup success/failure","bounded automatic setup","explicit manual retry","effective payment minimum","no invalid destination requests","exact minimum accepted","limits retry","decimal and currency validation","SPEI checksum before registration","SPEI no address or document","SPEI exact minimum","fresh monthly quota before destination","SPEI holder confirmation and quote","terminal cache cleanup","funded recovery retention","successful recipient reuse","three country buttons with filtered recipients","saved PIX and SPEI prefilled","new recipient clears contact","country switch clears selected contact","fresh holder verification","one bank receipt","automatic SPEI completion receipt","receipt lookup failure and safe retry","exact 3.17 USDC total and commission","completion receipt focus and new payment cleanup","exact secondary commission","full bank receipt image export"]})});
         } catch (error) {
           root.unmount();
-          await fetch("/result", {method:"POST",body:JSON.stringify({ok:false,error:String(error)})});
+          await fetch("/result", {method:"POST",body:JSON.stringify({ok:false,error:String(error)+"; rendered UI: "+host.textContent.slice(-1600)})});
         }
 `,
       resolveDir: root,
