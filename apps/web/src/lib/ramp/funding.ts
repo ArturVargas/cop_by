@@ -1,3 +1,4 @@
+import { preparePodsFunding } from "./providers/pods-xdr";
 import { Account,Asset,BASE_FEE,Memo,MuxedAccount,Networks,Operation,StrKey,TransactionBuilder } from "@stellar/stellar-sdk";
 import { STELLAR_USDC_MAINNET,STELLAR_USDC_TESTNET } from "@/lib/cavos-config";
 import { amountToUnits,unitsToAmount } from "./domain";
@@ -25,11 +26,25 @@ export function buildRampFunding(operation:RampOperation,account:Account,balance
 export async function loadAndBuildRampFunding(operation:RampOperation,network:RampNetwork):Promise<FundingAttempt>{
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
  try{
-  const result=await fetch(`${network==="mainnet"?"https://horizon.stellar.org":"https://horizon-testnet.stellar.org"}/accounts/${operation.request.sourceAddress}`,{cache:"no-store",redirect:"manual",signal:controller.signal});if(!result.ok)invalid("No pudimos consultar la cuenta Stellar. Reintenta.");
+  const source=operation.quote?.funding.kind==="stellar_xdr"?operation.quote.funding.sourceAddress:operation.request.sourceAddress;
+  const horizon=network==="mainnet"?"https://horizon.stellar.org":"https://horizon-testnet.stellar.org";
+  const result=await fetch(`${network==="mainnet"?"https://horizon.stellar.org":"https://horizon-testnet.stellar.org"}/accounts/${source}`,{cache:"no-store",redirect:"manual",signal:controller.signal});if(!result.ok)invalid("No pudimos consultar la cuenta Stellar. Reintenta.");
   const body=JSON.parse(new TextDecoder().decode(await readBytes(result,131072))),issuer=(network==="mainnet"?STELLAR_USDC_MAINNET:STELLAR_USDC_TESTNET).issuer;
-  if(body.account_id!==operation.request.sourceAddress||typeof body.sequence!=="string"||!/^\d+$/.test(body.sequence)||!Array.isArray(body.balances))invalid();
+  if(body.account_id!==source||typeof body.sequence!=="string"||!/^\d+$/.test(body.sequence)||!Array.isArray(body.balances))invalid();
   const credit=body.balances.find((v:any)=>v.asset_code==="USDC"&&v.asset_issuer===issuer&&v.is_authorized!==false);if(!credit)invalid("Tu cuenta necesita tener USDC habilitado.");
   const spendable=amountToUnits(credit.balance,7)-amountToUnits(credit.selling_liabilities??"0",7);if(spendable<0n)invalid();
+  if(operation.provider==="pods"){
+   if(credit.is_authorized!==true)invalid("Tu cuenta necesita una trustline USDC autorizada.");
+   const ledgerResponse=await fetch(`${horizon}/ledgers?order=desc&limit=1`,{cache:"no-store",redirect:"manual",signal:controller.signal});if(!ledgerResponse.ok)invalid("No pudimos consultar la reserva de Stellar.");
+   const ledger=JSON.parse(new TextDecoder().decode(await readBytes(ledgerResponse,131072)))?._embedded?.records?.[0],reserve=ledger?.base_reserve_in_stroops;
+   if(!Number.isSafeInteger(reserve)||reserve<=0)invalid();
+   const entries=[body.subentry_count,body.num_sponsoring,body.num_sponsored];if(entries.some(v=>!Number.isSafeInteger(v)||v<0))invalid();
+   const minimumEntries=2+entries[0]+entries[1]-entries[2];if(!Number.isSafeInteger(minimumEntries)||minimumEntries<0)invalid();
+   const native=body.balances.find((v:any)=>v.asset_type==="native");if(!native)invalid();
+   const spendableNative=amountToUnits(native.balance,7)-amountToUnits(native.selling_liabilities??"0",7)-BigInt(minimumEntries)*BigInt(reserve);
+   if(spendableNative<0n)invalid("La cuenta no cubre su reserva mínima de XLM.");
+   return preparePodsFunding(operation,new Account(body.account_id,body.sequence),unitsToAmount(spendable,7),unitsToAmount(spendableNative,7),network);
+  }
   return buildRampFunding(operation,new Account(body.account_id,body.sequence),unitsToAmount(spendable,7),network);
  }catch(error){if(error instanceof RampError)throw error;throw new RampError("FUNDING_UNAVAILABLE","No pudimos preparar el envío. Consulta el estado y reintenta.",502,true);}finally{clearTimeout(timer);}
 }

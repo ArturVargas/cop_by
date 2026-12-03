@@ -9,9 +9,10 @@ export type QuoteRequest = PodsQuoteRequest | TucopQuoteRequest;
 export type ProviderContext = {customerId:string;operationId:string;idempotencyKey:string;recovery?:boolean;mayRetryCreation?:boolean;rememberPayment?:(id:string)=>Promise<void>};
 export type FundingInstructions =
   | { kind: "stellar_payment"; network: RampNetwork; sourceAddress: string; destination: string; memo?:string; memolessDestination?:string; amount: string; assetCode: "USDC"; assetIssuer: string }
+  | { kind: "stellar_xdr"; network: "mainnet"; sourceAddress:string; originAddress:string; destination:string; amount:string; assetCode:"USDC"; assetIssuer:string; unsignedXdr:string; networkFee:string }
   | { kind: "simulation" }
   | { kind: "unavailable"; reason: string };
-export type RampFee = { kind: string; label: string; amount: string; currency: "USDC" | FiatCurrency };
+export type RampFee = { kind: string; label: string; amount: string; currency: "USDC" | FiatCurrency; asset?:"tokenIn"|"tokenOut"; amountRaw?:string; decimals?:number; feeSettlement?:"invoice" };
 export type RampQuote = { providerQuoteId: string; providerActionId?: string; providerTokenId?: string; providerPaymentId?:string; providerDestinationId?:string; paymentState?:RampState; providerStatus?:string; destinationCurrency?:FiatCurrency; totalAmount?:string; consumerFeeWallet?:string|null; settlementTime?:{minMinutes:number;maxMinutes:number}; expiresAt: string; sourceAmount: string; destinationAmount: string; fees: RampFee[]; recipientName?: string; funding: FundingInstructions };
 export type ProviderObservation = { consumerFeeWallet?:string|null; fees?:RampFee[]; funding?:FundingInstructions; sourceAmount?:string; totalAmount?:string; providerStatus?:string; state: RampState; observedAt: number; receiptId?: string; refundReceiptId?: string; failureCode?: string };
 export type ProviderEvent = { id: string; digest: string; actionId: string | null; relevant: boolean };
@@ -24,7 +25,7 @@ export interface RampProvider {
   getStatus(request: QuoteRequest, quote: RampQuote): Promise<ProviderObservation>;
   verifyWebhook(raw: Uint8Array, headers: Headers): ProviderEvent;
 }
-export type FundingAttempt={unsignedXdr:string;hash:string;expiresAt:string;reviewRevision:string;source:string;network:RampNetwork};
+export type FundingAttempt={unsignedXdr:string;hash:string;expiresAt:string;reviewRevision:string;source:string;network:RampNetwork;submission?:"horizon"};
 export type RampOperation = { id: string; customerId: string; provider: RampProviderId; idempotencyKey: string; requestHash: string; request: QuoteRequest; state: RampState; version: number; quote?: RampQuote; fundingAttempt?:FundingAttempt; acceptanceStartedAt?:string; acceptancePending?:boolean; providerStatus?:string; acceptedAt?: string; reportedTxHash?: string; providerObservedAt?: number; receiptId?: string; refundReceiptId?: string; failureCode?: string; errorCode?: string; createdAt: string; updatedAt: string };
 export interface RampRepository {
   speiQuota(customer:string,at?:number):Promise<SpeiQuota>;

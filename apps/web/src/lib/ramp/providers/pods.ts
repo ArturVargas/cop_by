@@ -1,6 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import { StrKey } from "@stellar/stellar-sdk";
 import { STELLAR_USDC_MAINNET } from "@/lib/cavos-config";
+import { inspectPodsXdr } from "./pods-xdr";
 import { amountToUnits, unitsToAmount } from "../domain";
 import { PodsClient, invalidPods as invalid, podsObject as object, podsText as text } from "./pods-client";
 import { RampError } from "../errors";
@@ -14,13 +14,15 @@ function units(value: unknown): bigint {
   return BigInt(raw);
 }
 
+function stellarToken(value:unknown):value is string { return value==="USDC" || value===`USDC:${STELLAR_USDC_MAINNET.issuer}`; }
+
 export class PodsRampProvider implements RampProvider {
   readonly id = "pods" as const;
   private readonly client: PodsClient;
   private readonly now: () => number;
   constructor(private readonly config: PodsConfig) { this.client = new PodsClient(config); this.now = config.now ?? Date.now; }
   capability() {
-    const available = this.config.enabled === true && !!this.config.apiKey && !!this.config.stellarToken;
+    const available = this.config.enabled === true && !!this.config.apiKey && stellarToken(this.config.stellarToken);
     return { id: this.id, available, networks: ["mainnet" as const], ...(available ? {} : { reason: "PODS_STELLAR_NOT_CONFIGURED" }) };
   }
   private get(path: string, parameters?: Record<string,string>) { return this.client.request(path, {parameters}); }
@@ -34,7 +36,7 @@ export class PodsRampProvider implements RampProvider {
     const limits=normalizeRampLimits(await this.get("/api/v1/limits",{currency:"BRL",originAddress:request.sourceAddress}));
     if(limits.blocked || BigInt(limits.offramp.remaining.replace(".",""))===0n || BigInt(limits.offramp.remainingGlobalUsd.replace(".",""))===0n) throw new RampError("RAMP_LIMIT_BLOCKED","La cuenta no tiene límite disponible para retirar.",422);
     const body = await this.get("/v2/swap/quote", { originChain: "stellar", destinationChain: "fiat", tokenIn: this.config.stellarToken!, tokenOut: "BRL", amountIn: amountToUnits(request.amount, 7).toString(), originAddress: request.sourceAddress, pixKey: request.pixKey, thirdParty: String(request.thirdParty) });
-    const q = object(body.quote); this.validatePair(q, request, this.config.stellarToken!);
+    const q = object(body.quote); this.validatePair(q, request);
     const providerQuoteId = text(q.quoteId);
     if (q.id !== undefined && q.id !== providerQuoteId) return invalid();
     const dates: number[] = [];
@@ -45,41 +47,45 @@ export class PodsRampProvider implements RampProvider {
     const breakdown = object(q.feeBreakdown); if (!Array.isArray(breakdown.charges) || breakdown.charges.length > 50) return invalid();
     const fees: RampFee[] = breakdown.charges.map(value => {
       const charge = object(value); const currency = charge.symbol;
-      if ((currency !== "USDC" && currency !== "BRL") || charge.decimals !== (currency === "USDC" ? 7 : 2)) return invalid();
-      return { kind: text(charge.kind, 80), label: text(charge.label), amount: unitsToAmount(units(charge.amountRaw), currency === "USDC" ? 7 : 2), currency };
+      const asset=charge.asset;
+      if(asset!=="tokenIn" && asset!=="tokenOut") return invalid();
+      const decimals=asset==="tokenIn"?7:2;
+      if ((currency!=="USDC" && currency!=="BRL") || currency!==(asset==="tokenIn"?"USDC":"BRL") || charge.decimals!==decimals || charge.feeSettlement!==undefined && charge.feeSettlement!=="invoice") return invalid();
+      const amountRaw=units(charge.amountRaw).toString();
+      return { kind:text(charge.kind,80),label:text(charge.label),amount:unitsToAmount(BigInt(amountRaw),decimals),currency,asset,amountRaw,decimals,...(charge.feeSettlement==="invoice"?{feeSettlement:"invoice" as const}:{}) };
     });
-    const destinationAmount = unitsToAmount(units(object(q.tokenOut).expectedAmountOut ?? object(q.tokenOut).amount), 2);
+    const destinationAmount = unitsToAmount(units(object(q.tokenOut).amount), 2);
     if (amountToUnits(destinationAmount, 2) <= 0n) return invalid();
-    const rawTransactions = body.transactionData;
-    const simpleDeposit = rawTransactions === undefined || (Array.isArray(rawTransactions) && rawTransactions.length === 0);
-    const destination = body.depositAddress;
-    const funding: RampQuote["funding"] = typeof destination === "string" && StrKey.isValidMed25519PublicKey(destination) && simpleDeposit
-      ? { kind: "stellar_payment", network: "mainnet", sourceAddress: request.sourceAddress, destination, amount: request.amount, assetCode: "USDC", assetIssuer: STELLAR_USDC_MAINNET.issuer }
-      : { kind: "unavailable", reason: "PODS_STELLAR_FUNDING_CONTRACT_UNVERIFIED" };
+    if(body.type!=="intra-chain-stellar" || body.chainId!==31415 || body.transactionData!==undefined && (!Array.isArray(body.transactionData) || body.transactionData.length!==0) || ["userOperation","instructions","lutsByAddress"].some(key=>body[key]!=null)) return invalid();
+    const destination=text(q.depositAddress);
+    if(body.depositAddress!==undefined && body.depositAddress!==destination) return invalid();
+    const funding=inspectPodsXdr({unsignedXdr:text(body.xdrUnsigned,32768),originAddress:request.sourceAddress,destination,amount:request.amount,expiresAt:new Date(expiry).toISOString()},this.now());
     const recipient = q.pixRecipient && typeof q.pixRecipient === "object" ? q.pixRecipient as Record<string, unknown> : null;
-    return { providerQuoteId, providerTokenId: this.config.stellarToken, ...(body.id !== undefined ? { providerActionId: text(body.id) } : {}), expiresAt: new Date(expiry).toISOString(), sourceAmount: request.amount, destinationAmount, fees, ...(typeof recipient?.name === "string" ? { recipientName: text(recipient.name) } : {}), funding };
+    return { providerQuoteId, providerTokenId: text(object(q.tokenIn).contract), ...(body.id !== undefined ? { providerActionId: text(body.id) } : {}), expiresAt: new Date(expiry).toISOString(), sourceAmount: request.amount, destinationAmount, fees, ...(typeof recipient?.name === "string" ? { recipientName: text(recipient.name) } : {}), funding };
   }
-  private validatePair(q: Record<string, unknown>, request: PodsQuoteRequest, token: string) {
+  private validatePair(q: Record<string, unknown>, request: PodsQuoteRequest) {
     const source = object(q.tokenIn), destination = object(q.tokenOut);
-    if (q.originChain !== "stellar" || q.destinationChain !== "fiat" || source.contract !== token || source.symbol !== "USDC" || source.decimals !== 7 || units(source.amount) !== amountToUnits(request.amount, 7) || destination.symbol !== "BRL" || destination.contract !== "BRL" || destination.decimals !== 2) return invalid();
+    if (q.originChain !== "stellar" || q.destinationChain !== "fiat" || !stellarToken(source.contract) || source.symbol !== "USDC" || source.decimals !== 7 || source.chainId !== 31415 || units(source.amount) !== amountToUnits(request.amount, 7) || destination.symbol !== "BRL" || destination.contract !== undefined && destination.contract !== "BRL" || destination.decimals !== 2) return invalid();
     if (q.originAddress !== undefined && q.originAddress !== request.sourceAddress) return invalid();
     if (q.thirdParty !== undefined && q.thirdParty !== request.thirdParty) return invalid();
     if (q.pixKey !== undefined && q.pixKey !== request.pixKey) return invalid();
   }
   async getStatus(request: QuoteRequest, quote: RampQuote): Promise<ProviderObservation> {
     if(request.provider==="tucop") throw new RampError("INVALID_PROVIDER","La solicitud no corresponde a Pods.");
+    if(request.network!=="mainnet") throw new RampError("UNSUPPORTED_NETWORK","La ruta real de Pods no admite Stellar Testnet.",422);
     const body = await this.get(`/v2/swap/status/${encodeURIComponent(quote.providerQuoteId)}`);
     if (body.quoteId !== quote.providerQuoteId) return invalid();
-    this.validatePair(body, request, text(quote.providerTokenId));
-    if (units(object(body.tokenOut).expectedAmountOut ?? object(body.tokenOut).amount) !== amountToUnits(quote.destinationAmount, 2)) return invalid();
-    const states: Record<string, RampState> = { pending: "awaiting_funding", confirmed: "processing", processing: "processing", fulfilled: "paid", expired: "expired", failed: "failed", refunded: "refunded" };
-    const state = typeof body.status === "string" ? states[body.status] : undefined;
+    this.validatePair(body, request);
+    if(!stellarToken(quote.providerTokenId)) return invalid();
+    if (units(object(body.tokenOut).amount) !== amountToUnits(quote.destinationAmount, 2)) return invalid();
+    const states: Record<string, RampState> = { pending: "awaiting_funding", confirmed: "processing", processing: "processing", fulfilled: "processing", expired: "expired", failed: "failed", refunded: "refunded" };
+    const state = typeof body.status === "string" && Object.prototype.hasOwnProperty.call(states,body.status) ? states[body.status] : undefined;
     const observedAt = Date.parse(text(body.updatedAt));
     if (!state || !Number.isFinite(observedAt) || observedAt > this.now() + 300000) return invalid();
     const settlement = body.fiatSettlement && typeof body.fiatSettlement === "object" ? body.fiatSettlement as Record<string, unknown> : null;
     if (body.fiatSettlement != null && settlement?.method !== "PIX") return invalid();
     const failure = body.failure && typeof body.failure === "object" ? body.failure as Record<string, unknown> : null;
-    return { state, observedAt, ...(typeof settlement?.endToEndId === "string" ? { receiptId: text(settlement.endToEndId) } : {}), ...(typeof settlement?.refundEndToEndId === "string" ? { refundReceiptId: text(settlement.refundEndToEndId) } : {}), ...(typeof failure?.code === "string" && /^[A-Z0-9_]{1,80}$/.test(failure.code) ? { failureCode: failure.code } : {}) };
+    return { state: body.status==="fulfilled" && settlement ? "paid" : state, providerStatus:text(body.status), observedAt, ...(typeof settlement?.endToEndId === "string" ? { receiptId: text(settlement.endToEndId) } : {}), ...(typeof settlement?.refundEndToEndId === "string" ? { refundReceiptId: text(settlement.refundEndToEndId) } : {}), ...(typeof failure?.code === "string" && /^[A-Z0-9_]{1,80}$/.test(failure.code) ? { failureCode: failure.code } : {}) };
   }
   verifyWebhook(raw: Uint8Array, headers: Headers): ProviderEvent {
     if (!this.config.webhookSecret) throw new RampError("WEBHOOK_NOT_CONFIGURED", "Falta configurar la firma de Pods.", 503);

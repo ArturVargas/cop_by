@@ -45,3 +45,18 @@ test("sandbox approval cannot satisfy production ownership for the same applican
  assert.equal((await sandbox.status("alice")).kycUserId,sandboxId);assert.equal((await production.status("alice")).kycUserId,productionId);
  assert.equal(repo.rows.size,2);await assert.rejects(()=>production.assertApproved("alice",sandboxId,applicant.walletAddress));
 });
+
+
+import { address,muxed } from "./fixtures";
+import { normalizeKycWallet } from "../kyc";
+import { parseQuoteRequest } from "../domain";
+test("Pods KYC preserves G and M identities separately and accepts the exact allowlisted root query",async()=>{
+ assert.equal(normalizeKycWallet(muxed),muxed);assert.notEqual(normalizeKycWallet(muxed),address);
+ const repo=new MemoryKyc(),codec=new RampCodec(Buffer.alloc(32,7).toString("base64"));let linked=muxed;const id="550e8400-e29b-41d4-a716-446655440005";
+ const client=new PodsClient({apiKey:"fake",fetcher:async(input,init)=>{if(String(input).includes("/sessions")){const b=JSON.parse(String(init?.body));assert.equal(b.walletAddress,muxed);assert.equal(b.redirectUrl,"https://stellar.copby.money/?pixProvider=pods");return Response.json({kycUserId:id,status:"created",verificationLink:null});}return Response.json({kycUserId:id,status:"approved",brlaEnabled:true,walletAddress:linked});}});
+ const service=new PodsKycService(repo,client,codec,{enabled:true,allowStellar:true,redirectUrl:"https://stellar.copby.money/?pixProvider=pods#ignored"});
+ await service.session("muxed-owner",parseKycApplicant({...applicant,walletAddress:muxed}));await service.assertApproved("muxed-owner",id,muxed);
+ await assert.rejects(()=>service.assertApproved("muxed-owner",id,address));linked=address;await assert.rejects(()=>service.status("muxed-owner"));
+ const input={provider:"pods",network:"mainnet",sourceAddress:muxed,amount:"1",pixKey:"fixture@example.com",thirdParty:false,kycUserId:id};assert.equal(parseQuoteRequest(input,"pods").sourceAddress,muxed);
+ await assert.rejects(()=>new PodsKycService(new MemoryKyc(),client,codec,{enabled:true,allowStellar:false}).session("blocked",parseKycApplicant({...applicant,walletAddress:muxed})),(e:any)=>e.code==="STELLAR_KYC_UNVERIFIED");
+});

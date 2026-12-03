@@ -1,3 +1,4 @@
+import { handlePodsWalletRequest } from "./wallet-pods-api";
 import { walletBankHistory } from "./history";
 import { createHash,timingSafeEqual } from "node:crypto";
 import { handleRampRequest,json,response } from "./api";
@@ -28,7 +29,7 @@ export async function handleWalletRampRequest(request:Request,path:string[],opti
   if(route==="capabilities"&&request.method==="GET")return response({enabled:available,network,reason:available?null:"NETWORK_UNAVAILABLE"});
   const podsKyc=runtime.kyc?.capability(network)??{enabled:false,network,environment:"production",reason:"KYC_NOT_CONFIGURED"};
   if(path[0]==="pods"&&new URL(request.url).search)fail("INVALID_REQUEST","Esta ruta no admite parámetros de consulta.",400);
-  if(route==="pods/capabilities"&&request.method==="GET")return response(podsKyc);
+  if(route==="pods/capabilities"&&request.method==="GET"){const pods=runtime.providers.pods?.capability();return response({...podsKyc,paymentsEnabled:!!podsKyc.enabled&&!!pods?.available&&pods.networks.includes(network)});}
   if(route==="limits"&&request.method==="GET"){
    if(!available||!runtime.tucop)fail("NETWORK_UNAVAILABLE","Los pagos bancarios no están disponibles en esta red.",503);
    const query=new URL(request.url).searchParams,currency=query.get("currency");
@@ -59,13 +60,7 @@ export async function handleWalletRampRequest(request:Request,path:string[],opti
   let action:Parameters<typeof handleRampRequest>[1];let id:string|undefined;let body:Record<string,unknown>|undefined;
   if(route==="history"&&request.method==="GET"){if(new URL(request.url).search)fail("INVALID_REQUEST","El historial no admite parámetros de consulta.",400);return response(await walletBankHistory(runtime,customer,session.address,session.network));}
   if(path[0]==="pods"){
-   if(!podsKyc.enabled)fail(podsKyc.reason??"KYC_NOT_CONFIGURED","La verificación de Pods todavía no está disponible para esta red y entorno.",503);
-   if(route==="pods/kyc/session"&&request.method==="POST"){
-    body=await json(request);only(body,["cpf","email"]);body={...body,walletAddress:session.address};action="kyc_session";
-   }else if(route==="pods/kyc/status"&&request.method==="GET")action="kyc_status";
-   else if(route==="pods/kyc/reset"&&request.method==="POST"){body=await json(request);only(body,[]);action="kyc_reset";}
-   else if(route==="pods/limits"&&request.method==="GET")action="limits";
-   else fail("NOT_FOUND","Ruta no encontrada.",404);
+   return await handlePodsWalletRequest(request,path.slice(1),{runtime,customer,session,env,origin:expected});
   }else{
   if(!available)fail("NETWORK_UNAVAILABLE","Los pagos bancarios no están disponibles en esta red.",503);
   if(path[0]==="quotes"&&path.length===2&&request.method==="GET"){const key=validateIdempotencyKey(path[1]);const operation=await runtime.repository.byKey(customer,key);if(!operation||operation.provider!=="tucop")fail("OPERATION_NOT_FOUND","No encontramos una cotización pendiente. Puedes comenzar de nuevo.",404);return response(publicOperation(operation.acceptancePending?operation:await runtime.service.getForClient(customer,operation.id)));}

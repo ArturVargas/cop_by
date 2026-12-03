@@ -22,7 +22,7 @@ export function parseQuoteRequest(body: unknown, defaultProvider: RampProviderId
   const fields = new Set(provider === "tucop" ? ["provider","network","sourceAddress","amount","currency","destinationId","returnMemo"] : ["provider", "network", "sourceAddress", "amount", "pixKey", "thirdParty", "kycUserId"]);
   if (Object.keys(b).some(key => !fields.has(key))) throw new RampError("INVALID_REQUEST", "La solicitud contiene campos no admitidos.");
   if (!isProvider(provider) || (b.network !== "mainnet" && b.network !== "testnet")) throw new RampError("INVALID_REQUEST", "Proveedor o red no válidos.");
-  if (typeof b.sourceAddress !== "string" || !StrKey.isValidEd25519PublicKey(b.sourceAddress)) throw new RampError("INVALID_ADDRESS", "Se requiere una cuenta Stellar G válida.");
+  if (typeof b.sourceAddress !== "string" || !(StrKey.isValidEd25519PublicKey(b.sourceAddress)||provider==="pods"&&StrKey.isValidMed25519PublicKey(b.sourceAddress))) throw new RampError("INVALID_ADDRESS", "Se requiere una cuenta Stellar válida para el proveedor.");
   if (provider === "tucop") {
     if (b.currency !== "BRL" && b.currency !== "COP" && b.currency !== "MXN") throw new RampError("INVALID_CURRENCY","TuCOP pay admite BRL, COP o MXN.");
     if (typeof b.amount !== "string" || amountToUnits(b.amount,2)<=0n || b.currency==="COP" && amountToUnits(b.amount,2)%100n!==0n) throw new RampError("INVALID_AMOUNT","Indica el monto de destino con hasta dos decimales; COP requiere pesos enteros.");

@@ -10,7 +10,7 @@ const statuses=new Set(["created","provider_pending","approved","rejected","reje
 function uuid(value:unknown):string {const id=podsText(value);if(!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id))return invalidPods();return id;}
 export function normalizeKycWallet(value:unknown):string {
   if(typeof value!=="string"||value.length>128)throw new RampError("INVALID_ADDRESS","Wallet KYC no válida.");
-  if(StrKey.isValidEd25519PublicKey(value))return value;
+  if(StrKey.isValidEd25519PublicKey(value)||StrKey.isValidMed25519PublicKey(value))return value;
   if(/^0x[\da-f]{40}$/i.test(value)){try{return getAddress(value);}catch{throw new RampError("INVALID_ADDRESS","Wallet EVM no válida.");}}
   if(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(value)) {
     const alphabet="123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";let n=0n;for(const c of value)n=n*58n+BigInt(alphabet.indexOf(c));
@@ -54,9 +54,9 @@ export class PodsKycService {
   private enabled(){if(!this.config.enabled)throw new RampError("KYC_NOT_CONFIGURED","Habilita KYC hosted en el servidor y en la cuenta de Pods.",503);}
   private async binding(customer:string):Promise<KycBinding>{this.enabled();const binding=await this.repository.get(this.owner(customer));if(!binding)throw new RampError("KYC_NOT_FOUND","Perfil KYC no encontrado.",404);return binding;}
   private wallet(binding:KycBinding):string {const {walletAddress}=this.codec.decrypt<{walletAddress:string}>(binding.encryptedWallet,binding.customerId,"pods-kyc-wallet-v1");if(this.fingerprint("kyc-wallet",[walletAddress])!==binding.walletHash)throw new Error("KYC wallet integrity mismatch");return walletAddress;}
-  private redirect(){const redirectUrl=this.config.redirectUrl;if(!redirectUrl)return {};let url:URL;try{url=new URL(redirectUrl);}catch{throw new RampError("INVALID_KYC_CONFIG","URL de retorno KYC no válida.",503);}if(url.protocol!=="https:"||url.username||url.password||url.hash)throw new RampError("INVALID_KYC_CONFIG","URL de retorno KYC no válida.",503);return {redirectUrl};}
+  private redirect(){const redirectUrl=this.config.redirectUrl;if(!redirectUrl)return {};let url:URL;try{url=new URL(redirectUrl);}catch{throw new RampError("INVALID_KYC_CONFIG","URL de retorno KYC no válida.",503);}if(url.protocol!=="https:"||url.username||url.password)throw new RampError("INVALID_KYC_CONFIG","URL de retorno KYC no válida.",503);url.hash="";return {redirectUrl:url.toString()};}
   async session(customer:string,applicant:KycApplicant) {
-    this.enabled();if(StrKey.isValidEd25519PublicKey(applicant.walletAddress)&&!this.config.allowStellar)throw new RampError("STELLAR_KYC_UNVERIFIED","Pods debe confirmar el soporte de cuentas Stellar para KYC hosted.",503);
+    this.enabled();if((StrKey.isValidEd25519PublicKey(applicant.walletAddress)||StrKey.isValidMed25519PublicKey(applicant.walletAddress))&&!this.config.allowStellar)throw new RampError("STELLAR_KYC_UNVERIFIED","Pods debe confirmar el soporte de cuentas Stellar para KYC hosted.",503);
     const owner=this.owner(customer);
     const expected:KycBinding={customerId:owner,identityHash:this.fingerprint("kyc-identity",[applicant.cpf]),walletHash:this.fingerprint("kyc-wallet",[applicant.walletAddress]),requestHash:this.fingerprint("kyc-request",[applicant.cpf,applicant.email,applicant.walletAddress]),encryptedWallet:this.codec.encrypt({walletAddress:applicant.walletAddress},owner,"pods-kyc-wallet-v1"),providerProfileId:null};
     const binding=await this.repository.reserve(expected);
