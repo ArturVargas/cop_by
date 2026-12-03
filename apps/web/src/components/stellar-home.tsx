@@ -53,6 +53,7 @@ export function StellarHome() {
   const [tab, setTab] = useState<HomeTab>("enviar");
 
   useEffect(() => { setCopyStatus("idle"); }, [address]);
+  useEffect(() => { if(new URLSearchParams(window.location.search).get("pixProvider")==="pods")setTab("gastar"); }, []);
 
   useEffect(() => {
     if (!hasSeenOnboarding()) setShowOnboarding(true);

@@ -70,3 +70,5 @@ Gastar usa una sola barra «Forma de pago» con Brasil · PIX, Colombia · Bre-B
 
 ## Do's and Don'ts
 Usar tokens en las pantallas Stellar. No introducir colores literales para variantes de estados existentes. No confundir errores de consulta con saldo cero ni reservas reclamables con dinero recibido. No prometer pagos a pesos como disponibles mientras Gastar sea informativo.
+
+On the Pods integration branch, Brasil/PIX can select service TuCOP(default) or Pods when advertised by the server. Pods verifies the wallet holder and reviews gross USDC, net BRL, fees by currency and network XLM before signing. Callback is not KYC approval and a requested PIX is not displayed as delivered before a provider receipt. This variant remains undeployed by user instruction.
