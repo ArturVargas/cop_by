@@ -25,3 +25,6 @@ Production Pods key exists in ignored apps/web/.env but not .env.production.loca
 
 ## Final review fix wave
 The initial review found two UI recovery gaps. The same-applicant form now handles KYC_SESSION_PENDING409 and created profiles with missing/expired links by repeating hosted-session POST. A null provider link invalidates a cached link, and blocked/rejected/foreign profiles never receive this recovery form. An unfunded needs_attention operation without a quote can be discarded, unlocking selectors and obtaining a fresh idempotency key; prepared/reported/uncertain funding remains protected. Regression tests observed both failures before the fixes. No backend, production or deployment changes occurred in this wave.
+
+## Completion - no deployment
+Commits cfac814 and47a6671 implement backend and UI; bb705c8 fixes both review findings. Scoped re-review found no remaining issues. Final validation:115backend+42Stellar/UI, TypeScript, actual localD1, OpenNext build, Chrome40checks and desktop/mobile confirmation passed. Public production Pods capability remains enabledfalse/mainnet/KYC_NOT_CONFIGURED. Publish this branch only; activation, real KYC and payouts remain unperformed.
