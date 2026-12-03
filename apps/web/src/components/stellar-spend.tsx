@@ -1,8 +1,9 @@
 "use client";
 import { PodsPixFlow } from "./pods-pix-flow";
 import { isValidClabe,normalizeClabe,SPEI_MONTHLY_LIMIT,type SpeiQuota } from "@/lib/spei";
-import type { BankRecipient } from "@/lib/bank-payment-history";
-import { useEffect,useId,useRef,useState } from "react";
+import type { StellarReceiptData } from "./shareable-receipt";
+import type { BankPaymentHistory,BankRecipient } from "@/lib/bank-payment-history";
+import { lazy,Suspense,useEffect,useId,useMemo,useRef,useState } from "react";
 import { Button } from "./ui/button";
 import { SpendOperationView,SpendHolderDetails,canStartNewPayment,shouldRememberPayment,BankRecipients,PaymentMethodSelector } from "./stellar-spend-view";
 import { useStellarWallet } from "@/hooks/use-stellar-wallet";
@@ -13,12 +14,15 @@ import { submitRampFunding } from "@/lib/submit-ramp-funding";
 import { formatTucopAmount,tucopAmountError,type TucopPayLimits } from "@/lib/tucop-pay-limits";
 type Wallet=NonNullable<ReturnType<typeof useStellarWallet>["wallet"]>;
 const fieldClass="mt-1 min-h-12 w-full rounded-[8px] border border-wallet-muted bg-wallet-card px-3 text-base text-wallet-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wallet-brand";
+const StellarReceipt=lazy(()=>import("./stellar-receipt").then(module=>({default:module.StellarReceipt})));
 type Saved={id:string};
 export function BankPaymentFlow({wallet,onBalance}:{wallet:Wallet;onBalance:()=>Promise<unknown>}){
  const [sessionGuard]=useState(walletSigningGuard),[client]=useState(()=>new WalletRampClient()),[cap,setCap]=useState<RampCapability|null>(null),[capError,setCapError]=useState(false);
  const [currency,setCurrency]=useState<"BRL"|"COP"|"MXN">("BRL"),[amount,setAmount]=useState(""),[pixKey,setPixKey]=useState(""),[name,setName]=useState(""),[document,setDocument]=useState("");
  const [destination,setDestination]=useState<RampDestination|null>(null),[confirmed,setConfirmed]=useState(false),[operation,setOperation]=useState<WalletRampOperation|null>(null),[saved,setSaved]=useState<Saved|null>(null);
- const [recipients,setRecipients]=useState<BankRecipient[]|null>(null),[selectedRecipient,setSelectedRecipient]=useState<BankRecipient|null>(null);
+ const [bankHistory,setBankHistory]=useState<BankPaymentHistory|null>(null),[selectedRecipient,setSelectedRecipient]=useState<BankRecipient|null>(null);
+ const [historyLoading,setHistoryLoading]=useState(false),[historyError,setHistoryError]=useState(false),historyRequest=useRef(0);
+ const recipients=bankHistory?.recipients??null;
  const [pixProvider,setPixProvider]=useState<"tucop"|"pods">("tucop"),[podsEnabled,setPodsEnabled]=useState(false),[podsLocked,setPodsLocked]=useState(false);
  const [speiQuota,setSpeiQuota]=useState<SpeiQuota|null>(null),[quotaFailure,setQuotaFailure]=useState(false);
  const [keyTouched,setKeyTouched]=useState(false),[nameTouched,setNameTouched]=useState(false);
@@ -58,7 +62,7 @@ export function BankPaymentFlow({wallet,onBalance}:{wallet:Wallet;onBalance:()=>
  const authenticate=async()=>{await client.authenticate(wallet,CAVOS_NETWORK);assertActive();};
  useEffect(()=>{if(currency!=="MXN"||!enabled)return;let canceled=false;void client.speiQuota().then(value=>{if(!canceled){setSpeiQuota(value);setQuotaFailure(false);}}).catch(()=>{if(!canceled)setQuotaFailure(true);});return()=>{canceled=true;};},[client,currency,enabled]);
  useEffect(()=>{let canceled=false;let recovery=false;try{const value=JSON.parse(localStorage.getItem(`copby-pods-ramp:${CAVOS_NETWORK}:${wallet.address}`)??"null");recovery=typeof value?.id==="string"&&/^[a-f0-9-]{36}$/i.test(value.id);}catch{}if(recovery){setPodsEnabled(true);setPixProvider("pods");}void client.request<{enabled:boolean;paymentsEnabled:boolean;network:string}>("pods/capabilities").then(value=>{if(canceled)return;const available=value.enabled&&value.paymentsEnabled&&value.network===CAVOS_NETWORK;setPodsEnabled(available||recovery);if(available&&new URLSearchParams(window.location.search).get("pixProvider")==="pods")setPixProvider("pods");}).catch(()=>undefined);return()=>{canceled=true;};},[client,wallet.address]);
- const loadRecipients=async()=>{const result=await client.history();assertActive();if(result.address!==wallet.address||result.network!==CAVOS_NETWORK)throw new Error("Account changed");setRecipients(result.recipients);};
+ const loadRecipients=async()=>{const request=++historyRequest.current;setHistoryLoading(true);setHistoryError(false);try{const result=await client.history();assertActive();if(result.address!==wallet.address||result.network!==CAVOS_NETWORK)throw new Error("Account changed");if(request===historyRequest.current)setBankHistory(result);}catch(e){if(active.current&&request===historyRequest.current)setHistoryError(true);throw e;}finally{if(active.current&&request===historyRequest.current)setHistoryLoading(false);}};
  useEffect(()=>{void loadRecipients().catch(()=>undefined);},[client,storageKey]);
  const receive=(op:WalletRampOperation)=>{if(active.current)update(op);};
  useEffect(()=>{if(!operation)return;const clock=window.setInterval(()=>setNow(Date.now()),1000);return()=>window.clearInterval(clock);},[operation?.id]);
@@ -87,6 +91,8 @@ export function BankPaymentFlow({wallet,onBalance}:{wallet:Wallet;onBalance:()=>
   receive(await client.report(operation.id,hash));pendingHash.current=null;
  });
  const fresh=()=>{latestOperation.current=null;setSubmissionPending(false);currentOperation.current=null;setOperation(null);setSelectedRecipient(null);setDestination(null);setConfirmed(false);setError("");setSaved(null);destinationKey.current=null;confirmKey.current=null;quoteKey.current=null;pendingHash.current=null;try{localStorage.removeItem(storageKey);}catch{}};
+ const receipt=useMemo<StellarReceiptData|null>(()=>{if(operation?.state!=="paid"||bankHistory?.address!==wallet.address||bankHistory.network!==CAVOS_NETWORK)return null;const payment=bankHistory.payments.find(value=>value.id===operation.id&&value.state==="paid"&&value.network===CAVOS_NETWORK&&value.from===wallet.address);return payment?{variant:"stellar-transfer",direction:"sent",amount:payment.amount,senderAddress:payment.from,recipientAddress:payment.to,completedAt:payment.createdAt,txHash:payment.txHash,memo:payment.memo,network:payment.network,bankPayment:payment}:null;},[operation?.id,operation?.state,bankHistory,wallet.address]);
+ useEffect(()=>{if(receipt)window.document.getElementById("payment-receipt-title")?.focus();},[receipt]);
  return <div className="rounded-[8px] border border-wallet-border bg-wallet-card p-4" aria-busy={busy}>
   {error&&<p tabIndex={-1} className="mb-5 rounded-[8px] bg-wallet-negative-soft p-3 text-sm text-wallet-negative" role="alert">{error}</p>}
   {!operation&&<><h2 className="text-xl font-bold text-wallet-ink">Pagar a una cuenta bancaria</h2><p className="mt-2 text-sm text-wallet-muted">Usa USDC de Stellar para pagar por PIX en Brasil, Bre-B en Colombia o SPEI en México.</p></>}
@@ -98,7 +104,7 @@ export function BankPaymentFlow({wallet,onBalance}:{wallet:Wallet;onBalance:()=>
    <PaymentMethodSelector id={`${id}-currency`} currency={currency} disabled={!enabled||busy||podsLocked} onChange={value=>{setCurrency(value);setSelectedRecipient(null);setPixKey("");setName("");setDocument("");setError("");setAmountTouched(false);setKeyTouched(false);setNameTouched(false);destinationKey.current=null;confirmKey.current=null;quoteKey.current=null;}}/>
    {currency==="BRL"&&podsEnabled&&<fieldset disabled={busy||podsLocked}><legend className="mb-2 text-sm font-semibold text-wallet-ink">Servicio para PIX</legend><div className="grid grid-cols-2 gap-2">{([['tucop','TuCOP'],['pods','Pods']] as const).map(([value,label])=><div key={value}><input type="radio" id={`${id}-pix-${value}`} name="pixProvider" value={value} checked={pixProvider===value} onChange={()=>{setPixProvider(value);setSelectedRecipient(null);setPixKey("");setName("");setDocument("");setError("");destinationKey.current=null;confirmKey.current=null;quoteKey.current=null;}} className="peer sr-only"/><label htmlFor={`${id}-pix-${value}`} className="flex min-h-12 cursor-pointer items-center justify-center rounded-[8px] border border-wallet-border px-3 text-sm peer-checked:border-wallet-brand peer-checked:bg-wallet-positive-soft peer-checked:font-bold peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-wallet-brand peer-disabled:cursor-wait peer-disabled:opacity-60">{label}</label></div>)}</div></fieldset>}
   </div>}
-  {!operation&&!saved&&!destination&&currency==="BRL"&&pixProvider==="pods"&&podsEnabled?<div className="mt-5"><PodsPixFlow wallet={wallet} onBalance={onBalance} onLockChange={setPodsLocked}/></div>:operation?<SpendOperationView operation={operation} busy={busy} now={now} submissionPending={submissionPending} onAccept={accept} onSend={send} onRefresh={refresh} onNew={fresh}/>:!canStartNewPayment(!!saved,operation)?<p className="mt-4 text-sm text-wallet-muted">Primero consulta el pago pendiente. Si no puedes recuperar su estado, conserva la referencia y contacta a soporte antes de crear otro pago.</p>:destination?<form method="post" action="/api/wallet-ramp/quotes" aria-labelledby={`${id}-holder`} onSubmit={e=>{e.preventDefault();void quote();}} className="mt-5 space-y-5">
+  {receipt?<section aria-labelledby="payment-receipt-title"><h2 id="payment-receipt-title" tabIndex={-1} className="mb-5 text-xl font-bold text-wallet-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wallet-brand">Comprobante de pago</h2><Suspense fallback={<p role="status" className="text-sm text-wallet-muted">Cargando comprobante…</p>}><StellarReceipt data={receipt} onDone={fresh} doneLabel="Nuevo pago"/></Suspense></section>:!operation&&!saved&&!destination&&currency==="BRL"&&pixProvider==="pods"&&podsEnabled?<div className="mt-5"><PodsPixFlow wallet={wallet} onBalance={onBalance} onLockChange={setPodsLocked}/></div>:operation?<SpendOperationView operation={operation} busy={busy} now={now} submissionPending={submissionPending} onAccept={accept} onSend={send} onRefresh={refresh} onNew={fresh}/>:!canStartNewPayment(!!saved,operation)?<p className="mt-4 text-sm text-wallet-muted">Primero consulta el pago pendiente. Si no puedes recuperar su estado, conserva la referencia y contacta a soporte antes de crear otro pago.</p>:destination?<form method="post" action="/api/wallet-ramp/quotes" aria-labelledby={`${id}-holder`} onSubmit={e=>{e.preventDefault();void quote();}} className="mt-5 space-y-5">
    <h3 id={`${id}-holder`} tabIndex={-1} className="text-lg font-bold text-wallet-ink">Confirma el destinatario</h3>
    <SpendHolderDetails destination={destination} amount={amount} currency={currency}/>
    {destination.status==="verified"&&destination.active&&destination.holder?<label className="flex min-h-12 items-start gap-3 py-2 text-sm text-wallet-ink"><input type="checkbox" name="confirmHolder" required checked={confirmed} onChange={e=>setConfirmed(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-wallet-brand"/>Revisé los datos y confirmo que este es el destinatario.</label>:<p role="status" className="text-sm text-wallet-muted">El destinatario todavía no está verificado.</p>}
@@ -121,6 +127,7 @@ export function BankPaymentFlow({wallet,onBalance}:{wallet:Wallet;onBalance:()=>
     <Button type="submit" disabled={!currentLimits} className="h-12 w-full">{busy?"Verificando destinatario…":"Verificar destinatario"}</Button>
    </fieldset>
   </form>}
+  {operation?.state==="paid"&&!receipt&&<div className="mt-5 space-y-3"><p role={historyError?"alert":"status"} className="text-sm text-wallet-muted">{historyError?"El pago está completado, pero no pudimos cargar su comprobante.":historyLoading?"Preparando el comprobante del pago completado…":"El pago está completado. Consulta de nuevo para cargar su comprobante."}</p><Button type="button" variant="outline" disabled={busy||historyLoading} className="h-12 w-full" onClick={()=>void run(async()=>{await authenticate();try{await loadRecipients();}catch{}})}>Reintentar comprobante</Button></div>}
  </div>;
 }
 function documentHidden(){return typeof window!=="undefined"&&window.document.visibilityState==="hidden";}
