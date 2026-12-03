@@ -7,3 +7,5 @@ The payment flow now retains the authenticated bank history response and automat
 Verified the production-baseline35 Stellar tests, TypeScript, Cloudflare build and Chrome processing-to-paid SPEI simulation, failed lookup/retry, exact3.17USDC total, secondary commission, single receipt, focus and New Payment cleanup. Desktop1280/mobile390 screenshots and complete PNG export passed. No financial writes or real test payments.
 
 Production patch is isolated from c8409e3 on codex/fix-spei-completion-receipt. Unpublished Pods integration stays separate on codex/backend-pix-pods and must not be deployed.
+
+Published isolated hotfix Worker eb53bfc1-2e7e-4c05-88f8-f06fc5f311b4 at https://stellar.copby.money. HTTPS home/activity200, mainnet capability, BUILD_ID and exact completion-receipt client bundle match verified. Pods public capability remains enabledfalse. Read-only review found no critical/important issues. No provider payment, funding, secret/configuration or scheduled-worker changes. The same receipt fix was ported into codex/backend-pix-pods with its own42Stellar/typecheck/Chrome regression checks; that branch was not deployed.
