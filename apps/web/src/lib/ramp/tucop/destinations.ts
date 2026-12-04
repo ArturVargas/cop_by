@@ -4,7 +4,7 @@ import { RampError } from "../errors";
 import type { FiatCurrency } from "../types";
 import { TucopClient,invalidTucop,tucopObject,tucopText,tucopId } from "./client";
 import type { DestinationStore,OwnedDestination,TucopDestination } from "./destination-store";
-export type DestinationInput={currency:"MXN";key:string;ownerName:string}|{currency:"COP";key:string;ownerName?:string}|{currency:"BRL";key:string;ownerName:string;documentNumber:string};
+export type DestinationInput={currency:"MXN";key:string;ownerName:string}|{currency:"COP";key:string;ownerName?:string}|{currency:"BRL";key:string;ownerName:string;documentNumber?:string};
 export function parseDestinationInput(body:unknown):DestinationInput {
   if(!body||typeof body!=="object"||Array.isArray(body))throw new RampError("INVALID_DESTINATION","Se requiere un destino.");const b=body as Record<string,unknown>;
   if(Object.keys(b).some(k=>!["currency","key","ownerName","documentNumber"].includes(k))||b.currency!=="COP"&&b.currency!=="BRL"&&b.currency!=="MXN")throw new RampError("INVALID_DESTINATION","Elige un destino Bre-B, PIX o SPEI.");
@@ -16,7 +16,13 @@ export function parseDestinationInput(body:unknown):DestinationInput {
     const clabe=normalizeClabe(b.key);if(!isValidClabe(clabe))throw new RampError("INVALID_CLABE","Revisa la CLABE: debe tener 18 dígitos y un dígito verificador válido.");
     return {currency:"MXN",key:clabe,ownerName:b.ownerName.trim()};
   }
-  if(b.currency==="BRL"){if(typeof b.ownerName!=="string"||typeof b.documentNumber!=="string"||!/^\d{11}(?:\d{3})?$/.test(b.documentNumber))throw new RampError("INVALID_HOLDER_DOCUMENT","PIX requiere nombre y CPF o CNPJ del destinatario.");return {currency:"BRL",key:b.key.trim(),ownerName:b.ownerName.trim(),documentNumber:b.documentNumber};}
+  if(b.currency==="BRL"){
+    if(typeof b.ownerName!=="string")throw new RampError("INVALID_OWNER_NAME","Indica el nombre completo del titular.");
+    if(b.documentNumber!==undefined&&typeof b.documentNumber!=="string")throw new RampError("INVALID_HOLDER_DOCUMENT","Indica un CPF de 11 dígitos o CNPJ de 14 dígitos, o deja el campo vacío.");
+    const documentNumber=typeof b.documentNumber==="string"?b.documentNumber.trim():"";
+    if(documentNumber&&!/^\d{11}(?:\d{3})?$/.test(documentNumber))throw new RampError("INVALID_HOLDER_DOCUMENT","Indica un CPF de 11 dígitos o CNPJ de 14 dígitos, o deja el campo vacío.");
+    return {currency:"BRL",key:b.key.trim(),ownerName:b.ownerName.trim(),...(documentNumber?{documentNumber}:{})};
+  }
   if(b.documentNumber!==undefined)throw new RampError("INVALID_DESTINATION","Bre-B no admite documentNumber en esta solicitud.");return {currency:"COP",key:b.key.trim(),...(typeof b.ownerName==="string"?{ownerName:b.ownerName.trim()}:{})};
 }
 function normalize(body:Record<string,unknown>):TucopDestination{
@@ -35,7 +41,7 @@ export class TucopDestinations {
   async register(customer:string,key:string,input:DestinationInput){
     this.enabled();
     await this.client.account(input.currency);
-    const body=input.currency==="BRL"?{ownership:"third_party",rail:"pix",pix_key:input.key,owner_name:input.ownerName,document_number:input.documentNumber}:input.currency==="MXN"?{ownership:"third_party",rail:"spei",clabe:input.key,owner_name:input.ownerName}:{ownership:"third_party",bre_b_key:input.key,...(input.ownerName?{owner_name:input.ownerName}:{})};
+    const body=input.currency==="BRL"?{ownership:"third_party",rail:"pix",pix_key:input.key,owner_name:input.ownerName,...(input.documentNumber?.trim()?{document_number:input.documentNumber.trim()}:{})}:input.currency==="MXN"?{ownership:"third_party",rail:"spei",clabe:input.key,owner_name:input.ownerName}:{ownership:"third_party",bre_b_key:input.key,...(input.ownerName?{owner_name:input.ownerName}:{})};
     const snapshot=normalize(await this.client.request("/ramp/destinations",{body,idempotencyKey:this.codec.fingerprintParts("tucop-destination-create",[customer,key])}));
     if(snapshot.currency!==input.currency)return invalidTucop();const own=await this.store.put(customer,snapshot);return this.refresh(customer,own.id);
   }
