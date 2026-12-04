@@ -135,6 +135,7 @@ try {
             if(path.endsWith("session"))return Response.json({address:destination,network:"testnet",csrf:"fixture",expiresAt:Date.now()+10000});
             if(path.endsWith("quotes")){savedOperation={id:bankPayment.id,provider:"tucop",version:1,state:"quoted",network:"testnet",quote:{destinationCurrency:"MXN",destinationAmount:"50",sourceAmount:"3",totalAmount:"3.03",fees:[{kind:"consumer",amount:"0.03"}],recipientName:"Nombre Apellido",expiresAt:new Date(Date.now()+60000).toISOString()}};return Response.json(savedOperation);}
             if(path.endsWith("destinations")&&body?.currency==="MXN")return Response.json(speiDestination);
+            if(path.endsWith("destinations")&&body?.currency==="BRL")return Response.json({id:pixId,currency:"BRL",status:"verified",active:true,holder:{name:"Test Recipient"},holderRevision:"new-pix",confirmed:false});
             if(path.endsWith("destinations"))return Response.json({id:"11111111-1111-4111-8111-111111111111",currency:"COP",status:"verified",active:true,holder:{name:"Test Holder"},holderRevision:"fixture",confirmed:false});
             throw Error("Unexpected payment request: "+path);
           };
@@ -159,6 +160,21 @@ try {
           assert(host.querySelector('input[name="amount"]').value==="4000","Limits failure discarded the form");
           brlFailure=false;Array.from(host.querySelectorAll("button")).find(b=>b.textContent==="Reintentar límites").click();await wait(()=>host.textContent.includes("20,00 BRL"));
           amountInput=setInput("amount","19,99");await settle();amountInput.focus();amountInput.blur();await settle();assert(amountInput.getAttribute("aria-invalid")==="true","BRL decimal minimum was not checked");
+          const pixDocument=host.querySelector('input[name="documentNumber"]');
+          assert(!pixDocument.required&&pixDocument.checkValidity(),"PIX still requires an empty CPF/CNPJ");
+          assert(host.querySelector('label[for="'+pixDocument.id+'"]').textContent.includes("opcional"),"Optional PIX document has no visible indication");
+          setInput("amount","20");setInput("recipientKey","recipient@example.com");setInput("ownerName","Test Recipient");await settle();
+          host.querySelector("form").requestSubmit();await wait(()=>host.textContent.includes("Confirma el destinatario"));
+          const pixRequest=requests.find(r=>r.path.endsWith("destinations")&&r.method==="POST"&&r.body?.currency==="BRL");
+          assert(pixRequest?.body.key==="recipient@example.com"&&pixRequest.body.ownerName==="Test Recipient","PIX lost required key or holder name");
+          assert(!("documentNumber" in pixRequest.body),"PIX submitted an empty document field");
+          Array.from(host.querySelectorAll("button")).find(b=>b.textContent==="Cambiar destinatario").click();await settle();
+          const beforeDocument=requests.filter(r=>r.path.endsWith("destinations")&&r.method==="POST").length;
+          const invalidDocument=setInput("documentNumber","123");await settle();assert(!invalidDocument.checkValidity(),"Malformed optional PIX document is valid");
+          host.querySelector("form").requestSubmit();await settle();assert(requests.filter(r=>r.path.endsWith("destinations")&&r.method==="POST").length===beforeDocument,"Malformed PIX document reached registration");
+          setInput("documentNumber","52998224725");await settle();host.querySelector("form").requestSubmit();await wait(()=>host.textContent.includes("Confirma el destinatario"));
+          assert(requests.filter(r=>r.path.endsWith("destinations")&&r.method==="POST"&&r.body?.currency==="BRL").at(-1).body.documentNumber==="52998224725","PIX omitted a provided CPF");
+          Array.from(host.querySelectorAll("button")).find(b=>b.textContent==="Cambiar destinatario").click();await settle();
           radio("COP").click();await wait(()=>host.textContent.includes("4.000 COP"));amountInput=setInput("amount","3999");await settle();amountInput.focus();amountInput.blur();await settle();window.scrollTo(0,0);
           assert(document.documentElement.scrollWidth<=window.innerWidth,"Payment validation overflows the viewport");
           radio("MXN").click();await wait(()=>host.textContent.includes("50,00 MXN"));
