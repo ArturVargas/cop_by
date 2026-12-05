@@ -1,0 +1,21 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "copby-ramp-reconciler",
+  "main": "workers/reconciler.ts",
+  "compatibility_date": "2026-11-25",
+  "workers_dev": false,
+  "services": [
+    {
+      "binding": "APP",
+      "service": "copby-stellar"
+    }
+  ],
+  "triggers": {
+    "crons": [
+      "*/5 * * * *"
+    ]
+  },
+  "observability": {
+    "enabled": true
+  }
+}

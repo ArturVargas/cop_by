@@ -3,6 +3,7 @@
 import { createContext, createElement, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useCavos } from "@cavos/kit/react";
 
+import { logoutWallet } from "@/lib/wallet-signing-guard";
 import { getStellarUsdc, isCavosConfigured } from "@/lib/cavos-config";
 
 export type StellarWalletStatus =
@@ -50,9 +51,14 @@ function useStellarWalletState() {
     authError,
     openModal,
     login,
-    logout,
+    logout: cavosLogout,
     approveDeviceWithPasskey,
   } = useCavos();
+
+  const logout=useCallback(()=>logoutWallet(
+    ()=>fetch("/api/wallet-ramp/session",{method:"DELETE",credentials:"same-origin",cache:"no-store",redirect:"error"}),
+    cavosLogout,
+  ),[cavosLogout]);
 
   const usdc = getStellarUsdc();
   const wallet = rawWallet?.chain === "stellar" ? rawWallet : null;

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import * as bankHistory from "./bank-payment-history";
 import { mapStellarOperations } from "./stellar-activity";
 
 const address = "GANTUVPE7JSXMMZHEOHWAWBJY5BIKDW2KYYI2ELBWBRC2TL7THMT6Z5I";
@@ -102,4 +103,18 @@ test("Reserve claimable sends remain in history as creations rather than deliver
   assert.equal(item.kind, "claimable");
   assert.equal(item.to, recipient);
   assert.equal(item.amount, "1.0000000");
+});
+
+
+test("a known bank payment groups its exact deposit and commission without hiding unrelated transfers",()=>{
+ const group=(bankHistory as any).groupBankPayments;assert.equal(typeof group,"function");
+ const [main]=mapStellarOperations([operation],address,asset),fee={...main,id:"fee",to:address+"fee",amount:"0.01"},extra={...main,id:"extra",to:address+"other",amount:"9"};
+ const bank={id:"bank-id",network:"testnet",state:"paid",txHash:main.txHash,innerHash:"a".repeat(64),from:address,to:recipient,commissionWallet:fee.to,amount:"1",commission:"0.01",total:"1.01",currency:"COP",fiatAmount:"4000",destinationId:"recipient-id",createdAt:main.createdAt};
+ const grouped=group([fee,main,extra],[bank]);assert.equal(grouped.length,2);assert.equal(grouped[0].kind,"bank");assert.equal(grouped[0].bankPayment.fiatAmount,"4000");assert.equal(grouped[0].amount,"1");assert.equal(grouped[1].id,"extra");
+ assert.equal(group([fee,main],[]).length,2);
+ assert.equal(group([fee,main],[{...bank,txHash:"b".repeat(64)}]).length,2);
+ assert.equal(group([{...fee,amount:"0.02"},main],[bank]).length,2);
+ const inner=[{...fee,innerHash:bank.innerHash},{...main,innerHash:bank.innerHash}];assert.equal(group(inner,[{...bank,txHash:"b".repeat(64)}]).length,1);
+ assert.equal(group([fee],[bank])[0].kind,undefined,"an incomplete page without inner-hash proof must not invent a complete transfer");
+ assert.equal(group([...inner],[bank]).length,1,"remerging split pages must yield one receipt");
 });

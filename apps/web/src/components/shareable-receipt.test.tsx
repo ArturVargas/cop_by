@@ -83,3 +83,19 @@ test("USDC inputs remove zero padding while preserving spendable precision", () 
   assert.equal(format("0.1234567"), "0.1234567");
   assert.equal(format("0.0000001"), "0.0000001");
 });
+
+
+test("a bank receipt gives the fiat payout priority and retains an exact secondary commission",()=>{
+ const bank={state:"paid",currency:"COP",fiatAmount:"4000",commission:"0.012",total:"1.212",recipientName:"María Pérez",keyMasked:"***1234"};
+ const html=renderToStaticMarkup(<ShareableReceipt data={{...receipt,amount:"1.20",bankPayment:bank} as any}/>);
+ assert.match(html,/Pago completado/);assert.match(html,/4\.000/);assert.match(html,/COP/);assert.match(html,/Comisión COP By/);assert.match(html,/0,012/);assert.match(html,/1,212/);assert.match(html,/María Pérez/);
+ const pending=renderToStaticMarkup(<ShareableReceipt data={{...receipt,amount:"1.20",bankPayment:{...bank,state:"processing"}} as any}/>);
+ assert.doesNotMatch(pending,/Pago completado|Recibió/);assert.match(pending,/proceso/);
+ const failed=renderToStaticMarkup(<ShareableReceipt data={{...receipt,bankPayment:{...bank,state:"failed"}} as any}/>);assert.match(failed,/Pago no completado/);
+});
+
+
+test("SPEI receipts show MXN payout with separate exact USDC commission",()=>{
+ const html=renderToStaticMarkup(<ShareableReceipt data={{...receipt,amount:"3",bankPayment:{state:"paid",currency:"MXN",fiatAmount:"50",commission:"0.03",total:"3.03",recipientName:"Nombre Apellido",keyMasked:"***9719"}}}/>);
+ assert.match(html,/50,00/);assert.match(html,/MXN/);assert.match(html,/Comisión COP By/);assert.match(html,/0,03/);assert.match(html,/3,03/);assert.match(html,/Nombre Apellido/);assert.match(html,/Pago completado/);
+});

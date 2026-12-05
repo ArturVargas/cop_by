@@ -66,5 +66,9 @@ Controles y superficies con radios de 8px; comprobante de 12px. Cápsulas para c
 ## Components
 Acciones táctiles de al menos 44px; foco visible con contorno de marca. Usar el componente Button existente. Menú Cuenta con estado expandido y cierre por Escape; pestañas con flechas, Home y End. Comprobante exportado con fondo blanco, direcciones y hash completos. Mantener identificable Stellar Testnet y los fondos de prueba. En Recibir, el QR codifica solo la dirección G completa, se genera localmente en blanco y negro y conserva cuatro módulos de margen; compartir añade la red en el texto.
 
+Gastar usa una sola barra «Forma de pago» con Brasil · PIX, Colombia · Bre-B y México · SPEI, con sus banderas. Los controles conservan radios nativos y foco visible. Debajo aparecen solo los destinatarios del país elegido; seleccionar uno muestra su llave/CLABE protegida y nombre en campos de solo lectura, reutilizando su id. «Nuevo destinatario» limpia esos datos y cambiar de país limpia la selección. El titular se refresca antes de cotizar.
+
 ## Do's and Don'ts
 Usar tokens en las pantallas Stellar. No introducir colores literales para variantes de estados existentes. No confundir errores de consulta con saldo cero ni reservas reclamables con dinero recibido. No prometer pagos a pesos como disponibles mientras Gastar sea informativo.
+
+On the Pods integration branch, Brasil/PIX can select service TuCOP(default) or Pods when advertised by the server. Pods verifies the wallet holder and reviews gross USDC, net BRL, fees by currency and network XLM before signing. Callback is not KYC approval and a requested PIX is not displayed as delivered before a provider receipt. This variant remains undeployed by user instruction.
