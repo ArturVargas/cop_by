@@ -11,6 +11,7 @@ import {
   type HomeTab,
 } from "@/components/home-tabs";
 const StellarReceivePanel = lazy(() => import("@/components/stellar-receive").then((module) => ({ default: module.StellarReceivePanel })));
+const StellarSpendPanel = lazy(() => import("@/components/stellar-spend").then((module) => ({ default: module.StellarSpendPanel })));
 const SendUsdcPanel = lazy(() => import("@/components/send-usdc-panel").then((module) => ({ default: module.SendUsdcPanel })));
 import { formatUsdcAmount } from "@/lib/format-usdc";
 import { useStellarWallet } from "@/hooks/use-stellar-wallet";
@@ -61,7 +62,7 @@ export function StellarHome() {
   }, []);
 
   useEffect(() => {
-    if (status === "undeployed" || (status === "ready" && !trustlineReady && !balanceError && !bootstrapError)) {
+    if (!bootstrapError && (status === "undeployed" || (status === "ready" && !trustlineReady && !balanceError))) {
       void ensureAccountAndTrustline().catch(() => undefined);
     }
   }, [balanceError, bootstrapError, ensureAccountAndTrustline, status, trustlineReady]);
@@ -289,13 +290,7 @@ export function StellarHome() {
       </HomeTabPanel>
 
       <HomeTabPanel tab="gastar" active={tab} baseId={tabsBaseId}>
-        <div className="rounded-[8px] border border-wallet-border bg-wallet-card p-4">
-          <p className="text-sm font-semibold text-wallet-ink">Pagos a pesos · Próximamente</p>
-          <p className="mt-1 text-sm text-wallet-muted">
-            Los pagos por Bre-B (COP), Pix y SPEI aún no están disponibles. Mientras tanto puedes
-            enviar USDC a otra cuenta Stellar.
-          </p>
-        </div>
+        <Suspense fallback={<p className="text-sm text-wallet-muted" role="status">Cargando pagos bancarios…</p>}><StellarSpendPanel key={address} /></Suspense>
       </HomeTabPanel>
     </div>
   );

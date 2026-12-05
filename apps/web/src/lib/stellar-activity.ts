@@ -1,7 +1,9 @@
 import { CAVOS_NETWORK, getStellarHorizonUrl, getStellarUsdc } from "./cavos-config";
 
 export type StellarActivityItem = {
-  kind?: "conversion" | "claimable";
+  kind?: "conversion" | "claimable" | "bank";
+  bankPayment?: import("./bank-payment-history").BankPayment;
+  innerHash?:string;
   id: string;
   direction: "sent" | "received";
   amount: string;
@@ -33,7 +35,7 @@ type HorizonOperation = AssetMovement & {
   transaction_successful: boolean;
   created_at: string;
   transaction_hash: string;
-  transaction?: { memo?: string; memo_type?: string };
+  transaction?: { memo?: string; memo_type?: string; inner_transaction?:{hash?:string} };
   asset_balance_changes?: AssetMovement[];
 };
 
@@ -96,6 +98,7 @@ export function mapStellarOperations(
         createdAt: operation.created_at,
         txHash: operation.transaction_hash,
         memo: operation.transaction?.memo,
+        innerHash: operation.transaction?.inner_transaction?.hash,
       }];
     });
   });

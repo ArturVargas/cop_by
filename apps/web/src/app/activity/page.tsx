@@ -5,6 +5,9 @@ import Link from "next/link";
 import { ArrowLeft, ArrowDownLeft, ArrowUpRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 const StellarReceipt = lazy(() => import("@/components/stellar-receipt").then((module) => ({ default: module.StellarReceipt })));
+import { groupBankPayments,bankPaymentTitle,type BankPaymentHistory } from "@/lib/bank-payment-history";
+import { WalletRampClient } from "@/lib/wallet-ramp-client";
+import { formatTucopAmount } from "@/lib/tucop-pay-limits";
 import type { StellarReceiptData } from "@/components/shareable-receipt";
 import { getRecipientAlias } from "@/lib/saved-recipients";
 import { formatUsdcAmount } from "@/lib/format-usdc";
@@ -14,7 +17,7 @@ import { formatShortStellarGAddress } from "@/lib/stellar-address";
 import { stellarTransactionUrl, type StellarActivityItem, type StellarActivityPage } from "@/lib/stellar-activity";
 
 export default function ActivityPage() {
-  const { address, status, openModal, authError, bootstrapping, bootstrapError, ensureAccountAndTrustline, approveDeviceWithPasskey } = useStellarWallet();
+  const { wallet,address, status, openModal, authError, bootstrapping, bootstrapError, ensureAccountAndTrustline, approveDeviceWithPasskey } = useStellarWallet();
   const [accessError, setAccessError] = useState<string | null>(null);
   const [history, setHistory] = useState<{ address: string; items: StellarActivityItem[]; nextCursor: string | null } | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -22,13 +25,17 @@ export default function ActivityPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<StellarActivityItem | null>(null);
-  const items = history?.address === address ? history.items : [];
+  const [bankClient]=useState(()=>new WalletRampClient());
+  const [bank,setBank]=useState<BankPaymentHistory|null>(null),[bankLoading,setBankLoading]=useState(false),[bankError,setBankError]=useState(false),[bankRetry,setBankRetry]=useState(0);
+  const rawItems = history?.address === address ? history.items : [];
+  const items=groupBankPayments(rawItems,bank?.address===address?bank.payments:[]);
   const nextCursor = history?.address === address ? history.nextCursor : null;
 
   useEffect(() => { setCursor(null); setHistory(null); setSelected(null); setError(null); setAccessError(null); }, [address]);
 
   const receipt = useMemo<StellarReceiptData | null>(() => selected && history?.address === address ? {
     variant: "stellar-transfer",
+    bankPayment:selected.bankPayment?(bank?.address===address?bank.payments.find(payment=>payment.id===selected.bankPayment?.id)??selected.bankPayment:selected.bankPayment):undefined,
     direction: selected.direction,
     delivery: selected.kind === "claimable" ? "claimable" : undefined,
     amount: selected.amount,
@@ -39,7 +46,7 @@ export default function ActivityPage() {
     txHash: selected.txHash,
     memo: selected.memo,
     network: CAVOS_NETWORK,
-  } : null, [address, history?.address, selected]);
+  } : null, [address, history?.address, selected,bank]);
 
   useEffect(() => {
     if (!address || status !== "ready") return;
@@ -64,6 +71,15 @@ export default function ActivityPage() {
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [address, status, cursor, refresh]);
+
+  useEffect(()=>{
+    setBank(null);setBankError(false);
+    if(!wallet||status!=="ready")return;
+    let canceled=false;setBankLoading(true);
+    const guarded={address:wallet.address,signMessage:async(message:string)=>{if(canceled)throw Error("Account changed");const proof=await wallet.signMessage(message);if(canceled)throw Error("Account changed");return proof;}};
+    void bankClient.authenticate(guarded,CAVOS_NETWORK).then(()=>{if(canceled)throw Error("Account changed");return bankClient.history();}).then(value=>{if(!canceled){if(value.address!==wallet.address||value.network!==CAVOS_NETWORK)throw Error("Account changed");setBank(value);}}).catch(()=>{if(!canceled)setBankError(true);}).finally(()=>{if(!canceled)setBankLoading(false);});
+    return()=>{canceled=true;};
+  },[address,status,bankClient,refresh,bankRetry]);
 
   return (
     <div className="mx-auto w-full max-w-md px-4 py-6 sm:max-w-lg">
@@ -124,8 +140,10 @@ export default function ActivityPage() {
               {nextCursor ? "No hay movimientos de USDC en este bloque. Puedes cargar los anteriores." : "Todavía no hay movimientos de USDC. Tus envíos y depósitos aparecerán aquí."}
             </p>
           )}
+          {bankLoading&&<p role="status" className="mt-4 text-sm text-wallet-muted">Consultando comprobantes bancarios…</p>}
+          {bankError&&<div className="mt-4 text-sm text-wallet-muted"><p>No pudimos cargar el detalle de los pagos bancarios. Los movimientos de Stellar siguen disponibles.</p><button type="button" className="min-h-12 font-semibold text-wallet-brand underline" onClick={()=>setBankRetry(value=>value+1)}>Reintentar comprobantes bancarios</button></div>}
           <ul className="mt-5 space-y-3" aria-label="Movimientos de USDC" aria-busy={loading}>
-            {items.map((item) => {
+            {(!bankLoading?items:[]).map((item) => {
               const sent = item.direction === "sent";
               const counterparty = sent ? item.to : item.from;
               const Icon = sent ? ArrowUpRight : ArrowDownLeft;
@@ -134,13 +152,14 @@ export default function ActivityPage() {
                   <div className="flex items-start gap-3">
                     <Icon className="mt-0.5 h-5 w-5 shrink-0 text-wallet-brand" aria-hidden="true" />
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold text-wallet-ink">{item.kind === "claimable" ? "Saldo reclamable" : item.kind === "conversion" ? (sent ? "Pago en ruta · Salida" : "Pago en ruta · Entrada") : sent ? "Enviaste" : "Recibiste"} {formatUsdcAmount(item.amount)} USDC</p>
-                      <p className="mt-1 text-xs text-wallet-muted" title={counterparty}>{sent ? "Para" : "De"} {formatShortStellarGAddress(counterparty)}</p>
+                      <p className="text-sm font-semibold text-wallet-ink">{item.kind === "bank"&&item.bankPayment?`Pago · ${formatTucopAmount(item.bankPayment.fiatAmount,item.bankPayment.currency)}`:item.kind === "claimable" ? "Saldo reclamable" : item.kind === "conversion" ? (sent ? "Pago en ruta · Salida" : "Pago en ruta · Entrada") : sent ? "Enviaste" : "Recibiste"} {item.kind!=="bank"&&<>{formatUsdcAmount(item.amount)} USDC</>}</p>
+                      {item.bankPayment&&<p className="mt-1 text-xs text-wallet-muted">Pago: {formatUsdcAmount(item.amount)} USDC · Comisión: {formatUsdcAmount(item.bankPayment.commission)} USDC</p>}
+                      <p className="mt-1 text-xs text-wallet-muted" title={counterparty}>{item.bankPayment?.recipientName?`Para ${item.bankPayment.recipientName}`:`${sent ? "Para" : "De"} ${formatShortStellarGAddress(counterparty)}`}</p>
                       <time dateTime={item.createdAt} className="mt-1 block text-xs text-wallet-muted">
                         {new Intl.DateTimeFormat("es-CO", { dateStyle: "medium", timeStyle: "short" }).format(new Date(item.createdAt))}
                       </time>
                     </div>
-                    <span className="shrink-0 text-xs font-semibold text-wallet-brand">{item.kind === "claimable" ? "Creado" : "Confirmado"}</span>
+                    <span className="max-w-28 shrink-0 text-right text-xs font-semibold text-wallet-brand">{item.bankPayment?bankPaymentTitle(item.bankPayment.state):item.kind === "claimable" ? "Creado" : "Confirmado"}</span>
                   </div>
                   {item.memo && <p className="mt-3 break-words text-xs text-wallet-muted">Memo: {item.memo}</p>}
                   {item.kind === "claimable" && <p className="mt-3 text-xs text-wallet-muted">Fondos reservados para reclamar. Revisa el estado actual en el explorador.</p>}
