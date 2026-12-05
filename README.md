@@ -2,7 +2,13 @@
 
 **Receive, send and spend Stellar USDC through an embedded wallet and local bank payment rails.**
 
-COP By connects a Cavos non-custodial wallet to Stellar USDC payments and TuCOP bank payouts. Users can receive USDC, send it to another Stellar account, or pay a bank recipient through Bre-B in Colombia, PIX in Brazil or SPEI in Mexico. Users review and sign each payment from their own wallet.
+## What are you building?
+
+We are building **COP By, a non-custodial payments app that connects Stellar USDC to local bank payments in Latin America**. It is for people who hold USDC and need to send it to another wallet or pay someone in local currency.
+
+Users sign in with an embedded Cavos wallet, receive and send USDC on Stellar, and fund bank payments through Bre-B in Colombia or SPEI in Mexico. We are also validating PIX payments in Brazil. Bank recipients receive local currency without needing a crypto wallet.
+
+COP By brings the quote, fees, payment tracking and shareable receipt into one flow. Users review and sign every payment; Stellar transfers the USDC, and ramp providers handle the local bank payout.
 
 **Live app:** [stellar.copby.money](https://stellar.copby.money/) · **Activity:** [stellar.copby.money/activity](https://stellar.copby.money/activity)
 
