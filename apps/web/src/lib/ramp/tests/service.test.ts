@@ -64,7 +64,8 @@ test("concurrent funding reports cannot overwrite another transaction; polling c
 test("unknown Stellar funding contracts cannot be accepted",async()=>{
   const {service}=setup(async()=>({...quote,funding:{kind:"unavailable",reason:"unverified"}}));
   const operation=await service.create("alice","unsafe-key",request);
-  await assert.rejects(()=>service.accept("alice",operation.id),/contrato/);
+  await assert.rejects(()=>service.accept("alice",operation.id),{code:"FUNDING_UNAVAILABLE",status:409});
+  assert.equal((await service.get("alice",operation.id)).acceptedAt,undefined);
 });
 test("public funding instructions disappear after expiry or settlement",()=>{
   const operation={id:"id",customerId:"alice",provider:"pods" as const,idempotencyKey:"key",requestHash:"hash",request,state:"awaiting_funding" as const,version:1,quote,acceptedAt:new Date(now).toISOString(),createdAt:new Date(now).toISOString(),updatedAt:new Date(now).toISOString()};
