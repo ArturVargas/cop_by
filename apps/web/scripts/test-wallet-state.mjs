@@ -170,8 +170,36 @@ try {
           assert(!("documentNumber" in pixRequest.body),"PIX submitted an empty document field");
           Array.from(host.querySelectorAll("button")).find(b=>b.textContent==="Cambiar destinatario").click();await settle();
           const beforeDocument=requests.filter(r=>r.path.endsWith("destinations")&&r.method==="POST").length;
+          const pixCode="00020126580014br.gov.bcb.pix0136ff439919-4119-405d-838a-6c3e3efd8b555204000053039865802BR5925Avenia Sociedade Prestado6009Sao Paulo622905256537e988c8644b5ea7f0dfb89630406F9";
+          const malformedPix=setInput("recipientKey",pixCode.slice(0,-1)+"0");await settle();
+          assert(malformedPix.getAttribute("aria-invalid")!=="true","PIX showed an error before leaving the field");
+          malformedPix.focus();malformedPix.blur();await settle();
+          assert(malformedPix.getAttribute("aria-invalid")==="true"&&!malformedPix.checkValidity(),"Corrupt PIX code was accepted");
+          assert(malformedPix.getAttribute("aria-describedby").includes("key-error"),"PIX error was not associated with the field");
+          host.querySelector("form").requestSubmit();await settle();
+          assert(requests.filter(r=>r.path.endsWith("destinations")&&r.method==="POST").length===beforeDocument,"Corrupt PIX code contacted the provider");
+          setInput("recipientKey",pixCode);await settle();
+          assert(host.textContent.includes("ff439919-4119-405d-838a-6c3e3efd8b55"),"PIX code did not expose the extracted key");
+          assert(host.querySelector('input[name="ownerName"]').value==="Test Recipient","Unverified QR merchant replaced the full holder name");
+          const referenceConsent=host.querySelector('input[name="pixReferenceConsent"]');
+          assert(referenceConsent?.required&&!referenceConsent.checked,"A referenced code silently discarded its reference");
+          host.querySelector("form").requestSubmit();await settle();
+          assert(requests.filter(r=>r.path.endsWith("destinations")&&r.method==="POST").length===beforeDocument,"Referenced PIX code bypassed confirmation");
+          referenceConsent.click();await settle();host.querySelector("form").requestSubmit();await wait(()=>host.textContent.includes("Confirma el destinatario"));
+          const codeRequest=requests.filter(r=>r.path.endsWith("destinations")&&r.method==="POST").at(-1);
+          assert(codeRequest.body.key==="ff439919-4119-405d-838a-6c3e3efd8b55"&&codeRequest.body.ownerName==="Test Recipient","PIX submitted the BR Code instead of its key");
+          assert(!("reference" in codeRequest.body),"PIX claimed unsupported reference transmission");
+          Array.from(host.querySelectorAll("button")).find(b=>b.textContent==="Cambiar destinatario").click();await settle();
+          setInput("recipientKey","00020126430014br.gov.bcb.pix0121recipient@example.com520400005303986540525.505802BR5914Test Recipient6009Sao Paulo62070503***6304B235");await settle();
+          assert(host.querySelector('input[name="amount"]').value==="25.50"&&host.querySelector('input[name="amount"]').readOnly,"PIX fixed amount was discarded or remained editable");
+          assert(!host.querySelector('input[name="pixReferenceConsent"]'),"Unreferenced PIX code unnecessarily requires confirmation");
+          setInput("recipientKey",pixCode);await settle();
+          assert(!host.querySelector('input[name="pixReferenceConsent"]').checked,"PIX reference consent leaked across input changes");
+          setInput("recipientKey","recipient@example.com");await settle();
+          assert(!host.querySelector('input[name="amount"]').readOnly,"Manual key inherited the QR amount lock");
+          const beforeInvalidDocument=requests.filter(r=>r.path.endsWith("destinations")&&r.method==="POST").length;
           const invalidDocument=setInput("documentNumber","123");await settle();assert(!invalidDocument.checkValidity(),"Malformed optional PIX document is valid");
-          host.querySelector("form").requestSubmit();await settle();assert(requests.filter(r=>r.path.endsWith("destinations")&&r.method==="POST").length===beforeDocument,"Malformed PIX document reached registration");
+          host.querySelector("form").requestSubmit();await settle();assert(requests.filter(r=>r.path.endsWith("destinations")&&r.method==="POST").length===beforeInvalidDocument,"Malformed PIX document reached registration");
           setInput("documentNumber","52998224725");await settle();host.querySelector("form").requestSubmit();await wait(()=>host.textContent.includes("Confirma el destinatario"));
           assert(requests.filter(r=>r.path.endsWith("destinations")&&r.method==="POST"&&r.body?.currency==="BRL").at(-1).body.documentNumber==="52998224725","PIX omitted a provided CPF");
           Array.from(host.querySelectorAll("button")).find(b=>b.textContent==="Cambiar destinatario").click();await settle();
@@ -252,6 +280,7 @@ try {
           assert(Math.abs(bitmap.width-bounds.width*2)<=2&&Math.abs(bitmap.height-bounds.height*2)<=2,"Export cropped the bank receipt");
           let receiptPng=await new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.readAsDataURL(blob);});
           if(${JSON.stringify(process.env.WALLET_STATE_SURFACE === "spei")}){activityRoot.unmount();const speiRoot=createRoot(host);speiRoot.render(<BankPaymentFlow wallet={{...wallet,address:destination}} onBalance={async()=>{}}/>);await wait(()=>radio("MXN"));radio("MXN").click();await wait(()=>host.textContent.includes("50,00 MXN"));setInput("amount","50.00");Array.from(host.querySelectorAll("button")).find(b=>b.textContent.includes("Nombre Apellido")).click();await settle();}
+          if(${JSON.stringify(process.env.WALLET_STATE_SURFACE === "pix")}){activityRoot.unmount();const pixRoot=createRoot(host);pixRoot.render(<BankPaymentFlow wallet={{...wallet,address:destination}} onBalance={async()=>{}}/>);await wait(()=>host.textContent.includes("20,00 BRL"));setInput("amount","20");setInput("recipientKey",pixCode);setInput("ownerName","Avenia Sociedade Prestadora de Servicos de Ativos Virtuais LTDA");await settle();}
           if(${JSON.stringify(process.env.WALLET_STATE_SURFACE === "completion")}){activityRoot.unmount();bankHistory.payments=[speiPayment];savedOperation={id:bankPayment.id,provider:"tucop",version:4,state:"processing",network:"testnet"};localStorage.setItem(cacheKey,JSON.stringify({id:bankPayment.id}));const completionRoot=createRoot(host);completionRoot.render(<BankPaymentFlow wallet={{...wallet,address:destination}} onBalance={async()=>{}}/>);await wait(()=>host.textContent.includes("Pago en proceso"));savedOperation={...savedOperation,state:"paid",version:5};Array.from(host.querySelectorAll("button")).find(button=>button.textContent==="Consultar estado").click();await wait(()=>host.querySelector('[data-receipt="bank"]')&&Array.from(host.querySelectorAll("button")).some(button=>button.textContent.includes("Descargar imagen")&&!button.disabled));const finalBlob=await createReceiptImageBlob(host.querySelector('[data-receipt="bank"]'));receiptPng=await new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.readAsDataURL(finalBlob);});}
           window.__bankUi={activityRoot,host,receiptPng};window.scrollTo(0,0);
           await fetch("/result", {method:"POST",body:JSON.stringify({ok:true,checked:["shared balance","offline retention","retry","request order","account switch","zero balance","setup success/failure","bounded automatic setup","explicit manual retry","effective payment minimum","no invalid destination requests","exact minimum accepted","limits retry","decimal and currency validation","SPEI checksum before registration","SPEI no address or document","SPEI exact minimum","fresh monthly quota before destination","SPEI holder confirmation and quote","terminal cache cleanup","funded recovery retention","successful recipient reuse","three country buttons with filtered recipients","saved PIX and SPEI prefilled","new recipient clears contact","country switch clears selected contact","fresh holder verification","one bank receipt","automatic SPEI completion receipt","receipt lookup failure and safe retry","exact 3.17 USDC total and commission","completion receipt focus and new payment cleanup","exact secondary commission","full bank receipt image export"]})});
