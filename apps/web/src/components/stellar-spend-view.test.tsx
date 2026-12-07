@@ -3,7 +3,25 @@ import test from "node:test";
 import React from "react";
 import {renderToStaticMarkup} from "react-dom/server";
 import * as views from "./stellar-spend-view";
+import { BankPaymentStatus } from "./bank-payment-confirmation";
 const operation:any={id:"id",provider:"tucop",state:"processing",network:"testnet",quote:{sourceAmount:"5",destinationAmount:"25",destinationCurrency:"BRL",totalAmount:"5.025",fees:[{kind:"consumer",amount:"0.025",currency:"USDC",label:"COP By"}],expiresAt:new Date(Date.now()+120000).toISOString(),canFund:false}};
+test("a bank confirmation separates the USDC send from the pending fiat payment",()=>{
+ const html=renderToStaticMarkup(<BankPaymentStatus operation={{...operation,state:"funding_reported"}} txHash={"a".repeat(64)}/>);
+ assert.match(html,/Pendiente de confirmación/);assert.match(html,/25,00 BRL/);assert.match(html,/5,025/);
+ assert.match(html,/El pago bancario todavía no está confirmado/);assert.doesNotMatch(html,/Pago completado|Recibió el destinatario/);
+ assert.match(html,new RegExp("/tx/"+"a".repeat(64)));
+});
+test("processing confirmation says the payout is on its way and canonical completion is immediately visible",()=>{
+ const pending=renderToStaticMarkup(<BankPaymentStatus operation={operation}/>);assert.match(pending,/Pago en camino/);assert.doesNotMatch(pending,/Pago completado/);
+ const paid=renderToStaticMarkup(<BankPaymentStatus operation={{...operation,state:"paid"}}/>);assert.match(paid,/Pago completado/);assert.match(paid,/Recibió el destinatario/);
+ const failed=renderToStaticMarkup(<BankPaymentStatus operation={{...operation,state:"failed"}}/>);assert.match(failed,/Pago no completado/);assert.doesNotMatch(failed,/Pago en camino|USDC enviados/);
+});
+test("wallet signing and Stellar submission have separate immediate feedback before the confirmation dialog",()=>{
+ for(const [sendPhase,text] of [["preparing","Preparando tu pago"],["signing","Confirma el envío en tu wallet"],["submitting","Enviando USDC a Stellar"]]){
+  const View=views.SpendOperationView as any;const html=renderToStaticMarkup(<View operation={{...operation,state:"awaiting_funding",quote:{...operation.quote,canFund:true}}} sendPhase={sendPhase} busy={true} now={Date.now()} onSend={()=>{}} onNew={()=>{}} onRefresh={()=>{}} onAccept={()=>{}}/>);
+  assert.ok(html.includes(text));assert.doesNotMatch(html,/Pago completado|<dialog/);
+ }
+});
 test("spend review names exact debit and distinguishes pending settlement from paid",()=>{
  const View=(views as any).SpendOperationView;assert.equal(typeof View,"function","payment review view must exist");const actions={onAccept:()=>{},onSend:()=>{},onRefresh:()=>{},onNew:()=>{},busy:false,now:Date.now()};
  const pending=renderToStaticMarkup(<View operation={operation} {...actions}/>);assert.match(pending,/Pago en proceso/);assert.doesNotMatch(pending,/Pago completado/);assert.match(pending,/5\.025/);assert.match(pending,/0\.025/);

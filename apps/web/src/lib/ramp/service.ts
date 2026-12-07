@@ -12,6 +12,7 @@ export function publicOperation(operation: RampOperation, now = Date.now()) {
   const q = operation.quote;
   const canFund = !!q && !!operation.acceptedAt && !operation.reportedTxHash && !operation.fundingAttempt && Date.parse(q.expiresAt) > now && operation.state === "awaiting_funding";
   return { id: operation.id, version:operation.version,provider: operation.provider, state: operation.state, network: operation.request.network,
+    ...(operation.reportedTxHash?{txHash:operation.reportedTxHash}:{}),
     ...(operation.fundingAttempt?{fundingAttempt:{hash:operation.fundingAttempt.hash,expiresAt:operation.fundingAttempt.expiresAt}}:{}),
     simulation: operation.provider === "mock",
     ...(operation.providerStatus?{providerStatus:operation.providerStatus}:{}), createdAt: operation.createdAt, updatedAt: operation.updatedAt,

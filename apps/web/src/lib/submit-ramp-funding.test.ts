@@ -9,7 +9,9 @@ test("Cavos signs the reserved inner transaction; relay failure never creates a 
  const tx=new TransactionBuilder(new Account(key.publicKey(),"10"),{fee:BASE_FEE,networkPassphrase:passphrase}).addOperation(Operation.payment({destination:key.publicKey(),asset:new Asset("USDC",getStellarUsdc().issuer),amount:"1.0000001"})).setTimeout(120).build();
  const plan={unsignedXdr:tx.toXDR(),hash:tx.hash().toString("hex"),source:key.publicKey(),network:CAVOS_NETWORK,expiresAt:new Date(Date.now()+100000).toISOString(),reviewRevision:"review"};let calls=0;
  const wallet={chain:"stellar",address:key.publicKey(),invokeContract:async()=>{throw new Error("must not use SAC");},signXdr:async(xdr:string)=>{const inner=TransactionBuilder.fromXDR(xdr,passphrase) as any;inner.sign(key);return inner.toXDR();},adapter:{wrapFeeBump:(inner:any)=>{assert.equal(inner.hash().toString("hex"),plan.hash);return {toXDR:()=>"fee-bump"};}},relayer:{getSource:async()=>key.publicKey(),submit:async()=>{calls++;throw new Error("unknown relay outcome");}}};
- await assert.rejects(()=>fn(wallet,plan),/unknown relay/);await assert.rejects(()=>fn(wallet,plan),/unknown relay/);assert.equal(calls,2);
+ const progress:string[]=[];
+ await assert.rejects(()=>fn(wallet,plan,undefined,(phase:string)=>progress.push(phase)),/unknown relay/);assert.deepEqual(progress,["signing","submitting"]);
+ await assert.rejects(()=>fn(wallet,plan),/unknown relay/);assert.equal(calls,2);
  let active=true;wallet.signXdr=async(xdr:string)=>{const inner=TransactionBuilder.fromXDR(xdr,passphrase) as any;inner.sign(key);active=false;return inner.toXDR();};
  await assert.rejects(()=>fn(wallet,plan,()=>{if(!active)throw Error("account switched");}),/account switched/);assert.equal(calls,2);
  active=true;wallet.signXdr=async(xdr:string)=>{const inner=TransactionBuilder.fromXDR(xdr,passphrase) as any;inner.sign(key);return inner.toXDR();};

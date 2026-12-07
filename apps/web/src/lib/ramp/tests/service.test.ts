@@ -31,7 +31,8 @@ test("acceptance, funding reports and reconciliation preserve ownership and prov
   const {service,provider}=setup();const operation=await service.create("alice","funding-key",request);
   await assert.rejects(()=>service.reportFunding("alice",operation.id,"a".repeat(64)),/aceptar/);
   const accepted=await service.accept("alice",operation.id);assert.equal(accepted.state,"awaiting_funding");assert.equal(publicOperation(accepted,now).quote!.funding!.kind,"simulation");
-  await service.reportFunding("alice",operation.id,"a".repeat(64));
+  const reported=await service.reportFunding("alice",operation.id,"a".repeat(64));
+  assert.equal((publicOperation(reported) as any).txHash,"a".repeat(64));
   await assert.rejects(()=>service.reportFunding("alice",operation.id,"b".repeat(64)),/registrada/);
   const paid=await service.reconcile("alice",operation.id);assert.equal(paid.state,"paid");
   provider.getStatus=async()=>({state:"awaiting_funding",observedAt:now+100});
