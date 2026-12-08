@@ -1,0 +1,24 @@
+import { createRequire } from "node:module";
+import { mkdtempSync, readFileSync, writeFileSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { resolve, join } from "node:path";
+const require = createRequire(import.meta.url), root = resolve(import.meta.dirname, "..");
+const { buildSync } = createRequire(require.resolve("wrangler/package.json"))("esbuild");
+const { getPlatformProxy } = require("wrangler");
+const directory = mkdtempSync(join(tmpdir(), "copby-collections-d1-"));
+symlinkSync(join(root, "node_modules"), join(directory, "node_modules"), "dir");
+const configPath = join(directory, "wrangler.json");
+writeFileSync(configPath, JSON.stringify({ name: "copby-collections-d1-test", compatibility_date: "2026-11-25", d1_databases: [{ binding: "DB", database_name: "collections-test", database_id: "00000000-0000-0000-0000-000000000006" }] }));
+let proxy;
+try {
+  proxy = await getPlatformProxy({ configPath, persist: false });
+  const db = proxy.env.DB;
+  for (const sql of readFileSync(join(root, "migrations/d1/0006_collections.sql"), "utf8").split("-- statement-breakpoint").filter(s => s.trim())) await db.prepare(sql).run();
+  const out = join(directory, "contract.cjs");
+  buildSync({ entryPoints: [join(root, "src/lib/collections/persistence.contract.ts")], outfile: out, bundle: true, platform: "node", format: "cjs", packages: "external", logLevel: "silent" });
+  await require(out).collectionPersistenceContract(db);
+  console.log("Collection D1 workerd contract passed: owner/network isolation, immutable terms, idempotency, concurrent reservation, encryption and atomic append-only audit.");
+} finally {
+  if (proxy) await proxy.dispose();
+  rmSync(directory, { recursive: true, force: true });
+}
