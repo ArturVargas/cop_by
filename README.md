@@ -93,6 +93,7 @@ Open [localhost:3000](http://localhost:3000/). Bank payments additionally requir
 pnpm --filter web type-check
 pnpm --filter web test:stellar
 pnpm --filter web test:collections
+pnpm --filter web test:collections:d1
 pnpm --filter web test:ramp
 pnpm --filter web test:ramp:d1
 pnpm --filter web test:wallet-state
@@ -106,8 +107,9 @@ The browser checks require Chrome/Chromium. These automated suites use local dat
 
 - `apps/web/src/components` — wallet, receive/send, bank payment and receipt UI.
 - `apps/web/src/lib/ramp` — provider adapters, operation lifecycle, persistence, authentication and reconciliation.
+- `apps/web/src/lib/collections` — merchant profiles, immutable collection orders and the guarded CoDi/Pey setup backend.
 - `apps/web/src/app/api` — wallet-facing and server integration routes.
-- `apps/web/migrations/d1` — Stellar ramp database migrations.
+- `apps/web/migrations/d1` — Stellar ramp and merchant collection database migrations.
 - `apps/web/workers` — scheduled reconciliation Worker.
 - `apps/contracts` — legacy Celo contracts, retained separately from the Stellar application.
 
@@ -119,6 +121,7 @@ The browser checks require Chrome/Chromium. These automated suites use local dat
 - [Completed bank payment receipts](docs/fixes/2026-12-03-spei-completion-receipt.md)
 - [Merchant collections and CoDi pilot — design draft](docs/architecture/codi-pilot/architecture-v1.md)
 - [CoDi foundation — testnet evidence and remaining gates](docs/architecture/codi-pilot/qualification-report.md)
+- [CoDi backend — implementation and local testing](docs/architecture/codi-pilot/implementation-status.md)
 - [CoDi merchant, payer and operator screens](docs/architecture/codi-pilot/screens.md)
 - [Contribution guidelines](CONTRIBUTING.md)
 

@@ -186,6 +186,8 @@ Tables are proposed and additive. Reuse existing authenticated identity bindings
 
 ## Proposed application endpoints
 
+The setup subset is now implemented under `/api/collections/*`; see the [route table and readiness boundaries](implementation-status.md). The broader financial endpoints below remain proposed.
+
 These are our proposed routes, not claims about provider endpoints:
 
 - Merchant: `GET/POST /api/merchant`, `PATCH /api/merchant/preferences`, `POST /api/merchant/bank-accounts`, `GET /api/merchant/bank-accounts/{id}`.

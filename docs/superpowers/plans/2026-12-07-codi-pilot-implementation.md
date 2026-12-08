@@ -2,6 +2,8 @@
 
 Date: December 7, 2026. Branch: `feat/codi`. This is the next implementation plan, not authorization for mainnet activation. Keep Pods isolated and do not change the submitted SOW.
 
+**December 8 progress:** Owned profiles/orders and the guarded private setup API are implemented. Pey bank/QR operations are durable and locally tested; a live 1 MXN default-account QR was created without sending a payment. Accepted executable reviews/action attempts, actual wallet funding, operator settlement, UI integration and launch are pending. See [implementation status](../../architecture/codi-pilot/implementation-status.md); unchecked financial gates below remain unchecked intentionally.
+
 **Goal:** An invited merchant creates a peso-denominated collection; a COP By customer reviews the full USDC cost and pays; durable receipts distinguish direct USDC settlement from manually operated CoDi settlement.
 
 **Architecture:** Extend the existing Next.js/Cloudflare D1 backend with `src/lib/collections`. Reuse wallet sessions, origin/CSRF validation, exact monetary helpers, encryption and receipt infrastructure. Keep collection state independent of ramp-provider operations. No new backend, swap service or custodial key store.
@@ -12,7 +14,7 @@ Date: December 7, 2026. Branch: `feat/codi`. This is the next implementation pla
 
 - [ ] Fix/qualify Trustless Work's inconsistent release API with its team; retain the successful testnet contract/hash evidence. Never silently promote the diagnostic SDK path to production.
 - [ ] Repeat funding/release/recovery with actual Circle testnet USDC, official protocol treasury and real Cavos Vault signing/sponsorship. Verify envelopes and Soroban authorizations survive unchanged.
-- [ ] Confirm the operator's external wallet type, prove ownership without importing its secret, and verify role signatures and receiving trustline.
+- [ ] Qualify Freighter (selected by the user), prove ownership without importing its secret, and verify role signatures and receiving trustline.
 - [ ] Configure `COIN_GECKO_API_KEY`. Agree operator rate acceptance, fee gross-up, refund treatment, per-order/outstanding limits and availability/deadlines before fundable quotes.
 
 Deliverable: amend the qualification report with actual results, signer requirements and exact expected net/gross arithmetic. Unqualified fees or signers block funding; nonfinancial profile work can proceed independently.
@@ -21,9 +23,9 @@ Deliverable: amend the qualification report with actual results, signer requirem
 
 **Create:** `migrations/d1/0006_collections.sql` (verify next available number), `src/lib/collections/types.ts`, `repository.ts`, `service.ts`, and focused tests. Start with owned merchant profiles, destination revisions, orders, immutable quote snapshots, action attempts and audit entries.
 
-- [ ] Reuse the verified wallet identity; enforce ownership server-side. Save default mode separately from the mode/destination copied into each order.
+- [x] Reuse the verified wallet identity; enforce ownership server-side. Save default mode separately from the mode/destination copied into each order.
 - [ ] Use integer centavos and seven-decimal units, unique idempotency keys, one payer reservation and at most one escrow identity per order.
-- [ ] Make state transitions and audit writes atomic. Keep funded/unknown attempts durable; do not use local storage as the payment record.
+- [x] Make the implemented profile/order/bank/QR state changes and audit writes atomic; retain unknown provider results. Financial attempt persistence remains in step 5; no local-storage payment record is introduced.
 
 Validation: another wallet cannot read private fields or alter a destination; changing defaults does not change issued orders; concurrent acceptance has one winner; a failed transaction leaves no partial reservation/audit state.
 
@@ -31,9 +33,9 @@ Validation: another wallet cannot read private fields or alter a destination; ch
 
 **Create:** `src/lib/collections/pey/client.ts`, `accounts.ts`, `qr.ts`, with response validation and adapter tests. Use the supplied Pey OpenAPI; do not invent payout/QR-decoding endpoints.
 
-- [ ] Register/refresh the owned account; validate holder/entity/CLABE, omit empty optional RFC, encrypt bank data. Existing ACTIVE test account can be used after ownership verification.
-- [ ] Require canonical ACTIVE status for MXN collections. Store original Pey QR, digest, provider id, expiry and an opaque order mapping. USDC mode uses a COP By order QR.
-- [ ] Resolve only exact known payloads; reject modified/unknown codes without fetching arbitrary QR URLs. Keep bank data out of public order responses and chain metadata.
+- [x] Implement owned account registration/refresh, holder/entity/CLABE validation, omission of empty optional RFC and encrypted persistence. Live merchant account ownership verification remains a launch prerequisite.
+- [x] Require canonical ACTIVE status for MXN collections. Store original Pey QR, digest, provider id, expiry and an opaque order mapping. USDC mode uses a COP By order QR.
+- [x] Resolve only exact known payloads; reject modified/unknown codes without fetching arbitrary QR URLs. Keep bank data out of public order responses and chain metadata.
 
 Validation: pending/error activation blocks MXN creation; duplicated QR requests resume one saved provider action; a tampered QR never resolves to a payable order.
 
