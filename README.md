@@ -92,6 +92,7 @@ Open [localhost:3000](http://localhost:3000/). Bank payments additionally requir
 ```sh
 pnpm --filter web type-check
 pnpm --filter web test:stellar
+pnpm --filter web test:collections
 pnpm --filter web test:ramp
 pnpm --filter web test:ramp:d1
 pnpm --filter web test:wallet-state
