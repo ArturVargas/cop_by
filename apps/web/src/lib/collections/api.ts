@@ -1,0 +1,92 @@
+import { createHash, timingSafeEqual } from "node:crypto";
+import { StrKey } from "@stellar/stellar-sdk";
+import { json, response } from "../ramp/api";
+import { asRampError, RampError } from "../ramp/errors";
+import { unitsToAmount } from "../ramp/domain";
+import { createCollectionRuntime, type CollectionRuntime } from "./runtime";
+import type { CollectionOrder, Merchant } from "./types";
+
+type Options = { env?: Record<string,string|undefined>; runtime?: () => CollectionRuntime | Promise<CollectionRuntime> };
+const COOKIE = "copby_collections";
+function fail(code: string, message: string, status = 400): never { throw new RampError(code,message,status); }
+function only(body: Record<string,unknown>, fields: string[]) {
+  if (Object.keys(body).some(key => !fields.includes(key))) fail("INVALID_REQUEST","Revisa los datos del formulario.");
+}
+function merchantView(value: Merchant | null) {
+  return value && { id:value.id, name:value.name, address:value.address, network:value.network, defaultMode:value.defaultMode, version:value.version };
+}
+export function collectionView(value: CollectionOrder) {
+  return { id:value.id, merchantName:value.merchantName, mode:value.mode, network:value.network, mxnAmount:unitsToAmount(BigInt(value.mxnCents),2), concept:value.concept, state:value.state, version:value.version, createdAt:value.createdAt, expiresAt:value.expiresAt, fundingEnabled:false };
+}
+export async function handleCollectionRequest(request: Request, path: string[], options: Options = {}): Promise<Response> {
+  try {
+    const env=options.env ?? process.env, route=path.join("/"), url=new URL(request.url);
+    const expected=new URL(env.RAMP_WEB_ORIGIN ?? env.NEXT_PUBLIC_CAVOS_REDIRECT_URI ?? "http://localhost:3000/").origin;
+    if (!expected.startsWith("https://") && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(expected)) fail("INVALID_ORIGIN_CONFIG","Configura una dirección HTTPS para cobros.",503);
+    if (url.origin!==expected || (request.headers.get("host") ?? url.host).toLowerCase()!==new URL(expected).host.toLowerCase() || request.headers.get("sec-fetch-site")==="cross-site" || request.headers.has("origin") && request.headers.get("origin")!==expected || request.method!=="GET" && request.headers.get("origin")!==expected) fail("WRONG_ORIGIN","Abre COP By desde su dirección habitual.",403);
+    if (url.search) fail("INVALID_REQUEST","Esta ruta no admite parámetros de consulta.");
+    const network=env.NEXT_PUBLIC_CAVOS_NETWORK;
+    const enabled=env.COLLECTIONS_ENABLED==="true" && network==="testnet";
+    if (route==="capabilities" && request.method==="GET") return response({ enabled, network:network ?? null, fundingEnabled:false, reason:!enabled ? "COLLECTIONS_DISABLED" : "FUNDING_NOT_QUALIFIED" });
+    if (!enabled) fail("COLLECTIONS_DISABLED","Los cobros están disponibles solo en el piloto de testnet.",503);
+    const invites=(env.COLLECTIONS_PILOT_WALLETS ?? "").split(",").map(value=>value.trim()).filter(Boolean);
+    if (!invites.length || invites.some(address=>!StrKey.isValidEd25519PublicKey(address))) fail("COLLECTIONS_NOT_CONFIGURED","Falta configurar los comercios del piloto.",503);
+    const invited=(address: string) => { if (!invites.includes(address)) fail("PILOT_ACCESS_REQUIRED","Esta cuenta todavía no tiene acceso al piloto de cobros.",403); };
+    const runtime=await (options.runtime?.() ?? createCollectionRuntime(env));
+    if (route==="challenge" && request.method==="POST") {
+      const body=await json(request); only(body,["address","network"]);
+      if (typeof body.address!=="string" || body.network!==network) fail("INVALID_WALLET","Selecciona la cuenta y red del piloto.");
+      invited(body.address);
+      return response(await runtime.sessions.challenge(body.address),201);
+    }
+    if (route==="session" && request.method==="POST") {
+      const body=await json(request); only(body,["id","publicKey","signature"]);
+      if (typeof body.id!=="string" || typeof body.publicKey!=="string" || typeof body.signature!=="string") fail("INVALID_PROOF","Confirma el acceso con tu wallet.");
+      const { session,cookie }=await runtime.sessions.verify(body as { id:string; publicKey:string; signature:string });
+      invited(session.address);
+      const result=response({ address:session.address, network:session.network, csrf:session.csrf, expiresAt:session.expiresAt });
+      result.headers.set("Set-Cookie",`${COOKIE}=${cookie}; Path=/api/collections; HttpOnly; SameSite=Strict; Max-Age=900${expected.startsWith("https:")?"; Secure":""}`);
+      return result;
+    }
+    const cookie=request.headers.get("cookie")?.split(/;\s*/).find(value=>value.startsWith(COOKIE+"="))?.slice(COOKIE.length+1);
+    if (!cookie) fail("UNAUTHORIZED","Confirma el acceso a cobros con tu wallet.",401);
+    const session=runtime.sessions.read(cookie);
+    if (session.network!==network) fail("UNAUTHORIZED","La sesión no corresponde a la red del piloto.",401);
+    invited(session.address);
+    if (request.method!=="GET") {
+      const digest=(value:string)=>createHash("sha256").update(value).digest();
+      if (!timingSafeEqual(digest(request.headers.get("x-collections-csrf") ?? ""),digest(session.csrf))) fail("INVALID_CSRF","Confirma el acceso a cobros de nuevo.",403);
+    }
+    if (route==="session" && request.method==="GET") return response({ address:session.address, network:session.network, csrf:session.csrf, expiresAt:session.expiresAt });
+    if (route==="session" && request.method==="DELETE") {
+      const result=response({ signedOut:true });
+      result.headers.set("Set-Cookie",`${COOKIE}=; Path=/api/collections; HttpOnly; SameSite=Strict; Max-Age=0${expected.startsWith("https:")?"; Secure":""}`);
+      return result;
+    }
+    const identity={ address:session.address, network:session.network }, service=runtime.service;
+    if (route==="merchant" && request.method==="GET") return response(merchantView(await service.merchant(identity)));
+    if (route==="merchant" && ["POST","PATCH"].includes(request.method)) {
+      const body=await json(request); only(body,request.method==="POST" ? ["name","defaultMode"] : ["id","version","name","defaultMode"]);
+      if (typeof body.name!=="string" || typeof body.defaultMode!=="string") fail("INVALID_MERCHANT","Revisa los datos del comercio.");
+      const settings={ name:body.name, defaultMode:body.defaultMode };
+      if (request.method==="POST") return response(merchantView(await service.createMerchant(identity,settings)),201);
+      if (typeof body.id!=="string" || typeof body.version!=="number") fail("INVALID_REVISION","Actualiza la configuración del comercio.");
+      return response(merchantView(await service.updateMerchant(identity,body.id,body.version,settings)));
+    }
+    if (route==="orders" && request.method==="GET") return response({ items:(await service.orders(identity)).map(collectionView) });
+    if (route==="orders" && request.method==="POST") {
+      const body=await json(request); only(body,["mxnAmount","concept","expiresInMinutes"]);
+      if (typeof body.mxnAmount!=="string" || typeof body.concept!=="string" || typeof body.expiresInMinutes!=="number") fail("INVALID_COLLECTION","Revisa los datos del cobro.");
+      return response(collectionView(await service.createOrder(identity,request.headers.get("idempotency-key") ?? "",body as { mxnAmount:string; concept:string; expiresInMinutes:number })),201);
+    }
+    if (path[0]==="orders" && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(path[1] ?? "")) {
+      const order=await service.order(identity,path[1]);
+      if (path.length===2 && request.method==="GET") return response(collectionView(order));
+      if (path.length===3 && ["accept","prepare","funding"].includes(path[2]) && request.method==="POST") fail("FUNDING_NOT_QUALIFIED","Todavía estamos validando la firma, las comisiones y la recuperación del escrow.",503);
+    }
+    fail("NOT_FOUND","Ruta no encontrada.",404);
+  } catch (error) {
+    const safe=asRampError(error);
+    return response({ error:{ code:safe.code, message:safe.message, retryable:safe.retryable } },safe.status);
+  }
+}
