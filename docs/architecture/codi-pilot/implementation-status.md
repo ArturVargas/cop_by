@@ -1,6 +1,6 @@
 # CoDi backend implementation status
 
-Date: December 8, 2026. Branch: `feat/codi`. No deployment or mainnet collection funding enabled.
+Date: December 8, 2026. Branch: `feat/codi`. No deployment or mainnet collection funding enabled. The merchant Collect UI is now connected to this setup backend; payer/operator/payment screens remain pending.
 
 ## Implemented
 
@@ -11,6 +11,8 @@ Date: December 8, 2026. Branch: `feat/codi`. No deployment or mainnet collection
 - Validated fixed-host Pey client for account registration, canonical status refresh and CoDi QR creation. Optional blank RFC is omitted. Account readiness requires an identity-matching ACTIVE response; a later mismatch revokes the cached readiness.
 - One durable bank registration and one QR generation attempt per resource. Requests with an unknown result remain recorded and do not automatically repeat. Recovery of an unknown provider creation needs investigation of the existing request, not a new POST.
 - Exact stored QR resolution. Unknown/tampered payloads are rejected without fetching URLs. QR reservation checks the current order and bank in the database; closed, expired or bank-ineligible orders do not expose shareable payloads, including when closure occurs during generation.
+- A server-gated Cobrar tab with explicit Cavos access proof, profile/default editing, conditional bank registration/status, MXN amount/concept entry, persisted order list and reopenable QR. Each issued order keeps its original reception mode and a selectable reference. No automatic wallet signature on tab open.
+- First order creation binds `merchantVersion` to the settings shown to the user; a concurrent change requires fresh review. Existing same-key replay retains the original order. Authenticated reads and writes require the restored session's token, preventing another tab's wallet cookie from substituting private data.
 
 The low-level Pey client supports omitting `bankAccountId`, as the provider specifies. The multi-merchant application flow still requires an explicitly owned, verified account; omission is currently for qualification of the single account linked to the API key.
 
@@ -55,6 +57,10 @@ pnpm test:collections:d1
 pnpm type-check
 ```
 
+`pnpm test:collections:ui` additionally requires Chrome and an existing Playwright test runtime. If Playwright is supplied outside this repository, set `PLAYWRIGHT_MODULE` to that installed module's path (no application dependency was added). The runner uses a disposable local database and synthetic wallet/Pey fixtures, closes its server/browser on completion, and makes no live provider requests. `COLLECTION_UI_CAPTURES` optionally selects a local screenshot directory.
+
+The UI stores only the unfinished create request's idempotency key/body in wallet/network-scoped session storage, so an interrupted response can resume the same request after reload. This is not a payment record; bank data, API keys and session tokens are never stored there. Failure to save the continuation blocks the POST. D1 remains authoritative for orders and QR state.
+
 The D1 test uses a disposable local workerd database and simulated Pey responses. It applies the new migrations locally; production/staging Cloudflare databases were not migrated by this implementation.
 
 | Method | Route under `/api/collections` | Purpose |
@@ -70,12 +76,13 @@ The D1 test uses a disposable local workerd database and simulated Pey responses
 | GET / POST | `/orders/{id}/qr` | Read / issue the existing order's QR |
 | POST | `/resolve` | Match a complete registered payload |
 
-All mutations after login require `x-collections-csrf`. The cookie is scoped to `/api/collections`; existing bank-ramp sessions/routes are unchanged. The implementation deliberately returns 503 for `/orders/{id}/accept`, `/prepare` and `/funding`, regardless of a client-supplied flag.
+All authenticated resource reads and mutations require `x-collections-csrf`; the initial session read/proof and same-origin logout are exceptions. The cookie is scoped to `/api/collections`. Wallet logout now clears both bank-ramp and collection cookies, with bounded requests. The implementation deliberately returns 503 for `/orders/{id}/accept`, `/prepare` and `/funding`, regardless of a client-supplied flag.
 
 ## Verified and next work
 
-- Nineteen collection tests passed, including real SQLite contracts, cryptographic wallet authentication, QR/client validation and the review regressions.
-- Collection and existing ramp D1 workerd contracts passed; 44 Stellar and 103 ramp tests passed. Existing wallet-state and receipt-image browser checks passed.
+- Nineteen collection tests and 51 Stellar/client/SSR tests passed, including real SQLite contracts, cryptographic wallet authentication, session binding, merchant revision conflicts, QR encoding fallback and review regressions.
+- Twelve merchant browser scenarios passed against the actual private API and disposable local SQLite: proof/profile, MXN order/QR, reload/reopen, immutable default, bank activation, unknown QR, inactive/failed bank refresh, unknown create across reload, validation focus, storage failure, expiry and account isolation. Desktop/mobile captures were reviewed; the finish reviewer scored its two material fixes resolved.
+- Collection and existing ramp D1 workerd contracts passed; the current Stellar/client/SSR suite has 51 passing tests and the ramp suite has 103. Existing wallet-state and receipt-image browser checks passed; wallet-state was rerun for the navigation/logout extension.
 - TypeScript and the Cloudflare/OpenNext build passed. The build reported dependency bundle warnings for a duplicate case and negative-zero comparison; no collection-source compile error.
 - The independent review's important findings were reproduced and fixed: stale ACTIVE identity mismatch, QR lifecycle races and invalid Pey order preflight. Enum checks were also hardened against JSON arrays.
 
@@ -83,7 +90,7 @@ Freighter is the user-selected external operator wallet. Actual Freighter owners
 
 The reference-only CoinGecko pricing module already exists; it is not yet wired to an executable quote. Configure the existing key, obtain operator rate acceptance and qualify protocol gross-up/refund costs before exposing a final payable total. COP By's collection fee remains zero; applicable external charges belong in the payer's disclosed final debit.
 
-Next: qualify the external signing/funding/recovery flow, persist accepted executable reviews and action attempts, then connect the reviewed merchant/payer/operator screens. The standalone prototype remains separate from the live application. Bank-confirmation/reconciliation, fee-bearing receipts and the controlled launch remain pending in the [implementation plan](../../superpowers/plans/2026-12-07-codi-pilot-implementation.md).
+Next: qualify the external signing/funding/recovery flow, persist accepted executable reviews and action attempts, then connect the reviewed payer/operator screens. The merchant screen is implemented behind existing disabled-by-default testnet controls; the standalone prototype remains separate. Bank-confirmation/reconciliation, fee-bearing receipts and the controlled launch remain pending in the [implementation plan](../../superpowers/plans/2026-12-07-codi-pilot-implementation.md).
 
 Closing a local collection cannot revoke a CoDi QR already copied into a bank app; Pey documents that a QR can be paid repeatedly until expiry. Bank observations and duplicate-payment recovery are therefore mainnet launch gates, not something solved by hiding a payload.
 

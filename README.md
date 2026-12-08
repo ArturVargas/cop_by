@@ -94,6 +94,7 @@ pnpm --filter web type-check
 pnpm --filter web test:stellar
 pnpm --filter web test:collections
 pnpm --filter web test:collections:d1
+pnpm --filter web test:collections:ui
 pnpm --filter web test:ramp
 pnpm --filter web test:ramp:d1
 pnpm --filter web test:wallet-state
@@ -101,7 +102,7 @@ pnpm --filter web test:receipt-export
 pnpm --filter web cf:build
 ```
 
-The browser checks require Chrome/Chromium. These automated suites use local databases, fixtures and simulated wallet/provider interactions; they do not establish a real bank payout. The separate `test:pods:sandbox` command calls Pods staging and is documented in the runbook.
+The browser checks require Chrome/Chromium; the collection UI runner also uses an installed Playwright test runtime (`PLAYWRIGHT_MODULE` can identify one outside the repo). These automated suites use local databases, fixtures and simulated wallet/provider interactions; they do not establish a real bank payout. The separate `test:pods:sandbox` command calls Pods staging and is documented in the runbook.
 
 ## Repository map
 

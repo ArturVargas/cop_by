@@ -2,6 +2,8 @@
 
 Status: local interactive design prototype, not an enabled payment feature. The prototype at `preview/prototype.html` uses synthetic pricing (20 MXN per USDC), a synthetic external fee (0.02 USDC on the MXN example), and a non-fundable demo QR. No banking, wallet or live payment requests are made.
 
+December 8 implementation: the merchant portion is connected in React to the private setup API behind disabled-by-default testnet controls. It implements profile/default, owned bank setup/status, MXN order creation and persisted QR/list/recovery. This status does not apply to the prototype's simulated payer/operator/payment screens. See [implementation evidence](implementation-status.md) and [UI design review](merchant-ui-design-review.md).
+
 ## Direction and scope
 
 Extend the existing wallet's operational design: Spanish copy, light surfaces, green actions, purple receipts, visible labels, native radio controls and mobile-first single-column forms. The confirmed product flow fixes the structure; no new visual identity is introduced. Code-led wireframes are used for this session, without storing a new global Impeccable workflow preference.

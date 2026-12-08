@@ -22,22 +22,22 @@
 
 Files: `apps/web/src/lib/collection-client.ts`, its test, `apps/web/scripts/test-stellar.mjs`.
 
-- [ ] Write tests for scoped session reuse, CSRF/idempotency, wrong-wallet protection, logout guard and resumable same-key intent. Observe RED.
-- [ ] Implement only merchant/session/bank/order/QR methods and the bounded scoped continuation storage; no funding method.
-- [ ] Run the client tests and existing Stellar suite; commit the client.
+- [x] Write tests for scoped session reuse, CSRF/idempotency, wrong-wallet protection, logout guard and resumable same-key intent. Observe RED.
+- [x] Implement only merchant/session/bank/order/QR methods and the bounded scoped continuation storage; no funding method.
+- [x] Run the client tests and existing Stellar suite; commit the client.
 
 ### Task 2: Merchant UI and navigation
 
 Files: `apps/web/src/components/stellar-collect.tsx`, `collection-qr.tsx`, `stellar-home.tsx`, `home-tabs.tsx`; collection API capability projection if needed.
 
-- [ ] Add the labelled profile/default form, conditional bank setup/status, MXN order form, saved order list and current QR view.
-- [ ] Add pending/disabled/access-denied/expired/unknown/retry states. Display merchant net in pesos and clearly state that wallet payment is still unavailable.
-- [ ] Add Cobrar only when server capability and wallet network permit it; retain keyboard tab behavior. Bind flow lifetime to wallet identity.
-- [ ] Verify in the browser against the real private API and a disposable local SQLite database; wallet proof uses disposable test keys and Pey responses are simulated.
-- [ ] Test create, default change, reopen/reload, unknown create/QR results, expired QR, missing storage, account switch and native form focus; inspect desktop/mobile in one batch and at most one confirmation pass.
-- [ ] Run type checks, affected regression suites and Cloudflare build; commit the UI.
+- [x] Add the labelled profile/default form, conditional bank setup/status, MXN order form, saved order list and current QR view.
+- [x] Add pending/disabled/access-denied/expired/unknown/retry states. Display merchant net in pesos and clearly state that wallet payment is still unavailable.
+- [x] Add Cobrar only when server capability and wallet network permit it; retain keyboard tab behavior. Bind flow lifetime to wallet identity.
+- [x] Verify in the browser against the real private API and a disposable local SQLite database; wallet proof uses disposable test keys and Pey responses are simulated.
+- [x] Test create, default change, reopen/reload, unknown create/QR results, expired QR, missing storage, account switch and native form focus; inspect desktop/mobile in one batch and at most one confirmation pass.
+- [x] Run type checks, affected regression suites and Cloudflare build; commit the UI.
 
 ### Task 3: Review and handoff
 
-- [ ] Run the Impeccable detector once on changed UI files, then its independent finish review and documentation handoff. Run one independent code review of the implementation slice; fix material findings with regression tests.
-- [ ] Document actual verification and remaining live Cavos/bank prerequisites. Verify secrets excluded, commit documentation and push feat/codi. Keep the demo/test server stopped at finish; no deploy.
+- [x] Run the Impeccable detector once on changed UI files, then its independent finish review and documentation handoff. Run one independent code review of the implementation slice; fix material findings with regression tests.
+- [x] Document actual verification and remaining live Cavos/bank prerequisites. Verify secrets excluded, commit documentation and push feat/codi. Keep the demo/test server stopped at finish; no deploy.
