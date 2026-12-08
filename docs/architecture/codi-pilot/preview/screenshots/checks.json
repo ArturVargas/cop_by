@@ -1,0 +1,18 @@
+{
+  "status": "passed",
+  "desktop": 1440,
+  "mobile": 390,
+  "checks": [
+    "merchant net",
+    "default snapshot",
+    "invalid amount",
+    "payer total",
+    "quote expiry",
+    "pending receipt",
+    "separate bank/release",
+    "recovery",
+    "USDC direct route",
+    "no horizontal overflow",
+    "no page errors"
+  ]
+}

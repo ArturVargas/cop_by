@@ -80,6 +80,7 @@ jspm_packages/
 # Temporary folders
 tmp/
 temp/
+apps/web/.impeccable/review/
 
 # Editor directories and files
 .vscode/
