@@ -1,0 +1,98 @@
+project:
+  name: COP By merchant collections and CoDi pilot
+  type: Existing payment application extension
+  domain: Stellar USDC and Mexican merchant payments
+  summary: Merchants create amount-specific collections; COP By customers scan and pay with Stellar USDC.
+  final_objective: Validate the SOW pilot with one business, one operator, and a target of five payments with five participants.
+  design_status: Draft for product review; implementation is not authorized by this document.
+  date: '2026-12-07'
+
+positioning:
+  narrative: Add a merchant Collect flow to the existing wallet rather than rebuild the app.
+  what_we_are_building:
+    - Merchant profiles linked to authenticated Cavos wallets.
+    - A default settlement preference of USDC or MXN copied into every new collection.
+    - Merchant-issued QR collections, customer review, settlement tracking, and receipts.
+    - Trustless Work single-release escrows for manually operated MXN settlements.
+  what_we_are_not_building:
+    - A new escrow protocol or permissionless operator marketplace.
+    - Automated bank payment execution or automatic CEP verification.
+    - General decoding or decryption of unrelated bank-issued CoDi QR codes.
+  misconceptions_to_avoid:
+    - A successful escrow deposit proves that the merchant received pesos.
+    - Pey converts USDC to MXN or executes outgoing bank payments.
+    - A merchant preference change can reroute an existing collection.
+
+sources:
+  - type: SOW
+    description: Final locally prepared SOW; USD 5000, December 16 2026 through January 14 2027.
+    links_or_files:
+      - https://docs.google.com/document/d/1tWbOBvxWKo5wEOiSOfgCRT5ITDn8MS19UdpbeYYIc4M/edit
+    confidence_level: Local final DOCX inspected; current remote document could not be reread.
+  - type: Product decisions
+    description: Chat decisions through December 7; merchant collects, customer scans, USDC or MXN, merchant default preference.
+    confidence_level: Confirmed by user.
+  - type: Provider documentation
+    links_or_files:
+      - https://docs.pey.mx/openapi.json
+      - https://docs.trustlesswork.com/trustless-work/introduction/technology-overview
+    confidence_level: Public documentation inspected; integration compatibility remains untested.
+
+actors:
+  - name: Customer
+    role: Reviews and funds a collection from their Cavos wallet.
+    permissions: [read_owned_payment, accept_quote, sign_own_funding]
+  - name: Merchant
+    role: Owns the business profile and settlement destinations.
+    permissions: [manage_own_profile, change_default, create_collection, read_own_collections]
+  - name: Pilot operator
+    role: Pays MXN from their bank and manually confirms bank receipt; receives escrow USDC in a separate wallet.
+    permissions: [read_assigned_settlements, record_bank_confirmation, request_role_authorized_escrow_actions]
+
+functional_requirements:
+  - The merchant selects a default during setup; no platform default is assumed.
+  - Settlement mode, destination, amounts, fees, and revisions are snapshots on each order.
+  - MXN collection requires a merchant-owned Pey bank account with ACTIVE status.
+  - Same QR scanned twice cannot authorize a second customer funding attempt for the same sale.
+  - Confirmed or uncertain funded payments remain recoverable after logout or reload.
+  - Receipts distinguish Stellar funding, manual bank confirmation, and escrow release.
+
+non_functional_requirements:
+  security: [wallet ownership proof, merchant ownership isolation, explicit operator authorization, validated signing payloads]
+  maintainability: [reuse Next.js and Cloudflare D1, separate merchant collections from bank ramp operations]
+  privacy: [encrypted bank records, no banking or customer personal data on chain]
+  auditability: [idempotent actions, append-only audit records, provider reconciliation]
+  availability: [unknown outcome blocks duplicate payment rather than creating a new one]
+
+web3:
+  chains: [Stellar testnet for escrow qualification, Stellar mainnet for controlled pilot]
+  wallets: [existing Cavos customer wallet, existing Cavos merchant wallet, external operator wallet]
+  smart_contracts: [Trustless Work single-release escrow for MXN route]
+  custody_model: User-controlled signatures; contract-controlled escrow; operator-controlled fiat liquidity and release authority.
+  onchain_responsibilities: [USDC funding, escrow roles and balances, escrow release]
+  offchain_responsibilities: [business profile, CoDi charge, pricing, manual bank confirmation, operational recovery]
+  notes: No new key custody service; Cavos sponsorship and external operator signing need live qualification.
+
+constraints:
+  technical: [Pods remains isolated on codex/backend-pix-pods and is not deployed]
+  business: [USD 5000 proposed budget, one business and one operator in the SOW pilot]
+  operational: [operator funds bank payments independently, no automatic bank disbursement]
+
+source_of_truth:
+  system_of_record: Cloudflare D1 for order, ownership, immutable review snapshots, and audit trail.
+  approval_source: Role-authorized wallet signatures; bank confirmation by the operator.
+  import_source: Pey API and authenticated webhooks; Stellar RPC and chain transactions.
+  display_source: Reconciled order projection with explicit evidence origin.
+  audit_source: Chain hashes plus durable off-chain audit entries.
+
+scope:
+  mvp: [one merchant setup, settlement preference, amount-specific collection, payer flow, MXN escrow, operator view, unified receipt]
+  post_mvp: [public merchant onboarding, multiple operators, automated bank verification, new payment networks]
+  explicitly_out_of_scope: [dispute UI, autonomous fiat execution, automatic conversion of bank MXN receipts into USDC]
+  reopen_if: [pilot expands beyond one business, automated bank execution becomes available, SOW deliverables change]
+
+open_questions:
+  - P0 price source and fee policy for both settlement modes.
+  - P0 funded-but-unpaid recovery authority and signed refund path.
+  - P0 pilot transaction and aggregate exposure limits.
+  - P1 external operator signer and Trustless Work role compatibility.

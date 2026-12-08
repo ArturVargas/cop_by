@@ -116,6 +116,7 @@ The browser checks require Chrome/Chromium. These automated suites use local dat
 - [Ramp architecture](docs/architecture/ramp-backend.md)
 - [Ramp configuration and operations](docs/architecture/ramp-runbook.md)
 - [Completed bank payment receipts](docs/fixes/2026-12-03-spei-completion-receipt.md)
+- [Merchant collections and CoDi pilot — design draft](docs/architecture/codi-pilot/architecture-v1.md)
 - [Contribution guidelines](CONTRIBUTING.md)
 
 Some earlier documents describe the original Celo application or historical testnet milestones. This README describes the current Stellar product; use the selected branch's code and explicit environment configuration when working with those documents.
