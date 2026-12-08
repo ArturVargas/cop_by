@@ -34,15 +34,17 @@ export class CollectionService {
     if (!await this.repository.saveMerchant(value, version)) throw new RampError("REVISION_CONFLICT", "La configuración cambió. Actualiza antes de guardar.", 409);
     return value;
   }
-  async createOrder(identity: CollectionIdentity, key: string, input: { mxnAmount: string; concept: string; expiresInMinutes: number }) {
+  async createOrder(identity: CollectionIdentity, key: string, input: { mxnAmount: string; concept: string; expiresInMinutes: number; merchantVersion:number }) {
     const owner = collectionOwner(identity); validateIdempotencyKey(key);
     const cents = amountToUnits(input.mxnAmount, 2);
     if (cents <= 0n || typeof input.concept !== "string" || !input.concept.trim() || input.concept.trim().length > 100 || /[\u0000-\u001f\u007f]/.test(input.concept) || !Number.isInteger(input.expiresInMinutes) || input.expiresInMinutes < 1 || input.expiresInMinutes > 60) throw new RampError("INVALID_COLLECTION", "Revisa el monto, concepto y vigencia del cobro.");
-    const requestHash = this.codec.fingerprintParts("collection-create-v1", [cents.toString(), input.concept.trim(), input.expiresInMinutes]);
+    if (!Number.isSafeInteger(input.merchantVersion) || input.merchantVersion<0) throw new RampError("INVALID_REVISION", "Actualiza la configuración del comercio.");
+    const requestHash = this.codec.fingerprintParts("collection-create-v1", [cents.toString(), input.concept.trim(), input.expiresInMinutes, input.merchantVersion]);
     const replay = (value: CollectionOrder) => { if (value.requestHash !== requestHash) throw new RampError("IDEMPOTENCY_CONFLICT", "Este intento ya tiene otros datos. Actualiza el cobro.", 409); return value; };
     const existing = await this.repository.byKey(owner, key); if (existing) return replay(existing);
     const merchant = await this.merchant(identity);
     if (!merchant) throw new RampError("MERCHANT_NOT_FOUND", "Crea tu comercio antes de cobrar.", 404);
+    if (merchant.version!==input.merchantVersion) throw new RampError("REVISION_CONFLICT", "La configuración cambió. Revisa cómo recibir antes de crear el cobro.",409);
     const now = this.now();
     let destination: CollectionDestination={kind:"stellar",address:identity.address};
     if (merchant.defaultMode === "MXN") {

@@ -19,7 +19,7 @@ export function collectionView(value: CollectionOrder) {
   return { id:value.id, merchantName:value.merchantName, mode:value.mode, network:value.network, mxnAmount:unitsToAmount(BigInt(value.mxnCents),2), concept:value.concept, state:value.state, version:value.version, createdAt:value.createdAt, expiresAt:value.expiresAt, fundingEnabled:false };
 }
 function bankView(value: CollectionBank | null) {
-  return value && {id:value.id,alias:value.input.alias,name:value.input.name,clabeLast4:value.input.clabe.slice(-4),state:value.state,codiStatus:value.codiStatus,checkedAt:value.checkedAt,version:value.version};
+  return value && {id:value.id,alias:value.input.alias,name:value.input.name,clabeLast4:value.input.clabe.slice(-4),state:value.state,codiStatus:value.codiStatus,checkedAt:value.checkedAt,version:value.version,canRefresh:!!value.providerId};
 }
 function qrView(value: (CollectionQr & {shareable:boolean}) | null) {
   return value && {orderId:value.orderId,state:value.state,payload:value.shareable?value.payload:null,shareable:value.shareable};
@@ -31,6 +31,12 @@ export async function handleCollectionRequest(request: Request, path: string[], 
     if (!expected.startsWith("https://") && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(expected)) fail("INVALID_ORIGIN_CONFIG","Configura una dirección HTTPS para cobros.",503);
     if (url.origin!==expected || (request.headers.get("host") ?? url.host).toLowerCase()!==new URL(expected).host.toLowerCase() || request.headers.get("sec-fetch-site")==="cross-site" || request.headers.has("origin") && request.headers.get("origin")!==expected || request.method!=="GET" && request.headers.get("origin")!==expected) fail("WRONG_ORIGIN","Abre COP By desde su dirección habitual.",403);
     if (url.search) fail("INVALID_REQUEST","Esta ruta no admite parámetros de consulta.");
+    // Same-origin logout must clear an existing cookie even after pilot access is disabled.
+    if (route==="session" && request.method==="DELETE") {
+      const result=response({signedOut:true});
+      result.headers.set("Set-Cookie",`${COOKIE}=; Path=/api/collections; HttpOnly; SameSite=Strict; Max-Age=0${expected.startsWith("https:")?"; Secure":""}`);
+      return result;
+    }
     const network=env.NEXT_PUBLIC_CAVOS_NETWORK;
     const enabled=env.COLLECTIONS_ENABLED==="true" && network==="testnet";
     if (route==="capabilities" && request.method==="GET") return response({ enabled, network:network ?? null, fundingEnabled:false, reason:!enabled ? "COLLECTIONS_DISABLED" : "FUNDING_NOT_QUALIFIED" });
@@ -59,16 +65,11 @@ export async function handleCollectionRequest(request: Request, path: string[], 
     const session=runtime.sessions.read(cookie);
     if (session.network!==network) fail("UNAUTHORIZED","La sesión no corresponde a la red del piloto.",401);
     invited(session.address);
-    if (request.method!=="GET") {
+    if (!(route==="session" && request.method==="GET")) {
       const digest=(value:string)=>createHash("sha256").update(value).digest();
       if (!timingSafeEqual(digest(request.headers.get("x-collections-csrf") ?? ""),digest(session.csrf))) fail("INVALID_CSRF","Confirma el acceso a cobros de nuevo.",403);
     }
     if (route==="session" && request.method==="GET") return response({ address:session.address, network:session.network, csrf:session.csrf, expiresAt:session.expiresAt });
-    if (route==="session" && request.method==="DELETE") {
-      const result=response({ signedOut:true });
-      result.headers.set("Set-Cookie",`${COOKIE}=; Path=/api/collections; HttpOnly; SameSite=Strict; Max-Age=0${expected.startsWith("https:")?"; Secure":""}`);
-      return result;
-    }
     const identity={ address:session.address, network:session.network }, service=runtime.service;
     if (route==="bank-account" && request.method==="GET") return response(bankView(await runtime.qr.bank(identity)));
     if (route==="bank-account" && request.method==="POST") return response(bankView(await runtime.qr.registerBank(identity,await json(request))),201);
@@ -92,9 +93,9 @@ export async function handleCollectionRequest(request: Request, path: string[], 
     }
     if (route==="orders" && request.method==="GET") return response({ items:(await service.orders(identity)).map(collectionView) });
     if (route==="orders" && request.method==="POST") {
-      const body=await json(request); only(body,["mxnAmount","concept","expiresInMinutes"]);
-      if (typeof body.mxnAmount!=="string" || typeof body.concept!=="string" || typeof body.expiresInMinutes!=="number") fail("INVALID_COLLECTION","Revisa los datos del cobro.");
-      return response(collectionView(await service.createOrder(identity,request.headers.get("idempotency-key") ?? "",body as { mxnAmount:string; concept:string; expiresInMinutes:number })),201);
+      const body=await json(request); only(body,["mxnAmount","concept","expiresInMinutes","merchantVersion"]);
+      if (typeof body.mxnAmount!=="string" || typeof body.concept!=="string" || typeof body.expiresInMinutes!=="number" || typeof body.merchantVersion!=="number") fail("INVALID_COLLECTION","Revisa los datos del cobro.");
+      return response(collectionView(await service.createOrder(identity,request.headers.get("idempotency-key") ?? "",body as { mxnAmount:string; concept:string; expiresInMinutes:number; merchantVersion:number })),201);
     }
     if (path[0]==="orders" && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(path[1] ?? "")) {
       const order=await service.order(identity,path[1]);

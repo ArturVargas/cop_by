@@ -24,7 +24,7 @@ export async function peyPersistenceContract(db: RampDatabase) {
   const accounts=await Promise.all(Array.from({length:6},()=>qr.registerBank(owner,bank)));
   assert.equal(registers,1);assert.equal(new Set(accounts.map(a=>a.id)).size,1);
   await qr.refreshBank(owner);
-  const order=await service.createOrder(owner,"d1-codi-order",{mxnAmount:"100",concept:"D1 sale",expiresInMinutes:15});
+  const order=await service.createOrder(owner,"d1-codi-order",{mxnAmount:"100",concept:"D1 sale",merchantVersion:0,expiresInMinutes:15});
   await Promise.all(Array.from({length:6},()=>qr.issue(owner,order.id)));
   const ready=await qr.issue(owner,order.id);assert.equal(creates,1);assert.equal(ready.state,"ready");
   assert.equal((await qr.resolve(owner,ready.payload!)).id,order.id);

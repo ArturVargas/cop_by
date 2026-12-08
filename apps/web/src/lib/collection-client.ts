@@ -4,11 +4,11 @@ import type { BankInput } from "./collections/pey/client";
 import type { SettlementMode, CollectionState } from "./collections/types";
 
 export type CollectionProfile={id:string;name:string;address:string;network:RampNetwork;defaultMode:SettlementMode;version:number};
-export type CollectionBankView={id:string;alias:string;name:string;clabeLast4:string;state:"registering"|"registered"|"unknown"|"rejected";codiStatus:"PENDING"|"PROCESSING"|"ACTIVE"|"ERROR"|null;checkedAt:number|null;version:number};
+export type CollectionBankView={id:string;alias:string;name:string;clabeLast4:string;state:"registering"|"registered"|"unknown"|"rejected";codiStatus:"PENDING"|"PROCESSING"|"ACTIVE"|"ERROR"|null;checkedAt:number|null;version:number;canRefresh:boolean};
 export type CollectionOrderView={id:string;merchantName:string;mode:SettlementMode;network:RampNetwork;mxnAmount:string;concept:string;state:CollectionState;version:number;createdAt:number;expiresAt:number;fundingEnabled:false};
 export type CollectionQrView={orderId:string;state:"creating"|"ready"|"unknown"|"rejected";payload:string|null;shareable:boolean};
 export type CollectionCapability={enabled:boolean;network:RampNetwork|null;fundingEnabled:false;reason:string};
-export type CollectionOrderInput={mxnAmount:string;concept:string;expiresInMinutes:number};
+export type CollectionOrderInput={mxnAmount:string;concept:string;expiresInMinutes:number;merchantVersion:number};
 export type CollectionIntent={key:string;input:CollectionOrderInput};
 export class CollectionClientError extends Error { constructor(readonly code:string,message:string,readonly status=400){super(message);} }
 type Session={address:string;network:RampNetwork;csrf:string;expiresAt:number};
@@ -22,10 +22,10 @@ export class CollectionClient {
     if(authenticated&&!this.csrf)throw new CollectionClientError("COLLECTION_ACCESS_REQUIRED","Confirma el acceso a tu comercio.",401);
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30_000);this.controllers.add(controller);
     try{
-      const result=await fetch("/api/collections/"+path,{method,credentials:"same-origin",cache:"no-store",redirect:"error",signal:controller.signal,headers:{...(body===undefined?{}:{"Content-Type":"application/json"}),...(method!=="GET"&&this.csrf?{"X-Collections-CSRF":this.csrf}:{}),...(key?{"Idempotency-Key":key}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
+      const result=await fetch("/api/collections/"+path,{method,credentials:"same-origin",cache:"no-store",redirect:"error",signal:controller.signal,headers:{...(body===undefined?{}:{"Content-Type":"application/json"}),...(authenticated&&this.csrf?{"X-Collections-CSRF":this.csrf}:{}),...(key?{"Idempotency-Key":key}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
       if(this.disposed)throw new CollectionClientError("COLLECTION_CLOSED","La cuenta cambió. Abre Cobrar de nuevo.",409);
       const value=await result.json();
-      if(!result.ok){if(result.status===401)this.csrf="";throw new CollectionClientError(value.error?.code??"COLLECTION_REQUEST_FAILED",value.error?.message??"No pudimos completar la solicitud.",result.status);}
+      if(!result.ok){if(result.status===401||value.error?.code==="INVALID_CSRF")this.csrf="";throw new CollectionClientError(value.error?.code??"COLLECTION_REQUEST_FAILED",value.error?.message??"No pudimos completar la solicitud.",result.status);}
       return value as T;
     }catch(error){if(error instanceof CollectionClientError)throw error;throw new CollectionClientError("COLLECTION_RESULT_UNKNOWN","No pudimos confirmar el resultado. Recupera el mismo cobro antes de crear otro.",502);}
     finally{clearTimeout(timer);this.controllers.delete(controller);}
@@ -65,7 +65,7 @@ const storageKey=(scope:string)=>"copby-collection-intent:"+scope;
 function validIntent(value:unknown):value is CollectionIntent{
   if(!value||typeof value!=="object")return false;
   const v=value as CollectionIntent,b=v.input;
-  return typeof v.key==="string"&&/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(v.key)&&!!b&&typeof b.mxnAmount==="string"&&/^\d{1,16}(?:\.\d{1,2})?$/.test(b.mxnAmount)&&typeof b.concept==="string"&&b.concept.trim().length>0&&b.concept.length<=100&&Number.isInteger(b.expiresInMinutes)&&b.expiresInMinutes>=1&&b.expiresInMinutes<=60;
+  return typeof v.key==="string"&&/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(v.key)&&!!b&&typeof b.mxnAmount==="string"&&/^\d{1,16}(?:\.\d{1,2})?$/.test(b.mxnAmount)&&typeof b.concept==="string"&&b.concept.trim().length>0&&b.concept.length<=100&&Number.isInteger(b.expiresInMinutes)&&b.expiresInMinutes>=1&&b.expiresInMinutes<=60&&Number.isSafeInteger(b.merchantVersion)&&b.merchantVersion>=0;
 }
 export function readCollectionIntent(storage:ContinuationStorage,scope:string):CollectionIntent|null{
   let raw:string|null;try{raw=storage.getItem(storageKey(scope));}catch{throw new CollectionClientError("COLLECTION_STORAGE_UNAVAILABLE","Permite el almacenamiento de esta sesión para recuperar tus cobros.");}

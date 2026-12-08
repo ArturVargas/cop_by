@@ -44,11 +44,12 @@ test("collection API derives ownership from cryptographic wallet proof and block
   try {
     assert.equal((await f.call("merchant")).status,401);
     await f.login();
+    assert.equal((await f.call("merchant","GET",undefined,{"x-collections-csrf":"another-tab-session"})).status,403);
     assert.equal((await f.call("merchant","POST",{ name:"Local", defaultMode:"USDC", owner:"victim" })).status,400);
     const merchant=await (await f.call("merchant","POST",{ name:"Local", defaultMode:"USDC" })).json();
     assert.equal(merchant.address,f.key.publicKey());
     assert.equal(merchant.owner,undefined);
-    assert.equal((await f.call("orders","POST",{ mxnAmount:"100", concept:"Venta", expiresInMinutes:15 },{"idempotency-key":"api-collection-key"})).status,201);
+    assert.equal((await f.call("orders","POST",{ mxnAmount:"100", concept:"Venta", merchantVersion:0,expiresInMinutes:15 },{"idempotency-key":"api-collection-key"})).status,201);
     const orders=await (await f.call("orders")).json();
     assert.equal(orders.items.length,1);
     assert.equal(orders.items[0].mxnAmount,"100");
@@ -87,5 +88,8 @@ test("collection API rejects cross-site requests, missing CSRF, revoked invites 
     assert.equal((await f.call("challenge","POST",{})).status,503);
     f.env.COLLECTIONS_ENABLED="false";
     assert.equal((await f.call("merchant")).status,503);
+    const signout=await f.call("session","DELETE");
+    assert.equal(signout.status,200);
+    assert.match(signout.headers.get("set-cookie")!,/copby_collections=;.*Max-Age=0/);
   } finally { f.close(); }
 });

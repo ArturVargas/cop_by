@@ -21,7 +21,7 @@ export async function collectionPersistenceContract(db: RampDatabase) {
   assert.equal(await service.merchant(otherNetwork), null);
   await assert.rejects(() => service.updateMerchant(bob, merchant.id, 0, { name: "Robo", defaultMode: "MXN" }), { code: "MERCHANT_NOT_FOUND" });
 
-  const input = { mxnAmount: "100.00", concept: "Compra privada", expiresInMinutes: 15 };
+  const input = { mxnAmount: "100.00", concept: "Compra privada", merchantVersion: 0, expiresInMinutes: 15 };
   const race = await Promise.all(Array.from({ length: 8 }, () => service.createOrder(alice, "collection-test-key", input)));
   assert.equal(new Set(race.map(order => order.id)).size, 1);
   const order = race[0];
@@ -43,7 +43,8 @@ export async function collectionPersistenceContract(db: RampDatabase) {
   assert.equal((await service.order(alice, order.id)).merchantName, "Comercio privado");
   assert.equal((await service.order(alice, order.id)).mode, "USDC");
   assert.equal((await service.createOrder(alice, "collection-test-key", input)).id, order.id);
-  await assert.rejects(() => service.createOrder(alice, "mxn-account-not-active", input), { code: "BANK_ACCOUNT_NOT_READY" });
+  await assert.rejects(() => service.createOrder(alice, "stale-merchant-version", input), { code: "REVISION_CONFLICT" });
+  await assert.rejects(() => service.createOrder(alice, "mxn-account-not-active", {...input,merchantVersion:1}), { code: "BANK_ACCOUNT_NOT_READY" });
   await assert.rejects(() => service.updateMerchant(alice, merchant.id, 0, { name: "Viejo", defaultMode: "USDC" }), { code: "REVISION_CONFLICT" });
 
   const reservation = await Promise.all([

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { CollectionClient, readCollectionIntent, saveCollectionIntent, clearCollectionIntent } from "./collection-client";
 const address="GANTUVPE7JSXMMZHEOHWAWBJY5BIKDW2KYYI2ELBWBRC2TL7THMT6Z5I";
-const input={mxnAmount:"100.00",concept:"Café",expiresInMinutes:15};
+const input={mxnAmount:"100.00",concept:"Café",merchantVersion:0,expiresInMinutes:15};
 const key="11111111-1111-4111-8111-111111111111";
 
 test("collection access never signs on restore and reuses its own scoped session with CSRF",async()=>{
@@ -12,7 +12,9 @@ test("collection access never signs on restore and reuses its own scoped session
     if(path.endsWith("/session")&&init?.method==="GET")return signedIn?Response.json({address,network:"testnet",csrf:"collection-csrf",expiresAt:Date.now()+900000}):Response.json({error:{code:"UNAUTHORIZED",message:"Confirma acceso"}},{status:401});
     if(path.endsWith("/challenge"))return Response.json({id:"challenge",message:"Collection access proof"});
     if(path.endsWith("/session")){signedIn=true;return Response.json({address,network:"testnet",csrf:"collection-csrf",expiresAt:Date.now()+900000});}
-    assert.equal(path,"/api/collections/orders");assert.equal(headers.get("x-collections-csrf"),"collection-csrf");assert.equal(headers.get("idempotency-key"),key);created++;
+    assert.equal(headers.get("x-collections-csrf"),"collection-csrf");
+    if(path.endsWith("/merchant"))return Response.json({name:"My merchant"});
+    assert.equal(path,"/api/collections/orders");assert.equal(headers.get("idempotency-key"),key);created++;
     return Response.json({id:"saved-order"});
   };
   try{
@@ -22,6 +24,7 @@ test("collection access never signs on restore and reuses its own scoped session
     await client.authenticate(wallet,"testnet",()=>undefined);
     await client.authenticate(wallet,"testnet",()=>undefined);
     assert.equal(proofs,1);
+    await client.merchant();
     await client.createOrder(input,key);assert.equal(created,1);
     client.dispose();
   }finally{global.fetch=original;}
