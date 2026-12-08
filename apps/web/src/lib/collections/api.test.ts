@@ -7,6 +7,8 @@ import { D1CollectionRepository } from "./repository";
 import { CollectionService } from "./service";
 import { handleCollectionRequest } from "./api";
 import { collectionSqlite } from "./sqlite.fixture";
+import { CollectionQrService } from "./qr";
+import { PeyClient } from "./pey/client";
 
 const origin = "https://copby.test";
 function fixture() {
@@ -19,7 +21,8 @@ function fixture() {
     async consume(id) { return challenges.delete(id); },
   }, codec, { origin, network: "testnet", appId: "app-test", environment: "development", loadAccount: async (_,address) => ({ id: address, thresholds: { low_threshold: 1, med_threshold: 1, high_threshold: 1 }, signers: [{ key: key.publicKey(), type: "ed25519_public_key", weight: 1 }] }) });
   const repository = new D1CollectionRepository(sqlite.db,codec);
-  const runtime = { sessions, service: new CollectionService(repository,codec) };
+  const service=new CollectionService(repository,codec);
+  const runtime = { sessions, service, qr:new CollectionQrService(repository,service,codec,new PeyClient({enabled:false})) };
   const env = { COLLECTIONS_ENABLED: "true", COLLECTIONS_PILOT_WALLETS: key.publicKey(), RAMP_WEB_ORIGIN: origin, NEXT_PUBLIC_CAVOS_NETWORK: "testnet" };
   let cookie = "", csrf = "";
   const call = (path: string, method = "GET", body?: unknown, extra: Record<string,string> = {}) => handleCollectionRequest(new Request(origin+"/api/collections/"+path, { method, headers: { origin, ...(cookie ? { cookie } : {}), ...(csrf ? { "x-collections-csrf": csrf } : {}), ...(body === undefined ? {} : { "content-type": "application/json" }), ...extra }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }), path.split("/"), { env, runtime: () => runtime });
@@ -51,6 +54,14 @@ test("collection API derives ownership from cryptographic wallet proof and block
     assert.equal(orders.items[0].mxnAmount,"100");
     assert.equal(orders.items[0].requestHash,undefined);
     const id=orders.items[0].id;
+    const qr=await (await f.call(`orders/${id}/qr`,"POST",{})).json();
+    assert.equal(qr.state,"ready");
+    assert.equal(qr.payload,`copby:collection:${id}`);
+    const scanned=await (await f.call("resolve","POST",{payload:qr.payload})).json();
+    assert.equal(scanned.id,id);
+    assert.equal(scanned.owner,undefined);
+    assert.equal((await f.call("resolve","POST",{payload:qr.payload+"tampered"})).status,404);
+    assert.equal((await f.call("bank-account","POST",{alias:"Test",name:"Test",clabe:"032180000118359719",entity:"BUSINESS"})).status,503);
     assert.equal((await f.call(`orders/${id}/prepare`,"POST",{})).status,503);
     assert.equal((await f.call(`orders/${id}`)).status,200);
     assert.equal((await f.call("merchant","PATCH",{ id:merchant.id, version:0, name:"Local", defaultMode:"MXN" })).status,200);

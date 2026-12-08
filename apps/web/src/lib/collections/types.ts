@@ -1,4 +1,5 @@
 import type { RampNetwork } from "../ramp/types";
+import type { BankInput, BankStatus } from "./pey/client";
 
 export type CollectionIdentity = { address: string; network: RampNetwork };
 export type SettlementMode = "USDC" | "MXN";
@@ -15,4 +16,13 @@ export type CollectionOrder = {
   idempotencyKey: string; requestHash: string; termsHash: string;
   payer: string | null; escrowId: string | null; actor: string;
   createdAt: number; updatedAt: number; expiresAt: number;
+};
+export type CollectionBank = {
+  id:string; merchantId:string; owner:string; requestHash:string; input:BankInput;
+  providerId:string|null; codiStatus:BankStatus|null; checkedAt:number|null;
+  state:"registering"|"registered"|"unknown"|"rejected"; version:number; updatedAt:number;
+};
+export type CollectionQr = {
+  id:string; orderId:string; owner:string; state:"creating"|"ready"|"unknown"|"rejected";
+  digest:string|null; providerId:string|null; payload:string|null; version:number; updatedAt:number;
 };

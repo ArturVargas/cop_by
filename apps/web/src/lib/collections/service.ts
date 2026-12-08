@@ -3,7 +3,7 @@ import { StrKey } from "@stellar/stellar-sdk";
 import { RampError } from "../ramp/errors";
 import { amountToUnits, validateIdempotencyKey } from "../ramp/domain";
 import type { RampCodec } from "../ramp/codec";
-import type { CollectionIdentity, Merchant, CollectionOrder } from "./types";
+import type { CollectionIdentity, Merchant, CollectionOrder, CollectionDestination } from "./types";
 import type { D1CollectionRepository } from "./repository";
 
 export function collectionOwner(identity: CollectionIdentity) {
@@ -42,9 +42,15 @@ export class CollectionService {
     const existing = await this.repository.byKey(owner, key); if (existing) return replay(existing);
     const merchant = await this.merchant(identity);
     if (!merchant) throw new RampError("MERCHANT_NOT_FOUND", "Crea tu comercio antes de cobrar.", 404);
-    if (merchant.defaultMode === "MXN") throw new RampError("BANK_ACCOUNT_NOT_READY", "Activa la cuenta del comercio en CoDi antes de cobrar en pesos.", 409);
     const now = this.now();
-    const terms = { merchantId: merchant.id, merchantName: merchant.name, merchantVersion: merchant.version, owner, network: identity.network, mode: merchant.defaultMode, destination: { kind: "stellar" as const, address: identity.address }, mxnCents: cents.toString(), concept: input.concept.trim(), createdAt: now, expiresAt: now + input.expiresInMinutes * 60_000 };
+    let destination: CollectionDestination={kind:"stellar",address:identity.address};
+    if (merchant.defaultMode === "MXN") {
+      const bank=await this.repository.bank(owner);
+      if (!bank || bank.state!=="registered" || bank.codiStatus!=="ACTIVE" || bank.checkedAt===null || bank.checkedAt<now-60_000 || bank.checkedAt>now+5000) throw new RampError("BANK_ACCOUNT_NOT_READY", "Actualiza y activa la cuenta del comercio en CoDi antes de cobrar en pesos.", 409);
+      if (input.expiresInMinutes<6 || input.concept.trim().length>40) throw new RampError("INVALID_CODI_QR","CoDi requiere un concepto de hasta 40 caracteres y al menos 6 minutos de vigencia.");
+      destination={kind:"codi",bankAccountId:bank.id,revision:0};
+    }
+    const terms = { merchantId: merchant.id, merchantName: merchant.name, merchantVersion: merchant.version, owner, network: identity.network, mode: merchant.defaultMode, destination, mxnCents: cents.toString(), concept: input.concept.trim(), createdAt: now, expiresAt: now + input.expiresInMinutes * 60_000 };
     const value: CollectionOrder = { ...terms, id: randomUUID(), idempotencyKey: key, requestHash, termsHash: this.codec.fingerprintParts("collection-terms-v1", [terms]), state: "open", version: 0, payer: null, escrowId: null, actor: owner, updatedAt: now };
     const created = await this.repository.insertOrder(value, merchant.version); if (created) return created;
     const concurrent = await this.repository.byKey(owner, key); if (concurrent) return replay(concurrent);

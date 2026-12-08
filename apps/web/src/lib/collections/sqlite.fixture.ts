@@ -4,6 +4,7 @@ export function collectionSqlite() {
   const { DatabaseSync } = require("node:sqlite");
   const database = new DatabaseSync(":memory:");
   database.exec(readFileSync("migrations/d1/0006_collections.sql", "utf8"));
+  database.exec(readFileSync("migrations/d1/0007_collection_qr.sql", "utf8"));
   const db: RampDatabase = { prepare(sql) {
     let values: (string | number | null)[] = [];
     return {

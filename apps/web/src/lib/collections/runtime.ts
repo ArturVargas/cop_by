@@ -5,8 +5,10 @@ import type { RampDatabase } from "../ramp/repository";
 import { D1ChallengeStore, WalletSessions } from "../ramp/wallet-session";
 import { D1CollectionRepository } from "./repository";
 import { CollectionService } from "./service";
+import { CollectionQrService } from "./qr";
+import { PeyClient } from "./pey/client";
 
-export type CollectionRuntime = { sessions: WalletSessions; service: CollectionService };
+export type CollectionRuntime = { sessions: WalletSessions; service: CollectionService; qr:CollectionQrService };
 export async function createCollectionRuntime(env: Record<string,string|undefined>, database?: RampDatabase): Promise<CollectionRuntime> {
   if (!database) {
     try { const context = await getCloudflareContext({ async: true }); database = (context.env as unknown as { RAMP_DB?: RampDatabase }).RAMP_DB; } catch { /* Explicit local binding required outside Cloudflare. */ }
@@ -15,5 +17,7 @@ export async function createCollectionRuntime(env: Record<string,string|undefine
   const codec = new RampCodec(env.RAMP_ENCRYPTION_KEY);
   const origin = new URL(env.RAMP_WEB_ORIGIN ?? env.NEXT_PUBLIC_CAVOS_REDIRECT_URI ?? "http://localhost:3000/").origin;
   const sessions = new WalletSessions(new D1ChallengeStore(database,codec),codec,{ origin, network: "testnet", appId: env.NEXT_PUBLIC_CAVOS_APP_ID, environment: env.NEXT_PUBLIC_CAVOS_ENVIRONMENT });
-  return { sessions, service: new CollectionService(new D1CollectionRepository(database,codec),codec) };
+  const repository=new D1CollectionRepository(database,codec), service=new CollectionService(repository,codec);
+  const pey=new PeyClient({enabled:env.PEY_COLLECTIONS_ENABLED==="true",apiKey:env.PEY_API_KEY});
+  return { sessions, service, qr:new CollectionQrService(repository,service,codec,pey) };
 }

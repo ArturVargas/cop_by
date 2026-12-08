@@ -4,7 +4,7 @@ import { json, response } from "../ramp/api";
 import { asRampError, RampError } from "../ramp/errors";
 import { unitsToAmount } from "../ramp/domain";
 import { createCollectionRuntime, type CollectionRuntime } from "./runtime";
-import type { CollectionOrder, Merchant } from "./types";
+import type { CollectionOrder, Merchant, CollectionBank, CollectionQr } from "./types";
 
 type Options = { env?: Record<string,string|undefined>; runtime?: () => CollectionRuntime | Promise<CollectionRuntime> };
 const COOKIE = "copby_collections";
@@ -17,6 +17,12 @@ function merchantView(value: Merchant | null) {
 }
 export function collectionView(value: CollectionOrder) {
   return { id:value.id, merchantName:value.merchantName, mode:value.mode, network:value.network, mxnAmount:unitsToAmount(BigInt(value.mxnCents),2), concept:value.concept, state:value.state, version:value.version, createdAt:value.createdAt, expiresAt:value.expiresAt, fundingEnabled:false };
+}
+function bankView(value: CollectionBank | null) {
+  return value && {id:value.id,alias:value.input.alias,name:value.input.name,clabeLast4:value.input.clabe.slice(-4),state:value.state,codiStatus:value.codiStatus,checkedAt:value.checkedAt,version:value.version};
+}
+function qrView(value: CollectionQr | null) {
+  return value && {orderId:value.orderId,state:value.state,payload:value.state==="ready"?value.payload:null};
 }
 export async function handleCollectionRequest(request: Request, path: string[], options: Options = {}): Promise<Response> {
   try {
@@ -64,6 +70,17 @@ export async function handleCollectionRequest(request: Request, path: string[], 
       return result;
     }
     const identity={ address:session.address, network:session.network }, service=runtime.service;
+    if (route==="bank-account" && request.method==="GET") return response(bankView(await runtime.qr.bank(identity)));
+    if (route==="bank-account" && request.method==="POST") return response(bankView(await runtime.qr.registerBank(identity,await json(request))),201);
+    if (route==="bank-account/refresh" && request.method==="POST") {
+      only(await json(request),[]);
+      return response(bankView(await runtime.qr.refreshBank(identity)));
+    }
+    if (route==="resolve" && request.method==="POST") {
+      const body=await json(request); only(body,["payload"]);
+      if (typeof body.payload!=="string") fail("INVALID_COLLECTION_QR","Escanea o pega el QR de COP By.");
+      return response(collectionView(await runtime.qr.resolve(identity,body.payload)));
+    }
     if (route==="merchant" && request.method==="GET") return response(merchantView(await service.merchant(identity)));
     if (route==="merchant" && ["POST","PATCH"].includes(request.method)) {
       const body=await json(request); only(body,request.method==="POST" ? ["name","defaultMode"] : ["id","version","name","defaultMode"]);
@@ -82,6 +99,10 @@ export async function handleCollectionRequest(request: Request, path: string[], 
     if (path[0]==="orders" && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(path[1] ?? "")) {
       const order=await service.order(identity,path[1]);
       if (path.length===2 && request.method==="GET") return response(collectionView(order));
+      if (path.length===3 && path[2]==="qr") {
+        if (request.method==="GET") return response(qrView(await service.repository.qr(order.id)));
+        if (request.method==="POST") { only(await json(request),[]); return response(qrView(await runtime.qr.issue(identity,order.id)),201); }
+      }
       if (path.length===3 && ["accept","prepare","funding"].includes(path[2]) && request.method==="POST") fail("FUNDING_NOT_QUALIFIED","Todavía estamos validando la firma, las comisiones y la recuperación del escrow.",503);
     }
     fail("NOT_FOUND","Ruta no encontrada.",404);

@@ -28,8 +28,11 @@ function bankResult(value: unknown): BankResult {
 }
 export class PeyClient {
   constructor(private readonly config: Config) {}
-  private async request(path: string, body?: unknown): Promise<unknown> {
+  assertConfigured() {
     if (!this.config.enabled || !this.config.apiKey?.trim()) throw new RampError("PEY_DISABLED","La conexión con Pey todavía no está habilitada.",503);
+  }
+  private async request(path: string, body?: unknown): Promise<unknown> {
+    this.assertConfigured();
     let response: Response;
     try {
       response=await (this.config.fetch ?? fetch)(`https://api.pey.mx${path}`,{method:body===undefined?"GET":"POST",headers:{Authorization:`Bearer ${this.config.apiKey}`,...(body===undefined?{}:{"Content-Type":"application/json"})},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:"error",cache:"no-store",signal:AbortSignal.timeout(15_000)});
