@@ -17,6 +17,7 @@ Status: design qualification checklist, not a completed audit.
 
 - [ ] Select pinned Trustless Work version, API environment and actual deployed contract flow.
 - [ ] Check Circle USDC asset/decimals per network and exact fee/net/gross semantics.
+- [ ] Set the COP By platform-fee target to zero where supported; separately account for Trustless Work's documented mainnet protocol fee without reducing the merchant's promised MXN net.
 - [ ] Verify contract-role compatibility and required signatures for deploy, fund, milestone, approve and release.
 - [ ] Verify the operator's external signer and ownership challenge; do not import its secret into the backend.
 - [ ] Demonstrate Cavos Soroban authorization and submission, including the actual gas sponsor path.
@@ -26,6 +27,7 @@ Status: design qualification checklist, not a completed audit.
 ## Before mainnet pilot
 
 - [ ] Product-approved rate, fee, exposure and deadline policy.
+- [ ] Automatic MXN-to-USDC quoting with no merchant calculation, no application markup/swap, and explicit external fee bearer or funded subsidy.
 - [ ] Correct ACTIVE merchant CoDi account and consent/ownership check.
 - [ ] Correct external operator receiver and USDC trustline; sufficient fiat liquidity.
 - [ ] Operator/resolver availability and tested recovery runbook.
@@ -38,4 +40,4 @@ Status: design qualification checklist, not a completed audit.
 
 The pilot is operated, not an independent bank-payment oracle or an open trustless marketplace. A contract protects the configured release rules; it does not prove the operator's banking claim. Removing dispute UI does not remove existing contract capabilities. No automatic refund or upgrade authority is promised until verified against the pinned contract. Prefer reuse of Trustless Work to designing a new escrow protocol within the grant sprint.
 
-Reference: [Trustless Work lifecycle](https://docs.trustlesswork.com/trustless-work/introduction/technology-overview/escrow-lifecycle).
+References: [Trustless Work lifecycle](https://docs.trustlesswork.com/trustless-work/introduction/technology-overview/escrow-lifecycle), [mainnet protocol fee](https://docs.trustlesswork.com/trustless-work/api-rest/introduction).

@@ -20,6 +20,8 @@ Status: draft, 2026-12-07. Confirmed requirements and proposed engineering choic
 | Merchant creates QR with amount; customer scans | User | Merchant-issued collection model |
 | Merchant receives USDC or MXN | User | Settlement mode is a first-class field |
 | Merchant preference is a default | User | Store merchant setting; copy into new collection |
+| Merchant prices in MXN; conversion is automatic in the app | User | No merchant USDC amount input or manual FX calculation |
+| Protect merchant net; target zero COP By fee, spread and extra swaps | User direction | Track exact net/gross and explicit external fee payers/subsidies |
 | Operator uses separate external wallet | User/SOW | Separate signer and receiver configuration from Cavos merchant wallet |
 | Manual banking confirmation; no dispute UI | User/SOW | Human evidence source, still require funded recovery procedure |
 | Pods stays on its own branch, not deployed | User | No dependency of this feature on Pods |
@@ -54,6 +56,10 @@ Pey authenticated payment observations supplement operator review. They cannot a
 
 No dispute UI does not mean no recovery role. Select and test the actual protocol refund mechanism before real funding; never invent automatic timeout withdrawal. Status: required safety condition; responsible signer open.
 
+### ADR-006: MXN-first collections and transparent external costs
+
+The merchant's requested MXN amount is the net commitment, not a gross amount from which app fees are deducted. COP By targets zero collection/platform fee and no FX markup or DEX swap. Automatically quote the USDC equivalent and show the customer's full debit. External charges require an explicit customer-pays or subsidy policy; zero app fee does not remove the currently documented 0.3% mainnet Trustless Work protocol fee. Do not silently bill the merchant or assume TuCOP executes the manual route. Status: merchant UX and no-extra-app-fee direction confirmed; external cost allocation/source of FX open.
+
 ## Deferred or excluded options
 
 | Option | Reason | Reopen if |
@@ -68,8 +74,9 @@ No dispute UI does not mean no recovery role. Select and test the actual protoco
 
 | Priority | Decision | Consequence |
 | --- | --- | --- |
-| P0 | FX source, fees, quote expiry and rounding | Determines signed money amounts |
+| P0 | Automatic FX quote source, expiry/rounding, external cost bearer and subsidy budget | Preserves merchant net while determining exact signed amounts with zero app fee |
 | P0 | Refund authority and actual protocol recovery | Determines risk of stranded funds |
 | P0 | Limits and operator availability | Determines maximum fiat/USDC exposure |
 | P1 | External signer and account-role compatibility | Determines wallet integration and role transactions |
 | P1 | SOW scope revision for added merchant flow | Determines delivery commitments |
+| P1 | TuCOP Stellar on-ramp activation and actual supported routes | Separate fiat-to-USDC readiness; reminder Dec 10, 2026 at 13:00 Mexico City |

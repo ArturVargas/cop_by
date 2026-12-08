@@ -19,10 +19,11 @@ Date: 2026-12-07. Planning input for design review; not a detailed execution pla
 | ID | Task | Acceptance criteria | Depends on |
 | --- | --- | --- | --- |
 | T00 | Approve product boundary and SOW delta | One business/operator, both modes and default preference documented; expanded grant wording reviewed separately | Design review |
-| T01 | Define pricing and fees | Rate source, stale-rate policy, net/gross amounts, rounding, expiry, operator compensation and all fees approved; no inherited fee assumptions | T00 |
+| T01 | Define automatic MXN pricing and external cost allocation | Merchant enters MXN only; freeze full merchant net (100 MXN requested means 100 MXN bank receipt); app quotes USDC; COP By fee/spread/platform-fee target zero; no DEX swap; rate/rounding/expiry and customer-vs-subsidy allocation approved; inspect actual external fees including Trustless Work protocol fee | T00 |
 | T02 | Qualify Trustless Work and Cavos | Real testnet create/fund/approve/release; exact Circle asset, roles, XDR/auth, sponsor and contract version recorded; no mock-only success claim | T00 |
 | T03 | Qualify recovery and external signer | Actual funded-but-unpaid return path tested; required resolver authority and external wallet ownership proof/signing demonstrated | T02 |
 | T04 | Set exposure and availability policy | Per-order and total outstanding MXN/USDC limits, operator availability, bank-payment deadline and offline behavior agreed | T00–T03 |
+| T05 | Request TuCOP Stellar on-ramp enablement | Owner requests activation; confirm fiat rails, Stellar asset, destination requirements, limits, identity, pricing/fees, webhooks and deposit matching. Docs currently describe COP/Bre-B Stellar deposits and reject MXN/BRL Stellar; ask explicitly about MXN. Reminder: Dec 10, 2026 at 13:00 Mexico City. Do not claim activation or on-ramp implementation from this task | Owner/provider action; separate from escrow pilot dependency |
 | T10 | Add owned merchant profile | Verified owner creates/reads/edits own profile; another wallet cannot access private fields or change destinations | T00 |
 | T11 | Add default settlement preference | Merchant chooses USDC or MXN; revision changes affect only newly created orders; no silent fallback from MXN to USDC | T10 |
 | T12 | Register merchant bank account through Pey | Validate CLABE/holder/entity; omit empty optional RFC; encrypt local data; provider id belongs to merchant | T10 |
@@ -30,8 +31,8 @@ Date: 2026-12-07. Planning input for design review; not a detailed execution pla
 | T20 | Add collection model and constraints | Immutable mode/destination/amount snapshots; idempotent creation; one active sale reservation; atomic status/audit persistence | T01, T11 |
 | T21 | Generate correct collection QR | USDC uses COP By order QR; MXN uses original Pey QR with explicit ACTIVE account; store digest/id/expiry and owned mapping | T13, T20 |
 | T22 | Resolve scanned QR safely | Known exact QR resolves to saved order; tampered/unknown payload rejected; no arbitrary URL fetch or redirect; no bank-data exposure | T21 |
-| T23 | Build merchant Collect view | Amount/concept entry, default mode and readiness displayed; QR and collection progress; no second order from double-submit | T20–T22 |
-| T30 | Build payer review and quote | Show merchant, MXN amount, mode, exact USDC debit, fees and expiry; acceptance binds one reviewed revision to owner | T01, T22 |
+| T23 | Build merchant Collect view | MXN amount/concept entry, full merchant net MXN, app-calculated secondary USDC equivalent, default mode/readiness; no manual dollar conversion; QR/progress; no second order from double-submit | T20–T22 |
+| T30 | Build payer review and quote | Show merchant net MXN, mode, automatic USDC equivalent, actual external charges/subsidies, COP By fee zero, gross USDC debit and expiry; acceptance binds one reviewed revision to owner; never hide fees in merchant deductions or FX markup | T01, T22 |
 | T31 | Implement USDC settlement | Source/destination/asset/amount/network and unique order linkage verified on chain; reload/retry cannot double debit; receipt after success | T02, T30 |
 | T32 | Create and fund MXN escrow | One escrow per order, permanently payer-bound after creation; fixed validated receiver/roles/fees; Cavos signs only expected payload; unknown outcome reconciles; expired contract terms require a new collection, not another escrow under the old order | T02–T04, T30 |
 | T33 | Add immediate payment feedback | Signing/submitting/funded/settling/released states distinguished; pending receipt opens after actual submission and survives reopen | T31–T32 |
@@ -41,7 +42,7 @@ Date: 2026-12-07. Planning input for design review; not a detailed execution pla
 | T50 | Implement recovery workflow | Funded payments remain visible; tested signed return to verified original customer when assigned operator did not pay; late funding of closed historical contract enters recovery; no timeout-based deletion; failed release resumes without another bank payment | T03, T32, T42 |
 | T51 | Reconcile provider and chain observations | Durable/deduplicated Pey events; canonical refresh; duplicate bank payments flagged; external bank-only payment creates no escrow claim; bank-payer race stops unpaid operator and escrow release; uncertain bank debit freezes settlement for reconciliation | T13, T20, T42 |
 | T52 | Unify activity and receipts | One collection receipt with payment, fees, escrow evidence and manual bank provenance; current export layout reused and verified | T33, T42, T50–T51 |
-| T60 | Verify release criteria | Test concurrency, expiry, bank-only payment races, reload/logout, sponsor depletion, wrong signer, wrong asset, duplicate release and privacy | E1–E5 |
+| T60 | Verify release criteria | Test 100 MXN net invariant, zero application fee/no markup, external fee net/gross rounding and exhausted subsidy; concurrency, expiry, bank-only races, reload/logout, sponsor depletion, wrong signer/asset, duplicate release and privacy | E1–E5 |
 | T61 | Run controlled mainnet pilot | Approved small amounts and limits; active merchant, funded operator and wallets; record actual attempts and outcomes with five-participant target | T60 and mainnet review |
 | T62 | Publish evidence index and report | Public commits, app/demo, contract/network and transaction links, redacted bank evidence, measured timing and anonymized feedback | T61 |
 
@@ -60,4 +61,4 @@ USDC collections and broad merchant onboarding are additions to the original SOW
 
 ## Open decisions before executable planning
 
-See [diagnosis questions](diagnosis-report.md#open-product-decisions). T01, T03, and T04 block fundable mainnet UX. None of the above authorizes new dependencies, contract deployments, production flags, funds movement, or editing the submitted SOW.
+See [diagnosis questions](diagnosis-report.md#open-product-decisions). T01, T03, and T04 block fundable mainnet UX. The merchant MXN-first/full-net requirement and zero application fee target are settled product direction; external cost bearer, rate source and budgets remain open. T05 is provider readiness for a separate on-ramp, not a hidden addition to the current escrow implementation. None of the above authorizes new dependencies, contract deployments, production flags, funds movement, or editing the submitted SOW.

@@ -17,6 +17,8 @@ The product now includes merchant defaults and two collection modes. The grant S
 5. **The lack of a dispute UI does not remove recovery requirements.** Existing Trustless Work recovery may require dispute/resolver actions under the hood. Validate the exact contract path.
 6. **A QR is reusable at the provider.** Local reservation prevents duplicate application funding, but a bank customer can still pay the CoDi QR. Proposed rule: stop the unpaid operator and return customer escrow through signed recovery; uncertain bank debits freeze release/refund for reconciliation.
 7. **Operator liquidity and signing are separate dependencies.** A wallet balance or configured exposure ceiling cannot guarantee bank funds or operator availability.
+8. **Merchant prices are net MXN commitments.** The app calculates USDC; the merchant does not. Target zero COP By fee/markup/swaps and explicitly allocate any protocol/provider/network costs to a payer or subsidy. A 100 MXN sale must not become a 90 MXN bank receipt.
+9. **On-ramp is a separate direction.** Requesting TuCOP Stellar activation is tracked, but fiat-to-USDC onboarding does not imply that the existing USDC-to-MXN manual escrow route runs through TuCOP.
 
 ## Recommended shape and boundaries
 
@@ -43,7 +45,7 @@ These questions are recorded for staged discussion; they are not a request to an
 | Priority | Question | Why it matters |
 | --- | --- | --- |
 | P0 | Which rate source sets MXN-to-USDC quotes, and who absorbs price movement? | Determines pricing service and expiry |
-| P0 | What fees does the customer pay and what net USDC does the operator/merchant receive? | Determines funding and release amounts |
+| P0 | Will the customer pay external fees, or will the pilot subsidize them, and from what budget? | Preserve full merchant MXN proceeds with zero COP By fee; account for escrow/network/provider charges |
 | P0 | Who signs the return of funds when MXN cannot be paid? | Determines resolver configuration and recovery access |
 | P0 | What per-sale and aggregate exposure limits apply to this pilot? | Bounds risk and reservation model |
 | P0 | How long may a funded customer wait before recovery is initiated? | Determines operator deadlines and support flow |
@@ -53,6 +55,8 @@ These questions are recorded for staged discussion; they are not a request to an
 | P1 | Does the SOW need amendment to include the new USDC collection route and setup screen? | Determines delivery commitment within 30 days |
 | P1 | What fees and gas budget are available for testnet qualification and small mainnet trials? | Determines sponsorship and operations readiness |
 | P2 | How long should redacted bank evidence and participant feedback be retained? | Determines privacy and evidence storage policy |
+
+Settled UX direction: always enter and show merchant sale prices in MXN, calculate USDC automatically, preserve merchant net, and target no extra COP By fee/FX markup/swap. Remaining questions are about the actual quote source and external cost funding, not whether to deduct our app fee from the sale.
 
 Engineering will choose minor UI details and local module names after approval. Contract role compatibility, fee semantics, API environments and actual refund support are technical qualification tasks, not assumptions to transfer to the product owner.
 
