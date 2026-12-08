@@ -13,6 +13,8 @@ import {
 const StellarReceivePanel = lazy(() => import("@/components/stellar-receive").then((module) => ({ default: module.StellarReceivePanel })));
 const StellarSpendPanel = lazy(() => import("@/components/stellar-spend").then((module) => ({ default: module.StellarSpendPanel })));
 const SendUsdcPanel = lazy(() => import("@/components/send-usdc-panel").then((module) => ({ default: module.SendUsdcPanel })));
+const StellarCollectPanel = lazy(() => import("@/components/stellar-collect").then((module) => ({ default: module.StellarCollectPanel })));
+import { CollectionClient } from "@/lib/collection-client";
 import { formatUsdcAmount } from "@/lib/format-usdc";
 import { useStellarWallet } from "@/hooks/use-stellar-wallet";
 import { CAVOS_NETWORK } from "@/lib/cavos-config";
@@ -51,6 +53,16 @@ export function StellarHome() {
   const [copyStatus, setCopyStatus] = useState<"idle" | "ok" | "fail">("idle");
   const [refreshing, setRefreshing] = useState(false);
   const [tab, setTab] = useState<HomeTab>("enviar");
+  const [collectionAccess, setCollectionAccess] = useState<{ address: string | null; enabled: boolean }>({ address: null, enabled: false });
+  const collectEnabled = collectionAccess.address === address && collectionAccess.enabled;
+
+  useEffect(() => {
+    if (!address || status !== "ready") return;
+    const client = new CollectionClient(); let active = true;
+    void client.capability().then(value => { if (active) setCollectionAccess({ address, enabled: value.enabled && value.network === CAVOS_NETWORK }); }).catch(() => { if (active) setCollectionAccess({ address, enabled: false }); });
+    return () => { active = false; client.dispose(); };
+  }, [address, status]);
+  useEffect(() => { if (!collectEnabled && tab === "cobrar") setTab("enviar"); }, [collectEnabled, tab]);
 
   useEffect(() => { setCopyStatus("idle"); }, [address]);
 
@@ -279,7 +291,7 @@ export function StellarHome() {
         )}
       </section>
 
-      <HomeTabs active={tab} onChange={setTab} id={tabsBaseId} />
+      <HomeTabs active={tab} onChange={setTab} id={tabsBaseId} collectEnabled={collectEnabled} />
 
       <HomeTabPanel tab="recibir" active={tab} baseId={tabsBaseId}>
         {address && <Suspense fallback={<p className="text-sm text-wallet-muted" role="status">Cargando tu cuenta para recibir…</p>}><StellarReceivePanel key={address} address={address} copyStatus={copyStatus} onCopy={() => void copyAddress()} /></Suspense>}
@@ -292,6 +304,9 @@ export function StellarHome() {
       <HomeTabPanel tab="gastar" active={tab} baseId={tabsBaseId}>
         <Suspense fallback={<p className="text-sm text-wallet-muted" role="status">Cargando pagos bancarios…</p>}><StellarSpendPanel key={address} /></Suspense>
       </HomeTabPanel>
+      {collectEnabled && <HomeTabPanel tab="cobrar" active={tab} baseId={tabsBaseId}>
+        <Suspense fallback={<p className="text-sm text-wallet-muted" role="status">Cargando tu comercio…</p>}><StellarCollectPanel key={address} /></Suspense>
+      </HomeTabPanel>}
     </div>
   );
 }

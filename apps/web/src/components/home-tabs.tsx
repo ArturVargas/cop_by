@@ -2,7 +2,7 @@
 
 import { useId, useRef, type ReactNode } from "react";
 
-export type HomeTab = "recibir" | "enviar" | "gastar";
+export type HomeTab = "recibir" | "enviar" | "gastar" | "cobrar";
 
 const TABS: { id: HomeTab; label: string }[] = [
   { id: "recibir", label: "Recibir" },
@@ -22,17 +22,20 @@ export function HomeTabs({
   active,
   onChange,
   id: idProp,
+  collectEnabled = false,
 }: {
   active: HomeTab;
   onChange: (tab: HomeTab) => void;
   id?: string;
+  collectEnabled?: boolean;
 }) {
   const reactId = useId().replace(/:/g, "");
   const baseId = idProp ?? `home-tabs-${reactId}`;
   const listRef = useRef<HTMLDivElement>(null);
+  const tabs = collectEnabled ? [...TABS, { id: "cobrar" as const, label: "Cobrar" }] : TABS;
 
   const selectIndex = (index: number) => {
-    const next = TABS[(index + TABS.length) % TABS.length];
+    const next = tabs[(index + tabs.length) % tabs.length];
     onChange(next.id);
     window.requestAnimationFrame(() => {
       listRef.current
@@ -46,24 +49,24 @@ export function HomeTabs({
       ref={listRef}
       role="tablist"
       aria-label="Acciones"
-      className="grid grid-cols-3 gap-1 rounded-[8px] border border-wallet-border bg-wallet-card p-1"
+      className={`grid ${collectEnabled ? "grid-cols-4" : "grid-cols-3"} gap-1 rounded-[8px] border border-wallet-border bg-wallet-card p-1`}
       onKeyDown={(event) => {
         if (event.key === "ArrowRight") {
           event.preventDefault();
-          selectIndex(TABS.findIndex((tab) => tab.id === active) + 1);
+          selectIndex(tabs.findIndex((tab) => tab.id === active) + 1);
         } else if (event.key === "ArrowLeft") {
           event.preventDefault();
-          selectIndex(TABS.findIndex((tab) => tab.id === active) - 1);
+          selectIndex(tabs.findIndex((tab) => tab.id === active) - 1);
         } else if (event.key === "Home") {
           event.preventDefault();
           selectIndex(0);
         } else if (event.key === "End") {
           event.preventDefault();
-          selectIndex(TABS.length - 1);
+          selectIndex(tabs.length - 1);
         }
       }}
     >
-      {TABS.map((tab) => {
+      {tabs.map((tab) => {
         const selected = tab.id === active;
         return (
           <button

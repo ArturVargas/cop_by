@@ -56,7 +56,7 @@ function useStellarWalletState() {
   } = useCavos();
 
   const logout=useCallback(()=>logoutWallet(
-    ()=>fetch("/api/wallet-ramp/session",{method:"DELETE",credentials:"same-origin",cache:"no-store",redirect:"error"}),
+    ()=>Promise.allSettled(["/api/wallet-ramp/session","/api/collections/session"].map(path=>fetch(path,{method:"DELETE",credentials:"same-origin",cache:"no-store",redirect:"error",signal:AbortSignal.timeout(5000)}))),
     cavosLogout,
   ),[cavosLogout]);
 

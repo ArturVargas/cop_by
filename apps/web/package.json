@@ -14,6 +14,7 @@
     "test:stellar": "node scripts/test-stellar.mjs",
     "test:collections": "node scripts/test-collections.mjs",
     "test:collections:d1": "node scripts/test-collections-d1.mjs",
+    "test:collections:ui": "node scripts/test-collections-ui.mjs",
     "probe:collection-rate": "node --env-file-if-exists=.env.local scripts/probe-collection-rate.mjs",
     "probe:escrow:testnet": "node --env-file-if-exists=.env.local scripts/probe-codi-escrow-testnet.mjs",
     "test:receipt-export": "node scripts/test-receipt-export.mjs",
