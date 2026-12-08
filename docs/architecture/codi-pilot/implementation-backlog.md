@@ -1,6 +1,6 @@
 # Merchant collections and CoDi — proposed implementation backlog
 
-Date: 2026-12-07. Planning input for design review; not a detailed execution plan or claim that implementation has started. Scope: one invited merchant, one operator, existing COP By wallets; no Pods deployment.
+Date: 2026-12-07. Scope: one invited merchant, one operator, existing COP By wallets; no Pods deployment. Foundation pricing, a simulated prototype and isolated testnet probes are implemented on `feat/codi`; production collections are not. See [qualification results](qualification-report.md) and the [next implementation plan](../../superpowers/plans/2026-12-07-codi-pilot-implementation.md).
 
 ## Epics and dependencies
 
@@ -61,4 +61,4 @@ USDC collections and broad merchant onboarding are additions to the original SOW
 
 ## Open decisions before executable planning
 
-See [diagnosis questions](diagnosis-report.md#open-product-decisions). T01, T03, and T04 block fundable mainnet UX. The merchant MXN-first/full-net requirement, zero application fee target and customer-paid external charges are settled product direction; actual quote source, exact fee/refund calculations and operating limits remain open. T05 is provider readiness for a separate on-ramp, not a hidden addition to the current escrow implementation. None of the above authorizes new dependencies, contract deployments, production flags, funds movement, or editing the submitted SOW.
+See [diagnosis questions](diagnosis-report.md#open-product-decisions). T01–T04 remain partially open and block fundable mainnet UX. CoinGecko reference conversion and preview expiry/rounding are implemented. Self-issued testnet release/recovery succeeded through explicit contract calls; the provider release API, actual Cavos Vault/sponsor and Circle asset remain unqualified. The merchant MXN-first/full-net requirement, zero application fee target and customer-paid external charges are settled product direction; executable operator pricing, exact fee/refund calculations and operating limits remain open. T05 is provider readiness for a separate on-ramp, not a hidden addition to the current escrow implementation. This backlog does not authorize mainnet deployments, production flags, real funds movement or editing the submitted SOW.

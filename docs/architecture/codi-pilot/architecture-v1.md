@@ -86,7 +86,7 @@ Proposed pilot rule: if a different bank payer settles the QR before the assigne
 
 ## Pricing and immutable review
 
-Use integer centavos for MXN and exact seven-decimal USDC quantities, never floating-point money arithmetic. The customer pays applicable external costs as part of the reviewed final total. The application's rounding rule, rate source, actual external fee amounts, operator net proceeds, and expiry must be explicit before live funding; these details remain open. The merchant never supplies the conversion. The existing bank-ramp 1% COP By consumer fee is not adopted for these collections; changing this design does not change the currently deployed bank-ramp pricing.
+Use integer centavos for MXN and exact seven-decimal USDC quantities, never floating-point money arithmetic. The customer pays applicable external costs as part of the reviewed final total. CoinGecko USDC/MXN is the implemented market-reference source: reject observations older than 120 seconds and limit a preview to 60 seconds, bounded by source freshness. Round the principal up to one USDC stroop using exact integer arithmetic. This is a reference preview, not an executable bank quote. The operator's rate commitment, actual external charges, protocol gross-up and recovery terms remain open before live funding. The merchant never supplies the conversion. The existing bank-ramp 1% COP By consumer fee is not adopted for these collections; changing this design does not change the currently deployed bank-ramp pricing.
 
 ### Merchant net amount and zero application fee
 
@@ -136,7 +136,7 @@ Do not create a CoDi QR, escrow, bank payout, or conversion merely to receive US
 | Platform address | Dedicated COP By configuration account | Optional protocol/platform fee destination; exact authority to qualify |
 | Dispute resolver | Not yet selected | Required role/recovery mechanism must be checked even without a dispute UI |
 
-These role assignments are proposals, not verified contract permissions. Confirm same-account role compatibility, exact fee semantics, account trustlines, network, pinned contract version, required signers, and deployment endpoints on testnet first. The pilot has no independent bank-payment adjudication: one operator also controls the participating business.
+The isolated testnet probe demonstrated shared operator service-provider/approver/release-signer roles and a distinct resolver, using a self-issued test token. It did not qualify Circle USDC, the operator's real external signer, Cavos Vault/sponsorship or the production treasury. The provider's release API returned an inconsistent dispute error; explicit SDK contract release and recovery succeeded. See the [qualification report](qualification-report.md) for exact boundaries and evidence. The pilot has no independent bank-payment adjudication: one operator also controls the participating business.
 
 ## Product screens and behavior
 
@@ -231,4 +231,4 @@ Link each pilot order to redacted bank confirmation, exact contract/network, fun
 - [Trustless Work mainnet protocol fee](https://docs.trustlesswork.com/trustless-work/api-rest/introduction), [protocol/platform fee split](https://docs.trustlesswork.com/trustless-work/introduction/technology-overview/escrow-lifecycle/initiation-phase).
 - [TuCOP deposit direction, fees and Stellar/currency support](https://admin.ramp.tucop.xyz/docs/deposits).
 - Existing [`README`](../../../README.md), [`ramp architecture`](../ramp-backend.md), and [`ramp runbook`](../ramp-runbook.md). Some historical docs describe earlier rollout states; use current code and verified runtime evidence.
-- Supporting artifacts: [diagnosis](diagnosis-report.md), [decisions](decision-matrix.md), [backlog](implementation-backlog.md), [Web3 checks](web3-checklist.md), [component checks](component-architecture-checklist.md), [intake](architecture-intake.yaml).
+- Supporting artifacts: [qualification results](qualification-report.md), [screen specification](screens.md), [interactive prototype](preview/prototype.html), [diagnosis](diagnosis-report.md), [decisions](decision-matrix.md), [backlog](implementation-backlog.md), [Web3 checks](web3-checklist.md), [component checks](component-architecture-checklist.md), [intake](architecture-intake.yaml).

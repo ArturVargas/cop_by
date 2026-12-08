@@ -96,8 +96,15 @@ scope:
   explicitly_out_of_scope: [dispute UI, autonomous fiat execution, automatic conversion of bank MXN receipts into USDC]
   reopen_if: [pilot expands beyond one business, automated bank execution becomes available, SOW deliverables change]
 
+foundation_results:
+  reference_source: CoinGecko USDC/MXN; exact integer conversion with seven-decimal ceiling.
+  reference_timing: Source age at most 120 seconds; preview at most 60 seconds bounded by source freshness.
+  escrow: Self-issued testnet token funded, approved, released and recovered; provider release API remains unqualified.
+  signing: Cavos SDK seam exercised with disposable keys; actual Vault, external signer and sponsorship still pending.
+  evidence: qualification-report.md
+
 open_questions:
-  - P0 automatic quote source, exact external fee calculation/rounding, and recovery of incurred fees with customer-paid external charges and zero application fee target.
+  - P0 operator acceptance of reference pricing, exact external fee calculation/gross-up, and recovery of incurred fees with customer-paid external charges and zero application fee target.
   - P0 funded-but-unpaid recovery authority and signed refund path.
   - P0 pilot transaction and aggregate exposure limits.
   - P1 external operator signer and Trustless Work role compatibility.

@@ -1,6 +1,6 @@
 # Web3 architecture checks
 
-Status: design qualification checklist, not a completed audit.
+Status: partial testnet qualification, not a completed audit. See [observed evidence and limits](qualification-report.md). Checked items below apply only to the isolated self-issued test token, not to Circle USDC or mainnet.
 
 | Question | Design answer |
 | --- | --- |
@@ -15,13 +15,13 @@ Status: design qualification checklist, not a completed audit.
 
 ## Before testnet qualification
 
-- [ ] Select pinned Trustless Work version, API environment and actual deployed contract flow.
+- [x] Select pinned Trustless Work version, API environment and actual deployed contract flow for the isolated testnet probe. Provider API release still needs correction/qualification.
 - [ ] Check Circle USDC asset/decimals per network and exact fee/net/gross semantics.
-- [ ] Set the COP By platform-fee target to zero where supported; separately account for Trustless Work's documented mainnet protocol fee without reducing the merchant's promised MXN net.
-- [ ] Verify contract-role compatibility and required signatures for deploy, fund, milestone, approve and release.
+- [x] Deploy the isolated test contract with platform fee zero; record protocol deductions separately. Production gross-up and full merchant-net preservation are still gates below.
+- [x] Verify shared operator role compatibility and required signatures for the isolated deploy/fund/milestone/approve/SDK-release case. Actual external wallet integration remains unchecked.
 - [ ] Verify the operator's external signer and ownership challenge; do not import its secret into the backend.
 - [ ] Demonstrate Cavos Soroban authorization and submission, including the actual gas sponsor path.
-- [ ] Demonstrate signed funded-but-unpaid recovery and identify every required role.
+- [x] Demonstrate signed funded-but-unpaid recovery with an operator dispute action and distinct resolver, through explicit testnet contract calls. Observe net return of 0.997 from 1; do not promise a full gross refund.
 - [ ] Verify wrong asset, destination, role, amount, network, time bounds and changed payload are rejected.
 
 ## Before mainnet pilot

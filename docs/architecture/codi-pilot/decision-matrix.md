@@ -59,7 +59,7 @@ No dispute UI does not mean no recovery role. Select and test the actual protoco
 
 ### ADR-006: MXN-first collections and transparent external costs
 
-The merchant's requested MXN amount is the net commitment, not a gross amount from which app fees are deducted. COP By targets zero collection/platform fee and no FX markup or DEX swap. Automatically quote the USDC equivalent and add applicable external fees to the customer's reviewed final debit. Preserve actual net/gross fee semantics and avoid double-counting fees already included by a provider; sponsored gas is not charged again. Zero app fee does not remove the currently documented 0.3% mainnet Trustless Work protocol fee. Do not silently bill the merchant or assume TuCOP executes the manual route. Status: merchant UX, no-extra-app-fee direction and customer-paid external fees confirmed; FX source and exact charge/refund calculations remain open.
+The merchant's requested MXN amount is the net commitment, not a gross amount from which app fees are deducted. COP By targets zero collection/platform fee and no FX markup or DEX swap. Automatically quote the USDC equivalent and add applicable external fees to the customer's reviewed final debit. Preserve actual net/gross fee semantics and avoid double-counting fees already included by a provider; sponsored gas is not charged again. Zero app fee does not remove the currently documented 0.3% mainnet Trustless Work protocol fee. Do not silently bill the merchant or assume TuCOP executes the manual route. Status: merchant UX, no-extra-app-fee direction and customer-paid external fees confirmed. CoinGecko reference pricing is implemented with a 120-second source-age limit, at most 60-second preview lifetime and seven-decimal ceiling. Operator rate acceptance and exact charge/refund calculations remain open; see [qualification results](qualification-report.md).
 
 ## Deferred or excluded options
 
@@ -75,7 +75,7 @@ The merchant's requested MXN amount is the net commitment, not a gross amount fr
 
 | Priority | Decision | Consequence |
 | --- | --- | --- |
-| P0 | Automatic FX quote source, expiry/rounding, actual charge amounts and incurred-fee refund treatment | Preserves merchant net while determining customer-paid final total with zero app fee |
+| P0 | Operator acceptance of the CoinGecko reference, actual charge amounts and incurred-fee refund treatment | Reference timing/rounding are implemented; an executable quote must preserve merchant net and disclose the final total |
 | P0 | Refund authority and actual protocol recovery | Determines risk of stranded funds |
 | P0 | Limits and operator availability | Determines maximum fiat/USDC exposure |
 | P1 | External signer and account-role compatibility | Determines wallet integration and role transactions |
