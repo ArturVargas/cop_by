@@ -19,7 +19,8 @@ Merchant setup and USDC settlement were added during design. They expand the ear
 | Merchant creates the amount-specific QR; customer scans in COP By | User-confirmed |
 | Merchant can receive USDC or MXN and stores a default preference | User-confirmed |
 | Merchant enters and tracks sales in MXN; the app calculates the USDC equivalent | User-confirmed |
-| Preserve the merchant's full collection amount; target zero COP By collection fee, no COP By FX markup or extra swap | User-confirmed product direction; external cost allocation still open |
+| Preserve the merchant's full collection amount; target zero COP By collection fee, no COP By FX markup or extra swap | User-confirmed product direction |
+| Add applicable external fees to the payer's reviewed final total; do not deduct them from merchant proceeds | User-confirmed; no collection-fee subsidy assumed |
 | Use the existing Cavos wallet infrastructure; use Pey for CoDi account registration and QR generation | User-confirmed direction; live integration untested |
 | One operator manually pays and confirms the banking leg; external operator wallet receives escrow USDC | Previously confirmed for the SOW pilot |
 | Copy the default into an immutable per-order settlement snapshot | Proposed implementation rule |
@@ -85,7 +86,7 @@ Proposed pilot rule: if a different bank payer settles the QR before the assigne
 
 ## Pricing and immutable review
 
-Use integer centavos for MXN and exact seven-decimal USDC quantities, never floating-point money arithmetic. The application's rounding rule, rate source, external cost allocation, operator net proceeds, and expiry must be explicit before live funding; they are open product decisions. The merchant never supplies the conversion. The existing bank-ramp 1% COP By consumer fee is not adopted for these collections; changing this design does not change the currently deployed bank-ramp pricing.
+Use integer centavos for MXN and exact seven-decimal USDC quantities, never floating-point money arithmetic. The customer pays applicable external costs as part of the reviewed final total. The application's rounding rule, rate source, actual external fee amounts, operator net proceeds, and expiry must be explicit before live funding; these details remain open. The merchant never supplies the conversion. The existing bank-ramp 1% COP By consumer fee is not adopted for these collections; changing this design does not change the currently deployed bank-ramp pricing.
 
 ### Merchant net amount and zero application fee
 
@@ -94,13 +95,14 @@ Use integer centavos for MXN and exact seven-decimal USDC quantities, never floa
 - USDC mode transfers the exact reviewed USDC equivalent to the merchant wallet. Gas is separate from merchant proceeds and needs a confirmed sponsor/cost policy.
 - External charges are distinct from the COP By application fee. Trustless Work currently documents a **0.3% mainnet protocol fee**; setting the platform fee to zero does not remove it. Pey and network costs must be checked rather than inferred from the app's fee target.
 - The current manual CoDi/escrow route does not execute through TuCOP, so it does not automatically incur a TuCOP commission. Any later TuCOP-backed route uses that provider's actual quote and fee semantics, without stacking the existing COP By percentage on top.
-- For each external fee, record whether it is paid by the customer or explicitly subsidized by the platform/operator. This allocation is not yet approved. Until set and funded, the route is not fundable; never shift an unknown charge to the merchant or hide it in the FX rate.
-- A quote must separate merchant net MXN / quoted USDC equivalent, external charges by asset, explicit subsidies, and the customer's gross USDC debit. If the payer covers fees, disclose the full total before signature. If the pilot subsidizes them, track the budget and stop offering new quotes when it is exhausted.
+- Applicable external collection fees are paid by the customer and added to the final total before signature. Persist each actual charge and its asset, with the customer as cost bearer; no platform/operator fee subsidy is assumed. Unknown charges block a fundable quote rather than reduce merchant proceeds or become hidden FX markup.
+- A quote must separate merchant net MXN / quoted USDC equivalent, applicable external charges by asset, zero COP By fee, and the customer's gross USDC debit. Fees are included exactly once: when a provider already includes them in a gross quote, display its breakdown without adding them again. Do not invent a fee for a route/provider that is not used or bill a sponsored network fee again. If a cost uses another asset, convert it only through the reviewed pricing rule and identify it; never add unlike monetary units.
+- Show the final total and require fresh acceptance if the quote or charge amounts change before funding. The receipt preserves the same accepted net, fees, and gross total. Define treatment of already incurred external costs in recovery/refunds before mainnet; do not promise their automatic reimbursement.
 - Model actual escrow fee deduction and rounding so the operator's agreed net compensation and the merchant's full MXN receipt are preserved; do not assume multiplying a rate or adding a nominal percentage reproduces protocol/provider fees. Persist inspected charge amounts and exact net/gross quantities.
 
-Example presentation with no invented rate: merchant sees **Collect 100.00 MXN** and **You receive 100.00 MXN**. Customer sees **Purchase: 100.00 MXN**, the automatically calculated USDC equivalent, any external fees or subsidy, **COP By fee: 0**, and the final USDC total. Show a fee line only when it applies to the selected route.
+Example presentation with no invented rate: merchant sees **Collect 100.00 MXN** and **You receive 100.00 MXN**. Customer sees **Purchase: 100.00 MXN**, the automatically calculated USDC equivalent, **External fees**, **COP By fee: 0**, and **Total to pay in USDC** including the applicable fees. Show a fee line only when it applies to the selected route.
 
-A stored review snapshot binds order id, payer, merchant, mode, destination revision, merchant net MXN, merchant equivalent USDC, payer gross USDC debit, external charges and their cost bearer/subsidies, zero application fee, rate/source/time, quote expiry, network, Circle issuer, and escrow roles where relevant. Acceptance reserves the order atomically for one payer. Expired unsigned quotes can be requoted without creating another order. Unknown or confirmed funding keeps the reservation until reconciled, even after a browser session ends.
+A stored review snapshot binds order id, payer, merchant, mode, destination revision, merchant net MXN, merchant equivalent USDC, payer gross USDC debit, applicable external charges and their customer cost bearer, zero application fee, rate/source/time, quote expiry, network, Circle issuer, and escrow roles where relevant. Acceptance reserves the order atomically for one payer. Expired unsigned quotes can be requoted without creating another order. Unknown or confirmed funding keeps the reservation until reconciled, even after a browser session ends.
 
 Requoting is limited to the period before an escrow is created and while no submitted/unknown funding attempt exists. Once an escrow exists, bind the order to that payer and contract: resume the same actions under unchanged valid terms, or close the unfunded collection after canonical reconciliation and issue a new collection if terms expire. Never create a replacement escrow under the same order. Historical contracts/attempts remain indexed; a later deposit into a closed order is a recovery event, not automatic payment for a replacement sale. Neither a new quote nor an empty balance at one instant proves an old contract can never receive funds.
 
@@ -144,7 +146,7 @@ These role assignments are proposals, not verified contract permissions. Confirm
 | Business settings | Show default and bank readiness; change preference for future collections | Explain that issued collections keep their original mode |
 | Collect | Enter MXN amount and concept; show exact merchant net MXN and selected default; app calculates secondary USDC equivalent | No manual USDC conversion; reject unsupported amounts and unallocated fees; preserve same order on retry |
 | Scan / import QR | Read a known merchant collection using camera or uploaded image | Denied camera permission has an image-upload fallback; unsupported or altered QR gives a clear error |
-| Review payment | Merchant net MXN, automatic USDC equivalent, external charges/subsidies, zero COP By fee, gross USDC total, expiry and signing action | Expired quote requires fresh review; already claimed/paid order cannot be funded again; no merchant-net deductions |
+| Review payment | Merchant net MXN, automatic USDC equivalent, itemized customer-paid external charges, zero COP By fee, final gross USDC total, expiry and signing action | Expired or changed quote requires fresh review; already claimed/paid order cannot be funded again; no merchant-net deductions or double-counted fees |
 | Payment progress / receipt | Immediate signing/submitting feedback, then route-specific confirmed facts | Bank paid and escrow released are distinct; reopening resumes existing order |
 | Merchant collections | Sale list with pending, paid and recovery states, linked to one receipt | Unfunded drafts may expire; funded exceptions remain visible |
 | Operator settlements | Assigned funded orders, original CoDi QR, manual confirmation and remaining escrow actions | Unknown bank outcome stops another payment; failed release resumes chain work only |
@@ -176,7 +178,7 @@ Only unfunded orders may end as cancelled/expired without recovery. A funded ord
 | `merchant_bank_account` | merchant id, encrypted legal/bank data, provider id, activation state, revision |
 | `collection_order` | id, merchant id, immutable settlement mode/destination revision, MXN centavos, status/version, expiry, opaque public reference |
 | `collection_qr` | order id, kind COPBY/CODI, encrypted payload, digest, provider QR id, expiry |
-| `settlement_attempt` | order/payer, idempotency key, review snapshot, merchant net amounts, payer gross debit, external fee assets/cost bearers/subsidies, rate source/expiry, funding plan, role snapshot, provider/contract ids, observed facts |
+| `settlement_attempt` | order/payer, idempotency key, review snapshot, merchant net amounts, payer gross debit, applicable external fee amounts/assets and customer cost bearer, rate source/expiry, funding plan, role snapshot, provider/contract ids, observed facts |
 | `bank_payment_observation` | order/account/QR linkage, unique provider transaction id, exact amount/time, source manual/provider, redacted evidence reference |
 | `collection_audit` | actor, action, order/revision, prior and resulting facts, timestamp; append-only |
 

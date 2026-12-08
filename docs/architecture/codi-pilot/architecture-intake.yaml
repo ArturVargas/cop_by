@@ -53,7 +53,8 @@ functional_requirements:
   - Merchant prices and enters every sale in MXN; the app calculates and displays the USDC equivalent automatically.
   - MXN settlement preserves the requested merchant net amount; 100 MXN collected means 100 MXN received.
   - Target zero COP By collection fee, FX markup, and escrow platform fee; no extra DEX swap.
-  - External protocol/provider/network fees require an explicit payer or subsidy and cannot silently reduce merchant proceeds.
+  - Applicable external protocol/provider/network fees are included once in the customer-reviewed final total and never deducted from merchant proceeds.
+  - Changed quotes or fees require fresh acceptance; no unapproved fee subsidy or duplicate sponsored-gas charge.
   - The merchant selects a default during setup; no platform default is assumed.
   - Settlement mode, destination, amounts, fees, and revisions are snapshots on each order.
   - MXN collection requires a merchant-owned Pey bank account with ACTIVE status.
@@ -96,7 +97,7 @@ scope:
   reopen_if: [pilot expands beyond one business, automated bank execution becomes available, SOW deliverables change]
 
 open_questions:
-  - P0 automatic quote source, rounding, and external fee payer/subsidy policy with zero application fee target.
+  - P0 automatic quote source, exact external fee calculation/rounding, and recovery of incurred fees with customer-paid external charges and zero application fee target.
   - P0 funded-but-unpaid recovery authority and signed refund path.
   - P0 pilot transaction and aggregate exposure limits.
   - P1 external operator signer and Trustless Work role compatibility.

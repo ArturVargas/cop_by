@@ -27,7 +27,8 @@ Status: design qualification checklist, not a completed audit.
 ## Before mainnet pilot
 
 - [ ] Product-approved rate, fee, exposure and deadline policy.
-- [ ] Automatic MXN-to-USDC quoting with no merchant calculation, no application markup/swap, and explicit external fee bearer or funded subsidy.
+- [ ] Automatic MXN-to-USDC quoting with no merchant calculation, no application markup/swap, and itemized applicable external fees included once in the customer's accepted final total.
+- [ ] Exact protocol/provider net/gross fee arithmetic, no duplicate sponsored-gas charge, changed-quote reacceptance and incurred-fee recovery terms verified.
 - [ ] Correct ACTIVE merchant CoDi account and consent/ownership check.
 - [ ] Correct external operator receiver and USDC trustline; sufficient fiat liquidity.
 - [ ] Operator/resolver availability and tested recovery runbook.

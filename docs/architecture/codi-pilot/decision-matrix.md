@@ -21,7 +21,8 @@ Status: draft, 2026-12-07. Confirmed requirements and proposed engineering choic
 | Merchant receives USDC or MXN | User | Settlement mode is a first-class field |
 | Merchant preference is a default | User | Store merchant setting; copy into new collection |
 | Merchant prices in MXN; conversion is automatic in the app | User | No merchant USDC amount input or manual FX calculation |
-| Protect merchant net; target zero COP By fee, spread and extra swaps | User direction | Track exact net/gross and explicit external fee payers/subsidies |
+| Protect merchant net; target zero COP By fee, spread and extra swaps | User direction | Track exact net/gross |
+| Add applicable external fees to the customer's final total | User | Customer accepts itemized charges before signing; no merchant deduction or assumed subsidy |
 | Operator uses separate external wallet | User/SOW | Separate signer and receiver configuration from Cavos merchant wallet |
 | Manual banking confirmation; no dispute UI | User/SOW | Human evidence source, still require funded recovery procedure |
 | Pods stays on its own branch, not deployed | User | No dependency of this feature on Pods |
@@ -58,7 +59,7 @@ No dispute UI does not mean no recovery role. Select and test the actual protoco
 
 ### ADR-006: MXN-first collections and transparent external costs
 
-The merchant's requested MXN amount is the net commitment, not a gross amount from which app fees are deducted. COP By targets zero collection/platform fee and no FX markup or DEX swap. Automatically quote the USDC equivalent and show the customer's full debit. External charges require an explicit customer-pays or subsidy policy; zero app fee does not remove the currently documented 0.3% mainnet Trustless Work protocol fee. Do not silently bill the merchant or assume TuCOP executes the manual route. Status: merchant UX and no-extra-app-fee direction confirmed; external cost allocation/source of FX open.
+The merchant's requested MXN amount is the net commitment, not a gross amount from which app fees are deducted. COP By targets zero collection/platform fee and no FX markup or DEX swap. Automatically quote the USDC equivalent and add applicable external fees to the customer's reviewed final debit. Preserve actual net/gross fee semantics and avoid double-counting fees already included by a provider; sponsored gas is not charged again. Zero app fee does not remove the currently documented 0.3% mainnet Trustless Work protocol fee. Do not silently bill the merchant or assume TuCOP executes the manual route. Status: merchant UX, no-extra-app-fee direction and customer-paid external fees confirmed; FX source and exact charge/refund calculations remain open.
 
 ## Deferred or excluded options
 
@@ -74,7 +75,7 @@ The merchant's requested MXN amount is the net commitment, not a gross amount fr
 
 | Priority | Decision | Consequence |
 | --- | --- | --- |
-| P0 | Automatic FX quote source, expiry/rounding, external cost bearer and subsidy budget | Preserves merchant net while determining exact signed amounts with zero app fee |
+| P0 | Automatic FX quote source, expiry/rounding, actual charge amounts and incurred-fee refund treatment | Preserves merchant net while determining customer-paid final total with zero app fee |
 | P0 | Refund authority and actual protocol recovery | Determines risk of stranded funds |
 | P0 | Limits and operator availability | Determines maximum fiat/USDC exposure |
 | P1 | External signer and account-role compatibility | Determines wallet integration and role transactions |

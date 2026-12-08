@@ -35,8 +35,8 @@ apps/web/migrations/d1/            # additive schema after approval
 - [ ] Complete QR hash/ownership mapping is checked; arbitrary external QR ids cannot select another order.
 - [ ] Unknown action results remain resumable and cannot create another payment/escrow.
 - [ ] Default/preference updates leave issued orders and accepted price terms unchanged.
-- [ ] MXN-only merchant entry; app-calculated USDC equivalent and exact merchant net are distinct from payer gross and external charges/subsidies.
-- [ ] No COP By collection fee, FX markup or extra DEX swap is inherited from existing bank-ramp configuration; external cost allocation is explicit.
+- [ ] MXN-only merchant entry; app-calculated USDC equivalent and exact merchant net are distinct from payer gross and itemized customer-paid external charges.
+- [ ] No COP By collection fee, FX markup or extra DEX swap is inherited from existing bank-ramp configuration; applicable fees enter the accepted payer total once, without duplicate provider/sponsored-gas charges.
 - [ ] Bank observation provenance is retained independently of manual confirmation and chain settlement.
 - [ ] Funded orders survive reload/logout, QR expiry and service interruptions.
 - [ ] New collection data stays separate from ramp provider operation semantics.
