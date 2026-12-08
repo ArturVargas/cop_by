@@ -15,7 +15,7 @@ function object(value: unknown): Record<string,unknown> {
 function text(value: unknown, max: number) { return typeof value==="string" && !!value.trim() && value.length<=max && !/[\u0000-\u001f\u007f]/.test(value); }
 export function parseBankInput(input: unknown): BankInput {
   const b=object(input);
-  if (Object.keys(b).some(key=>!["alias","name","clabe","entity","taxId"].includes(key)) || !text(b.alias,255) || !text(b.name,255) || typeof b.clabe!=="string" || b.clabe.length>64 || !isValidClabe(b.clabe) || !["BUSINESS","PERSON"].includes(String(b.entity))) throw new RampError("INVALID_BANK_ACCOUNT","Revisa el titular, la CLABE y el tipo de cuenta.");
+  if (Object.keys(b).some(key=>!["alias","name","clabe","entity","taxId"].includes(key)) || !text(b.alias,255) || !text(b.name,255) || typeof b.clabe!=="string" || b.clabe.length>64 || !isValidClabe(b.clabe) || typeof b.entity!=="string" || !["BUSINESS","PERSON"].includes(b.entity)) throw new RampError("INVALID_BANK_ACCOUNT","Revisa el titular, la CLABE y el tipo de cuenta.");
   if (b.taxId!==undefined && typeof b.taxId!=="string") throw new RampError("INVALID_RFC","Revisa el RFC del titular.");
   const taxId=(b.taxId as string|undefined)?.trim().toUpperCase();
   if (taxId && (taxId.length!==(b.entity==="BUSINESS"?12:13) || !/^[A-ZÑ&]{3,4}\d{6}[A-Z\d]{3}$/.test(taxId))) throw new RampError("INVALID_RFC","Revisa el RFC del titular.");
@@ -23,8 +23,14 @@ export function parseBankInput(input: unknown): BankInput {
 }
 function bankResult(value: unknown): BankResult {
   const b=object(value);
-  if (typeof b.id!=="string" || !/^[0-9A-HJKMNP-TV-Z]{26}$/.test(b.id) || !["PENDING","PROCESSING","ACTIVE","ERROR"].includes(String(b.codiStatus))) throw new RampError("PEY_INVALID_RESPONSE","No pudimos verificar el estado de la cuenta CoDi.",502);
+  if (typeof b.id!=="string" || !/^[0-9A-HJKMNP-TV-Z]{26}$/.test(b.id) || typeof b.codiStatus!=="string" || !["PENDING","PROCESSING","ACTIVE","ERROR"].includes(b.codiStatus)) throw new RampError("PEY_INVALID_RESPONSE","No pudimos verificar el estado de la cuenta CoDi.",502);
   return {id:b.id,codiStatus:b.codiStatus as BankStatus};
+}
+export function peyMxnAmount(cents: string) {
+  if (!/^\d{1,16}$/.test(cents) || BigInt(cents)<=0n) throw new RampError("INVALID_AMOUNT","El monto supera la precisión admitida por Pey.");
+  const amount=Number(unitsToAmount(BigInt(cents),2));
+  if (!Number.isSafeInteger(Number(cents)) || amountToUnits(String(amount),2)!==BigInt(cents)) throw new RampError("INVALID_AMOUNT","El monto supera la precisión admitida por Pey.");
+  return amount;
 }
 export class PeyClient {
   constructor(private readonly config: Config) {}
@@ -57,8 +63,7 @@ export class PeyClient {
   }
   async createQr(input: {bankAccountId:string;mxnCents:string;concept:string;expiration:number;orderId:string}): Promise<{id:string;qrString:string}> {
     if (!/^[0-9A-HJKMNP-TV-Z]{26}$/.test(input.bankAccountId) || !/^\d{1,16}$/.test(input.mxnCents) || BigInt(input.mxnCents)<=0n || !text(input.concept,40) || !Number.isSafeInteger(input.expiration) || input.expiration<360 || !text(input.orderId,100)) throw new RampError("INVALID_CODI_QR","Revisa el monto, concepto y vigencia del cobro CoDi.");
-    const amount=Number(unitsToAmount(BigInt(input.mxnCents),2));
-    if (!Number.isSafeInteger(Number(input.mxnCents)) || amountToUnits(String(amount),2)!==BigInt(input.mxnCents)) throw new RampError("INVALID_AMOUNT","El monto supera la precisión admitida por Pey.");
+    const amount=peyMxnAmount(input.mxnCents);
     const b=object(await this.request("/codi/qr",{amount,concept:input.concept,expiration:input.expiration,generateImage:false,bankAccountId:input.bankAccountId,metadata:{orderId:input.orderId}}));
     if (!text(b.id,128) || typeof b.qrString!=="string" || !b.qrString || Buffer.byteLength(b.qrString)>8192) throw new RampError("PEY_INVALID_RESPONSE","No pudimos verificar el QR de CoDi.",502);
     return {id:b.id as string,qrString:b.qrString};

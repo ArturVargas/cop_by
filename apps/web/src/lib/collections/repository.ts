@@ -97,10 +97,13 @@ export class D1CollectionRepository {
     const row=await this.db.prepare("SELECT * FROM collection_qrs WHERE digest=?1 AND state='ready'").bind(digest).first();
     return row?this.qrRow(row):null;
   }
-  async insertQr(value: CollectionQr) {
+  async insertQr(value: CollectionQr, order: CollectionOrder, now: number) {
     return !!await this.db.prepare(`INSERT INTO collection_qrs(id,order_id,owner_id,state,digest,provider_id,version,encrypted_data,updated_at)
-      VALUES(?1,?2,?3,'creating',NULL,NULL,0,?4,?5) ON CONFLICT(order_id) DO NOTHING RETURNING id`)
-      .bind(value.id,value.orderId,value.owner,this.codec.encrypt(value,`collection-qr:${value.owner}`,value.id),value.updatedAt).first();
+      SELECT ?1,?2,?3,'creating',NULL,NULL,0,?4,?5 FROM collection_orders
+      WHERE id=?2 AND owner_id=?3 AND state IN ('open','reserved') AND expires_at>?5
+        AND (mode='USDC' OR (expires_at>=?6 AND EXISTS(SELECT 1 FROM collection_bank_accounts WHERE id=?7 AND owner_id=?3 AND state='registered' AND codi_status='ACTIVE' AND checked_at>=?8 AND checked_at<=?9)))
+      ON CONFLICT(order_id) DO NOTHING RETURNING id`)
+      .bind(value.id,value.orderId,value.owner,this.codec.encrypt(value,`collection-qr:${value.owner}`,value.id),now,now+360_000,order.destination.kind==="codi"?order.destination.bankAccountId:null,now-60_000,now+5000).first();
   }
   async saveQr(value: CollectionQr, expected: number) {
     return !!await this.db.prepare(`UPDATE collection_qrs SET state=?1,digest=?2,provider_id=?3,version=?4,encrypted_data=?5,updated_at=?6 WHERE id=?7 AND owner_id=?8 AND version=?9 RETURNING id`)

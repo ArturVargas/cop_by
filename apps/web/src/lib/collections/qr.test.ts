@@ -89,3 +89,75 @@ test("disabled Pey does not lock bank registration and an uncertain QR is not re
     assert.equal(qrCalls,1);
   }finally{fixture.close();}
 });
+
+test("canonical identity mismatch invalidates previously ACTIVE bank readiness",async()=>{
+  const fixture=collectionSqlite(),codec=new RampCodec(Buffer.alloc(32,28).toString("base64"));
+  const repo=new D1CollectionRepository(fixture.db,codec),service=new CollectionService(repo,codec);
+  const owner={address:Keypair.random().publicKey(),network:"testnet" as const};
+  let mismatch=false,posts=0;
+  const pey=new PeyClient({enabled:true,apiKey:"test-secret",fetch:async(url)=>{
+    if(String(url).endsWith("/bank-account"))return Response.json({id:providerId,codiStatus:"PENDING"});
+    if(String(url).includes("bank-account/"))return Response.json({...bank,name:mismatch?"Unexpected holder":bank.name,id:providerId,codiStatus:"ACTIVE"});
+    posts++;return Response.json({id:"MISMATCH-QR",qrString:"mismatch-qr"},{status:201});
+  }});
+  const qr=new CollectionQrService(repo,service,codec,pey);
+  try{
+    await service.createMerchant(owner,{name:"Local",defaultMode:"MXN"});await qr.registerBank(owner,bank);await qr.refreshBank(owner);
+    const order=await service.createOrder(owner,"mismatch-bank-order",{mxnAmount:"100",concept:"Venta",expiresInMinutes:15});
+    mismatch=true;
+    await assert.rejects(()=>qr.refreshBank(owner),{code:"PEY_BANK_MISMATCH"});
+    await assert.rejects(()=>service.createOrder(owner,"blocked-mismatch-order",{mxnAmount:"100",concept:"Venta",expiresInMinutes:15}),{code:"BANK_ACCOUNT_NOT_READY"});
+    await assert.rejects(()=>qr.issue(owner,order.id),{code:"BANK_ACCOUNT_NOT_READY"});
+    assert.equal(posts,0);
+    mismatch=false;await qr.refreshBank(owner);
+    assert.equal((await qr.issue(owner,order.id)).state,"ready");
+  }finally{fixture.close();}
+});
+
+test("closed orders suppress in-flight QR output and cannot reserve a new provider creation",async()=>{
+  const fixture=collectionSqlite(),codec=new RampCodec(Buffer.alloc(32,29).toString("base64"));
+  const repo=new D1CollectionRepository(fixture.db,codec),service=new CollectionService(repo,codec);
+  const owner={address:Keypair.random().publicKey(),network:"testnet" as const};
+  let orderId="", posts=0;
+  const pey=new PeyClient({enabled:true,apiKey:"test-secret",fetch:async(url)=>{
+    if(String(url).endsWith("/bank-account"))return Response.json({id:providerId,codiStatus:"PENDING"});
+    if(String(url).includes("bank-account/"))return Response.json({...bank,id:providerId,codiStatus:"ACTIVE"});
+    posts++;await repo.closeUnfunded(orderId,0,"cancelled",Date.now());
+    return Response.json({id:"CLOSED-QR",qrString:"closed-order-qr"},{status:201});
+  }});
+  const qr=new CollectionQrService(repo,service,codec,pey);
+  try{
+    await service.createMerchant(owner,{name:"Local",defaultMode:"MXN"});await qr.registerBank(owner,bank);await qr.refreshBank(owner);
+    const first=await service.createOrder(owner,"closing-in-flight",{mxnAmount:"100",concept:"Venta",expiresInMinutes:15});orderId=first.id;
+    const result=await qr.issue(owner,first.id);
+    assert.equal(result.payload,null);assert.equal(result.shareable,false);assert.equal(posts,1);
+    assert.equal((await qr.read(owner,first.id))!.payload,null);
+    assert.equal((await repo.qr(first.id))!.payload,"closed-order-qr"); // Keep provider outcome for reconciliation.
+    const second=await service.createOrder(owner,"closing-before-reserve",{mxnAmount:"100",concept:"Venta",expiresInMinutes:15});
+    const insert=repo.insertQr.bind(repo);
+    repo.insertQr=async (...args:Parameters<typeof insert>)=>{await repo.closeUnfunded(second.id,0,"cancelled",Date.now());return insert(...args);};
+    await assert.rejects(()=>qr.issue(owner,second.id),{code:"COLLECTION_EXPIRED"});
+    assert.equal(posts,1);
+    const third=await service.createOrder(owner,"bank-changed-before-reserve",{mxnAmount:"100",concept:"Venta",expiresInMinutes:15});
+    repo.insertQr=async (...args:Parameters<typeof insert>)=>{
+      const account=(await qr.bank(owner))!;
+      await repo.saveBank({...account,codiStatus:"ERROR",version:account.version+1},account.version);
+      return insert(...args);
+    };
+    await assert.rejects(()=>qr.issue(owner,third.id),{code:"BANK_ACCOUNT_NOT_READY"});
+    assert.equal(posts,1);
+  }finally{fixture.close();}
+});
+
+test("MXN order preflight rejects amounts and lifetimes that cannot produce a usable Pey QR",async()=>{
+  const fixture=collectionSqlite(),codec=new RampCodec(Buffer.alloc(32,30).toString("base64"));
+  const repo=new D1CollectionRepository(fixture.db,codec),service=new CollectionService(repo,codec);
+  const owner={address:Keypair.random().publicKey(),network:"testnet" as const};
+  const qr=new CollectionQrService(repo,service,codec,new PeyClient({enabled:true,apiKey:"test-secret",fetch:async(url)=>Response.json(String(url).endsWith("/bank-account")?{id:providerId,codiStatus:"PENDING"}:{...bank,id:providerId,codiStatus:"ACTIVE"})}));
+  try{
+    await service.createMerchant(owner,{name:"Local",defaultMode:"MXN"});await qr.registerBank(owner,bank);await qr.refreshBank(owner);
+    await assert.rejects(()=>service.createOrder(owner,"too-short-order",{mxnAmount:"100",concept:"Venta",expiresInMinutes:6}),{code:"INVALID_CODI_QR"});
+    await assert.rejects(()=>service.createOrder(owner,"too-large-order",{mxnAmount:"100000000000000",concept:"Venta",expiresInMinutes:15}),{code:"INVALID_AMOUNT"});
+    assert.equal((await service.orders(owner)).length,0);
+  }finally{fixture.close();}
+});

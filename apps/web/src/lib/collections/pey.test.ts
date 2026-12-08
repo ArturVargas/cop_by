@@ -18,6 +18,7 @@ test("Pey bank registration validates CLABE and omits blank optional RFC", async
   assert.throws(()=>parseBankInput({...bank,clabe:"032180000118359718"}));
   assert.throws(()=>parseBankInput({...bank,taxId:"123"}));
   assert.throws(()=>parseBankInput({...bank,owner:"someone-else"}));
+  assert.throws(()=>parseBankInput({...bank,entity:["BUSINESS"]}));
 });
 
 test("Pey QR pins the merchant bank account, exact centavos, expiry and opaque order metadata", async () => {

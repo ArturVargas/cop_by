@@ -5,6 +5,7 @@ import { amountToUnits, validateIdempotencyKey } from "../ramp/domain";
 import type { RampCodec } from "../ramp/codec";
 import type { CollectionIdentity, Merchant, CollectionOrder, CollectionDestination } from "./types";
 import type { D1CollectionRepository } from "./repository";
+import { peyMxnAmount } from "./pey/client";
 
 export function collectionOwner(identity: CollectionIdentity) {
   if (!identity || !StrKey.isValidEd25519PublicKey(identity.address) || !["testnet","mainnet"].includes(identity.network)) throw new RampError("INVALID_WALLET", "Confirma tu cuenta Stellar.");
@@ -47,7 +48,9 @@ export class CollectionService {
     if (merchant.defaultMode === "MXN") {
       const bank=await this.repository.bank(owner);
       if (!bank || bank.state!=="registered" || bank.codiStatus!=="ACTIVE" || bank.checkedAt===null || bank.checkedAt<now-60_000 || bank.checkedAt>now+5000) throw new RampError("BANK_ACCOUNT_NOT_READY", "Actualiza y activa la cuenta del comercio en CoDi antes de cobrar en pesos.", 409);
-      if (input.expiresInMinutes<6 || input.concept.trim().length>40) throw new RampError("INVALID_CODI_QR","CoDi requiere un concepto de hasta 40 caracteres y al menos 6 minutos de vigencia.");
+      // Reserve one minute to issue a QR with Pey's minimum 360-second expiration.
+      if (input.expiresInMinutes<7 || input.concept.trim().length>40) throw new RampError("INVALID_CODI_QR","Usa un concepto de hasta 40 caracteres y al menos 7 minutos para crear el cobro CoDi.");
+      peyMxnAmount(cents.toString());
       destination={kind:"codi",bankAccountId:bank.id,revision:0};
     }
     const terms = { merchantId: merchant.id, merchantName: merchant.name, merchantVersion: merchant.version, owner, network: identity.network, mode: merchant.defaultMode, destination, mxnCents: cents.toString(), concept: input.concept.trim(), createdAt: now, expiresAt: now + input.expiresInMinutes * 60_000 };

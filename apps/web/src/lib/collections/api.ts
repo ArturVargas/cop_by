@@ -21,8 +21,8 @@ export function collectionView(value: CollectionOrder) {
 function bankView(value: CollectionBank | null) {
   return value && {id:value.id,alias:value.input.alias,name:value.input.name,clabeLast4:value.input.clabe.slice(-4),state:value.state,codiStatus:value.codiStatus,checkedAt:value.checkedAt,version:value.version};
 }
-function qrView(value: CollectionQr | null) {
-  return value && {orderId:value.orderId,state:value.state,payload:value.state==="ready"?value.payload:null};
+function qrView(value: (CollectionQr & {shareable:boolean}) | null) {
+  return value && {orderId:value.orderId,state:value.state,payload:value.shareable?value.payload:null,shareable:value.shareable};
 }
 export async function handleCollectionRequest(request: Request, path: string[], options: Options = {}): Promise<Response> {
   try {
@@ -100,7 +100,7 @@ export async function handleCollectionRequest(request: Request, path: string[], 
       const order=await service.order(identity,path[1]);
       if (path.length===2 && request.method==="GET") return response(collectionView(order));
       if (path.length===3 && path[2]==="qr") {
-        if (request.method==="GET") return response(qrView(await service.repository.qr(order.id)));
+        if (request.method==="GET") return response(qrView(await runtime.qr.read(identity,order.id)));
         if (request.method==="POST") { only(await json(request),[]); return response(qrView(await runtime.qr.issue(identity,order.id)),201); }
       }
       if (path.length===3 && ["accept","prepare","funding"].includes(path[2]) && request.method==="POST") fail("FUNDING_NOT_QUALIFIED","Todavía estamos validando la firma, las comisiones y la recuperación del escrow.",503);
