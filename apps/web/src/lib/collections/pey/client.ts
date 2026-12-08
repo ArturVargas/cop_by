@@ -48,7 +48,7 @@ export class PeyClient {
     catch { throw new RampError("PEY_INVALID_RESPONSE","Pey devolvió una respuesta que no pudimos verificar.",502); }
     if (!response.ok) {
       const error=data.error && typeof data.error==="object" ? data.error as Record<string,unknown> : {};
-      const id=typeof error.requestId==="string" && /^[\w-]{1,128}$/.test(error.requestId) ? ` Referencia: ${error.requestId}.` : "";
+      const id=typeof error.requestId==="string" && /^[A-Za-z\d_+/=-]{1,128}$/.test(error.requestId) ? ` Referencia: ${error.requestId}.` : "";
       throw new RampError(response.status===400||response.status===401||response.status===403||response.status===404?"PEY_REQUEST_REJECTED":"PEY_RESULT_UNKNOWN",`Pey no pudo completar la solicitud.${id}`,response.status>=500?502:422);
     }
     return data;
@@ -61,10 +61,11 @@ export class PeyClient {
     try { return {...parseBankInput({alias:b.alias,name:b.name,clabe:b.clabe,entity:b.entity,...(b.taxId===undefined?{}:{taxId:b.taxId})}),...result}; }
     catch { throw new RampError("PEY_INVALID_RESPONSE","No pudimos verificar los datos de la cuenta CoDi.",502); }
   }
-  async createQr(input: {bankAccountId:string;mxnCents:string;concept:string;expiration:number;orderId:string}): Promise<{id:string;qrString:string}> {
-    if (!/^[0-9A-HJKMNP-TV-Z]{26}$/.test(input.bankAccountId) || !/^\d{1,16}$/.test(input.mxnCents) || BigInt(input.mxnCents)<=0n || !text(input.concept,40) || !Number.isSafeInteger(input.expiration) || input.expiration<360 || !text(input.orderId,100)) throw new RampError("INVALID_CODI_QR","Revisa el monto, concepto y vigencia del cobro CoDi.");
+  // Omission is supported by Pey for its API-key-linked account; merchant orders always pass an explicit verified account.
+  async createQr(input: {bankAccountId?:string;mxnCents:string;concept:string;expiration:number;orderId:string}): Promise<{id:string;qrString:string}> {
+    if (input.bankAccountId!==undefined && (typeof input.bankAccountId!=="string" || !/^[0-9A-HJKMNP-TV-Z]{26}$/.test(input.bankAccountId)) || typeof input.mxnCents!=="string" || !/^\d{1,16}$/.test(input.mxnCents) || BigInt(input.mxnCents)<=0n || !text(input.concept,40) || !Number.isSafeInteger(input.expiration) || input.expiration<360 || !text(input.orderId,100)) throw new RampError("INVALID_CODI_QR","Revisa el monto, concepto y vigencia del cobro CoDi.");
     const amount=peyMxnAmount(input.mxnCents);
-    const b=object(await this.request("/codi/qr",{amount,concept:input.concept,expiration:input.expiration,generateImage:false,bankAccountId:input.bankAccountId,metadata:{orderId:input.orderId}}));
+    const b=object(await this.request("/codi/qr",{amount,concept:input.concept,expiration:input.expiration,generateImage:false,...(input.bankAccountId===undefined?{}:{bankAccountId:input.bankAccountId}),metadata:{orderId:input.orderId}}));
     if (!text(b.id,128) || typeof b.qrString!=="string" || !b.qrString || Buffer.byteLength(b.qrString)>8192) throw new RampError("PEY_INVALID_RESPONSE","No pudimos verificar el QR de CoDi.",502);
     return {id:b.id as string,qrString:b.qrString};
   }

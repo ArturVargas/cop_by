@@ -35,15 +35,25 @@ test("Pey QR pins the merchant bank account, exact centavos, expiry and opaque o
 
 test("Pey rejects redirects, invalid responses and provider errors without leaking bank data", async () => {
   const calls: RequestInit[]=[];
-  const client=new PeyClient({enabled:true,apiKey:"private-test-key",fetch:async (_,init)=>{calls.push(init!);return Response.json({error:{message:bank.clabe,requestId:"req-test-123"}},{status:400});}});
+  const client=new PeyClient({enabled:true,apiKey:"private-test-key",fetch:async (_,init)=>{calls.push(init!);return Response.json({error:{message:bank.clabe,requestId:"req/test+123="}},{status:400});}});
   await assert.rejects(()=>client.registerBank(bank),error=>{
     assert.equal((error as {code:string}).code,"PEY_REQUEST_REJECTED");
     assert.ok(!String(error).includes(bank.clabe));
-    assert.ok(String(error).includes("req-test-123"));return true;
+    assert.ok(String(error).includes("req/test+123="));return true;
   });
   assert.equal(calls[0].redirect,"error");
   const invalid=new PeyClient({enabled:true,apiKey:"private-test-key",fetch:async()=>Response.json({id,codiStatus:"READY"})});
   await assert.rejects(()=>invalid.registerBank(bank),{code:"PEY_INVALID_RESPONSE"});
   const disabled=new PeyClient({enabled:false,apiKey:"private-test-key",fetch:async()=>{throw Error("must not call");}});
   await assert.rejects(()=>disabled.registerBank(bank),{code:"PEY_DISABLED"});
+});
+
+test("Pey can issue a diagnostic QR to the API-key-linked default account without bankAccountId",async()=>{
+  const client=new PeyClient({enabled:true,apiKey:"test-secret",fetch:async(_,init)=>{
+    const body=JSON.parse(String(init!.body));
+    assert.equal(Object.prototype.hasOwnProperty.call(body,"bankAccountId"),false);
+    assert.equal(body.amount,1);
+    return Response.json({id:"DEFAULT-QR",qrString:"default-account-test-qr"},{status:201});
+  }});
+  assert.equal((await client.createQr({mxnCents:"100",concept:"Prueba COP By",expiration:600,orderId:"qualification-test"})).id,"DEFAULT-QR");
 });
