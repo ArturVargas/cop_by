@@ -28,3 +28,21 @@ Successful evidence is a real Cavos proof accepted by the API, an owned merchant
 If login rejects the local callback, check the Cavos app's allowed web origin `http://localhost:3000` and callback `http://localhost:3000/`. If a later step fails, report the step, visible message and API `error.code`; do not share authentication headers, signed messages or private keys.
 
 The dev server must remain running for this test. After restarting it, use the same ignored local configuration and database state. No deployment is part of this check.
+
+## Follow-up: MXN / live Pey registration and QR
+
+The user confirmed Cavos login succeeded with the dedicated test App ID and reached **Cobrar**. They selected MXN settlement and submitted bank details, receiving `PEY_DISABLED`. This was the expected access-check configuration: `assertConfigured()` runs before any bank registration request or local bank-attempt insertion.
+
+The user chose to complete the original **USDC en mi wallet** access check first. A temporary local change to enable Pey was reverted before restarting the server. `PEY_COLLECTIONS_ENABLED` remains false; no provider registration or QR request was executed by this preparation, and USDC funding remains disabled. The following steps are for a later, separately enabled bank/QR check; Pey uses its real API even while the wallet is on Stellar testnet.
+
+1. Reload the local page, return to **Cobrar**, and select **MXN en mi cuenta** in the merchant settings if necessary.
+2. Submit the receiving account details once. Inspect the resulting account state before repeating a request.
+3. Use the account status refresh control. A bank must have a verified `ACTIVE` CoDi status before an MXN order/QR can be issued; pending registration is not readiness to collect.
+4. Once active, enter **1 MXN** with concept **Prueba CoDi - no pagar**, then generate the QR. Do not pay it during this setup check.
+5. If registration is rejected or its result is unknown, report the visible state/message and investigate that attempt; do not create another merchant or change account details to bypass it.
+
+This extends the original access-only check. It does not validate a paid bank receipt, payer scanning, escrow funding, USDC release, or merchant settlement.
+
+## Merchant edit connection error
+
+The next reported failure occurred while changing the merchant default from MXN to USDC, not while creating an order. The client had reused order-recovery instructions for every transport or unreadable-response error. It now tells a failed merchant save to reopen **Cobrar** and review the saved settings; only an uncertain order creation asks to recover the same order. The local server was restarted around the report, but the exact failed browser request was not captured, so that timing is not a confirmed transport diagnosis. Retrying and verifying the saved setting with the real Cavos session remains a manual step.

@@ -27,7 +27,11 @@ export class CollectionClient {
       const value=await result.json();
       if(!result.ok){if(result.status===401||value.error?.code==="INVALID_CSRF")this.csrf="";throw new CollectionClientError(value.error?.code??"COLLECTION_REQUEST_FAILED",value.error?.message??"No pudimos completar la solicitud.",result.status);}
       return value as T;
-    }catch(error){if(error instanceof CollectionClientError)throw error;throw new CollectionClientError("COLLECTION_RESULT_UNKNOWN","No pudimos confirmar el resultado. Recupera el mismo cobro antes de crear otro.",502);}
+    }catch(error){
+      if(error instanceof CollectionClientError)throw error;
+      const message=path==="orders"&&method==="POST"?"No pudimos confirmar el resultado. Recupera el mismo cobro antes de crear otro.":path==="merchant"&&method!=="GET"?"No pudimos confirmar los cambios. Vuelve a abrir Cobrar para revisar la configuración guardada.":"No pudimos confirmar la respuesta. Revisa tu conexión y consulta el estado antes de reintentar.";
+      throw new CollectionClientError("COLLECTION_RESULT_UNKNOWN",message,502);
+    }
     finally{clearTimeout(timer);this.controllers.delete(controller);}
   }
   capability(){return this.request<CollectionCapability>("capabilities",undefined,undefined,"GET",false);}

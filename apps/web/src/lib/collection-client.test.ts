@@ -41,6 +41,30 @@ test("wrong-wallet sessions and unmounted authentication cannot authorize collec
   }finally{global.fetch=original;}
 });
 
+test("connection failures reserve order recovery instructions for order creation, not merchant edits or reads",async()=>{
+  const original=global.fetch;let failedRequests=0;
+  global.fetch=async(url)=>{
+    if(String(url).endsWith("/session"))return Response.json({address,network:"testnet",csrf:"collection-csrf",expiresAt:Date.now()+900000});
+    failedRequests++;throw new TypeError("Failed to fetch");
+  };
+  try{
+    const client=new CollectionClient();await client.restore(address,"testnet");
+    const previous={id:"merchant",name:"Café",address,network:"testnet" as const,defaultMode:"MXN" as const,version:0};
+    await assert.rejects(()=>client.saveMerchant({name:"Café",defaultMode:"USDC"},previous),error=>{
+      assert.match((error as Error).message,/cambios/);
+      assert.match((error as Error).message,/Cobrar/);
+      assert.doesNotMatch((error as Error).message,/Recupera el mismo cobro/);return true;
+    });
+    await assert.rejects(()=>client.orders(),error=>{
+      assert.doesNotMatch((error as Error).message,/Recupera el mismo cobro/);return true;
+    });
+    await assert.rejects(()=>client.createOrder(input,key),error=>{
+      assert.match((error as Error).message,/Recupera el mismo cobro/);return true;
+    });
+    assert.equal(failedRequests,3);client.dispose();
+  }finally{global.fetch=original;}
+});
+
 test("pending create continuation preserves one key/body across reload and is scoped by wallet",()=>{
   const values=new Map<string,string>();const storage={getItem:(k:string)=>values.get(k)??null,setItem:(k:string,v:string)=>{values.set(k,v);},removeItem:(k:string)=>{values.delete(k);}};
   const scope=`testnet:${address}`;
