@@ -35,6 +35,12 @@ export class CollectionClient {
     finally{clearTimeout(timer);this.controllers.delete(controller);}
   }
   capability(){return this.request<CollectionCapability>("capabilities",undefined,undefined,"GET",false);}
+  probe(){return this.request<import("./escrow-probe-client").ProbeView>("escrow-probe");}
+  probePrerequisites(){return this.request<import("./escrow-probe-client").ProbeView>("escrow-probe/prerequisites");}
+  prepareProbe(){return this.request<import("./escrow-probe-client").ProbeView>("escrow-probe/prepare",{});}
+  saveProbeSignature(signedXdr:string){return this.request<import("./escrow-probe-client").ProbeView>("escrow-probe/sign",{signedXdr});}
+  submitProbe(){return this.request<import("./escrow-probe-client").ProbeView>("escrow-probe/submit",{});}
+  reconcileProbe(relayHash?:string){return this.request<import("./escrow-probe-client").ProbeView>("escrow-probe/reconcile",relayHash?{relayHash}:{});}
   async restore(address:string,network:RampNetwork){
     this.csrf="";let session:Session;
     try{session=await this.request<Session>("session",undefined,undefined,"GET",false);}catch(error){if(error instanceof CollectionClientError&&error.status===401)return false;throw error;}
