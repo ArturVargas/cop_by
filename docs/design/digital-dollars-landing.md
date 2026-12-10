@@ -33,3 +33,20 @@ The initial review found a missing sticky-header offset for `#demo`; the same 11
 Cloudflare/OpenNext compilation, post-build TypeScript, 57 Stellar/client tests and the existing wallet-state regression passed. Browser checks cover the demo, keyboard FAQ, anchors, responsive layout at 1440/390/320px and no Cavos/API initialization on the landing. Existing dependency bundle and QR SSR title warnings remain. The preview stays at `/landing` with indexing disabled; it is not deployed.
 
 The existing mechanical report at `/private/tmp/copby-landing-design-detect.json` contains 69 advisories against the prior wallet-only system: 17 color, 49 font-size and 3 radius occurrences. These describe the intentional, scoped marketing extension now recorded in `DESIGN.md`; they are not a reason to recolor or resize the wallet. The detector was not rerun as part of documentation.
+
+## Pre-release responsive review — December 10
+
+Reviewed the entire rendered page on desktop and mobile, including expanded FAQ content, with additional checks at 768px and 320px CSS widths. Confirmation captures/checks used actual 1440px, 390px and 320px viewports. This was a local Chromium review, not a physical-device Safari test or a production performance measurement.
+
+Verified: no horizontal overflow; visible wallet CTAs with the existing `/` destination; no missing internal anchor targets; the demo separates review, sending and bank completion; FAQ disclosures work with Enter and show visible keyboard focus; Spanish document language; loaded illustration; no browser errors observed. Computed text/background contrast checks found no failures against 4.5:1 for ordinary text and 3:1 for large text in the inspected states. This is a focused check, not a full accessibility certification.
+
+The only verified interaction defect was a smaller-than-44px hit area on the header/footer wordmark links. Their minimum block size is now 44px, preserving the existing lettering. The final 320px check found no visible landing control below the 44px target (allowing subpixel rounding). The detector returned no findings for the changed stylesheet.
+
+Remaining recommendations:
+
+- **P2 — Help access:** the footer has navigation links but no support destination. Add a real owner-approved contact channel; do not invent an address.
+- **P2 — Link sharing:** the landing has a title and description but no dedicated Open Graph/Twitter preview. Prepare the social image and metadata using the final public landing URL before promotion.
+- **P3 — Conversion measurement:** add or verify CTA-click and app-entry measurement before campaigns; navigation currently works without landing-specific tracking.
+- **Release configuration:** keep `noindex`/`nofollow` while this is a preview. Decide the final public URL and indexing at deployment. The primary CTA must continue to open the wallet rather than point back to a relocated landing.
+
+The approved FAQ now leads with email access and local-currency receipt. The 15-minute bank-arrival average is owner-provided guidance qualified by bank and route, not a measured service guarantee. No deployment, provider activation, or financial transaction was performed during this review.
