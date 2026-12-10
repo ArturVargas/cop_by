@@ -27,13 +27,13 @@ const pey=new PeyClient({enabled:true,apiKey:"synthetic-test-key",fetch:async(ur
 }});
 let origin="",runtime;
 const env={COLLECTIONS_ENABLED:"true",COLLECTIONS_PILOT_WALLETS:keys.map(k=>k.publicKey()).join(","),NEXT_PUBLIC_CAVOS_NETWORK:"testnet"};
-buildSync({stdin:{contents:`import {createRoot} from 'react-dom/client';import {MerchantCollectionFlow} from './src/components/collections/merchant-collection-flow';const root=createRoot(document.getElementById('root'));window.renderAccount=(index=0)=>{const address=window.fixtureAddresses[index];const wallet={address,signMessage:async(message)=>{const value=await (await fetch('/__fixture/sign',{method:'POST',body:JSON.stringify({index,message})})).json();return {...value,signature:Uint8Array.from(atob(value.signature),c=>c.charCodeAt(0))};}};root.render(<MerchantCollectionFlow key={address} wallet={wallet} network="testnet"/>);};window.renderAccount();`,resolveDir:root,loader:"tsx"},outfile:join(directory,"ui.js"),bundle:true,platform:"browser",jsx:"automatic",alias:{"@":join(root,"src")},define:{"process.env.NODE_ENV":'"production"'}});
+buildSync({stdin:{contents:`import {createRoot} from 'react-dom/client';import {MerchantCollectionFlow} from './src/components/collections/merchant-collection-flow';import {PayerCollectionFlow} from './src/components/collections/payer-collection-flow';const root=createRoot(document.getElementById('root'));window.renderAccount=(index=0,kind="merchant")=>{const address=window.fixtureAddresses[index];const wallet={address,signMessage:async(message)=>{const value=await (await fetch('/__fixture/sign',{method:'POST',body:JSON.stringify({index,message})})).json();return {...value,signature:Uint8Array.from(atob(value.signature),c=>c.charCodeAt(0))};}};root.render(kind==="payer"?<PayerCollectionFlow key={address} wallet={wallet} network="testnet"/>:<MerchantCollectionFlow key={address} wallet={wallet} network="testnet"/>);};window.renderAccount();`,resolveDir:root,loader:"tsx"},outfile:join(directory,"ui.js"),bundle:true,platform:"browser",jsx:"automatic",alias:{"@":join(root,"src")},define:{"process.env.NODE_ENV":'"production"'}});
 execFileSync(process.execPath,[require.resolve("tailwindcss/lib/cli.js"),"-i",join(root,"src/app/globals.css"),"-o",join(directory,"style.css"),"--minify"],{cwd:root,stdio:"pipe"});
 const server=createServer(async(req,res)=>{
   try{
     const url=new URL(req.url,origin||"http://127.0.0.1");let body="";for await(const chunk of req)body+=chunk;
     if(url.pathname==="/__fixture/sign"){
-      const input=JSON.parse(body),bytes=Buffer.from(input.message),key=keys[input.index];
+      controls.signatures=(controls.signatures??0)+1;const input=JSON.parse(body),bytes=Buffer.from(input.message),key=keys[input.index];
       res.setHeader("Content-Type","application/json");res.end(JSON.stringify({curve:"ed25519",publicKey:key.publicKey(),signature:key.sign(Buffer.concat([Buffer.from(`Cavos Signed Message:\n${bytes.length}\n`),bytes])).toString("base64")}));return;
     }
     if(url.pathname==="/__fixture/control"){Object.assign(controls,JSON.parse(body));res.end("ok");return;}
@@ -42,6 +42,11 @@ const server=createServer(async(req,res)=>{
       const result=await handleCollectionRequest(new Request(url,{method:req.method,headers:req.headers,...(req.method==="GET"||req.method==="HEAD"?{}:{body})}),path,{env,runtime:()=>runtime});
       if(req.method==="POST"&&path.join("/")==="orders"&&controls.dropCreate){controls.dropCreate=false;res.writeHead(200,{"Content-Type":"application/json"});res.end("{");return;}
       if(req.method==="POST"&&path.at(-1)==="qr"&&controls.dropQr){controls.dropQr=false;res.writeHead(200,{"Content-Type":"application/json"});res.end("{");return;}
+      if(path.join("/")==="resolve"){
+        controls.resolvePosts=(controls.resolvePosts??0)+1;
+        if(controls.holdResolve)await new Promise(resolve=>{controls.releaseResolve=resolve;});
+        if(controls.failResolve){res.writeHead(503,{"Content-Type":"application/json"});res.end(JSON.stringify({error:{code:"UNAVAILABLE",message:"No pudimos consultar el cobro. Reintenta."}}));return;}
+      }
       res.writeHead(result.status,Object.fromEntries(result.headers));res.end(await result.text());return;
     }
     if(url.pathname==="/ui.js"||url.pathname==="/style.css"){res.setHeader("Content-Type",url.pathname.endsWith(".js")?"text/javascript":"text/css");res.end(readFileSync(join(directory,url.pathname.slice(1))));return;}
@@ -83,7 +88,73 @@ try{
   await button("Volver a cobrar").click();await page.getByLabel("Monto en MXN").fill("0");await page.getByLabel("Concepto").fill("Validación");await button("Generar QR").click();assert.equal(await page.getByLabel("Monto en MXN").evaluate(el=>el===document.activeElement),true);assert.equal(database.prepare("SELECT COUNT(*) count FROM collection_orders").get().count,count);checked.push("invalid amount focuses field without creating order");
   await page.getByLabel("Monto en MXN").fill("140");await page.evaluate(()=>{window.originalStorageWrite=Storage.prototype.setItem;Storage.prototype.setItem=function(){throw new Error("storage blocked");};});await button("Generar QR").click();await page.getByRole("alert").waitFor();assert.equal(database.prepare("SELECT COUNT(*) count FROM collection_orders").get().count,count);await page.evaluate(()=>{Storage.prototype.setItem=window.originalStorageWrite;});checked.push("blocked storage prevents an unrecoverable create request");
   await button("Ver cobro de 120.00 MXN").click();await page.getByRole("img",{name:/QR del cobro/}).waitFor();
-  await page.evaluate(()=>{const original=Date.now;Date.now=()=>original()+16*60*1000;});await page.getByText("Cobro vencido",{exact:true}).waitFor({timeout:4000});assert.equal(await page.getByRole("img",{name:/QR del cobro/}).count(),0);checked.push("local expiry hides QR");await shot("mobile-expired");
+  await page.evaluate(()=>{const original=Date.now;window.restoreClock=()=>{Date.now=original;};Date.now=()=>original()+16*60*1000;});await page.getByText("Cobro vencido",{exact:true}).waitFor({timeout:4000});assert.equal(await page.getByRole("img",{name:/QR del cobro/}).count(),0);checked.push("local expiry hides QR");await shot("mobile-expired");
   await page.evaluate(()=>window.renderAccount(1));await button("Abrir mi comercio").click();await page.getByLabel("Nombre del comercio").waitFor();assert.equal(await page.getByText("Café del Parque",{exact:true}).count(),0);checked.push("account switch removes private merchant data");
+  await page.evaluate(()=>{window.restoreClock();window.renderAccount(1,"payer");});
+  await page.getByRole("heading",{name:"Pagar un cobro",exact:true}).waitFor();
+  const signCount=controls.signatures,orderCount=database.prepare("SELECT count(*) count FROM collection_orders").get().count;
+  const payload=`copby:collection:${first}`,code=page.getByLabel("Código del cobro",{exact:true});
+  assert.equal(controls.signatures,signCount);await shot("payer-mobile-input");await shot("payer-desktop-input",1440);
+  await page.evaluate(()=>{Object.defineProperty(navigator,"mediaDevices",{configurable:true,value:{getUserMedia:async()=>{throw new DOMException("denied","NotAllowedError");}}});});
+  await button("Escanear QR").click();await page.getByRole("alert").filter({hasText:"No tenemos permiso"}).waitFor();
+  await code.fill(payload);await button("Revisar cobro").click();await page.getByRole("heading",{name:"Revisar cobro",exact:true}).waitFor();
+  assert.equal(await page.getByRole("heading",{name:"Revisar cobro",exact:true}).evaluate(el=>el===document.activeElement),true);
+  await page.getByText("Café del Parque",{exact:true}).waitFor();await page.getByText("USDC en su wallet",{exact:true}).waitFor();await page.getByText("Por cotizar",{exact:true}).waitFor();await page.getByText("Por confirmar",{exact:true}).waitFor();
+  assert.equal(await page.getByRole("button",{name:/Firmar|Pagar ahora|Confirmar pago/}).count(),0);
+  assert.equal(database.prepare("SELECT state,payer FROM collection_orders WHERE id=?").get(first).payer,null);
+  await shot("payer-mobile-review");await shot("payer-desktop-review",1440);
+  checked.push("payer resolves another wallet's exact QR after denied camera permission; no quote or payment is invented");
+  controls.failResolve=true;await button("Actualizar cobro").click();await page.getByRole("alert").waitFor();assert.equal(await page.getByRole("region",{name:"Revisión del cobro"}).count(),0);controls.failResolve=false;
+  for(const invalid of [payload+"tampered","copby:collection:00000000-0000-4000-8000-000000000000","https://example.com/untrusted"]){
+    await code.fill(invalid);await button("Revisar cobro").click();await page.getByRole("alert").waitFor();assert.equal(await page.getByRole("region",{name:"Revisión del cobro"}).count(),0);
+  }
+  await shot("payer-mobile-unknown");checked.push("failed refresh and unknown or tampered codes remove the old review");
+  const owner={address:keys[0].publicKey(),network:"testnet"},merchant=await service.merchant(owner);
+  const updated=await service.updateMerchant(owner,merchant.id,merchant.version,{name:merchant.name,defaultMode:"USDC"});
+  const expired=await service.createOrder(owner,"payer-expired-order",{mxnAmount:"20",concept:"Expired",merchantVersion:updated.version,expiresInMinutes:15});
+  await runtime.qr.issue(owner,expired.id);await repo.closeUnfunded(expired.id,0,"expired",Date.now());
+  await code.fill(`copby:collection:${expired.id}`);await button("Revisar cobro").click();await page.getByRole("alert").filter({hasText:"ya no está disponible"}).waitFor();
+  checked.push("closed/expired QR is rejected by the canonical API");
+  await code.fill(payload);await button("Revisar cobro").click();await page.getByRole("heading",{name:"Revisar cobro",exact:true}).waitFor();
+  await page.evaluate(()=>{const original=Date.now;window.restoreClock=()=>{Date.now=original;};Date.now=()=>original()+16*60*1000;});
+  await page.getByRole("heading",{name:"Cobro vencido",exact:true}).waitFor({timeout:4000});assert.equal(await button("Actualizar cobro").count(),0);await shot("payer-mobile-expired");
+  await page.evaluate(()=>window.restoreClock());await button("Leer otro QR").click();
+  const beforeRace=controls.resolvePosts;controls.holdResolve=true;
+  await code.fill(payload);await button("Revisar cobro").click();
+  await page.waitForFunction(()=>document.querySelector('[role="status"]')?.textContent.includes("Confirmando"));
+  const raceDeadline=Date.now()+6000;while(controls.resolvePosts===beforeRace&&Date.now()<raceDeadline)await new Promise(resolve=>setTimeout(resolve,20));
+  assert.notEqual(controls.resolvePosts,beforeRace);
+  await page.evaluate(()=>window.renderAccount(0,"payer"));await page.getByRole("heading",{name:"Pagar un cobro",exact:true}).waitFor();
+  controls.holdResolve=false;controls.releaseResolve();await page.waitForTimeout(100);
+  assert.equal(await code.inputValue(),"");assert.equal(await page.getByRole("region",{name:"Revisión del cobro"}).count(),0);
+  checked.push("account change ignores a late QR response and clears the previous review");
+  const png=await require("qrcode").toDataURL(payload,{width:320,margin:4});
+  await page.evaluate(async png=>{
+    const image=new Image();image.src=png;await image.decode();
+    const canvas=document.createElement("canvas");canvas.width=canvas.height=320;canvas.getContext("2d").drawImage(image,0,0,320,320);
+    window.cameraStops=0;window.makeCameraStream=()=>{const stream=canvas.captureStream(10),frames=setInterval(()=>canvas.getContext("2d").drawImage(image,0,0,320,320),50);for(const track of stream.getTracks()){const stop=track.stop.bind(track);track.stop=()=>{clearInterval(frames);window.cameraStops++;stop();};}return stream;};
+    navigator.mediaDevices.getUserMedia=async()=>window.makeCameraStream();
+  },png);
+  const beforeScan=controls.resolvePosts;
+  await button("Escanear QR").click();
+  try{await page.waitForFunction(expected=>document.querySelector('textarea[name="payload"]')?.value===expected,payload);}
+  catch(error){console.error("Camera fixture state:",await page.evaluate(()=>({text:document.body.innerText,video:document.querySelector("video")&&{ready:document.querySelector("video").readyState,width:document.querySelector("video").videoWidth,height:document.querySelector("video").videoHeight,active:document.querySelector("video").srcObject?.active},stops:window.cameraStops})));throw error;}
+  assert.equal(await page.getByLabel("Cámara para leer el QR del cobro").count(),0);assert.ok(await page.evaluate(()=>window.cameraStops)>0);assert.equal(controls.resolvePosts,beforeScan);
+  checked.push("real QR camera frames decode locally, stop tracks and wait for explicit review");
+  await page.evaluate(()=>{navigator.mediaDevices.getUserMedia=()=>new Promise(resolve=>{window.grantCamera=resolve;});});
+  await button("Escanear QR").click();await page.getByLabel("Cámara para leer el QR del cobro").waitFor();await page.waitForFunction(()=>!!window.grantCamera);
+  await button("Cerrar cámara").click();const beforeClose=await page.evaluate(()=>window.cameraStops);
+  await page.evaluate(()=>window.grantCamera(window.makeCameraStream()));await page.waitForFunction(n=>window.cameraStops>n,beforeClose);
+  checked.push("camera permission granted after cancellation is immediately stopped");
+  await page.evaluate(()=>{navigator.mediaDevices.getUserMedia=async()=>{const canvas=document.createElement("canvas");canvas.width=canvas.height=320;canvas.getContext("2d").fillRect(0,0,320,320);const stream=canvas.captureStream(10);for(const track of stream.getTracks()){const stop=track.stop.bind(track);track.stop=()=>{window.cameraStops++;stop();};}return stream;};});
+  await button("Escanear QR").click();await page.getByLabel("Cámara para leer el QR del cobro").waitFor();await page.waitForFunction(()=>!!document.querySelector("video")?.srcObject);
+  const beforeHide=await page.evaluate(()=>window.cameraStops);
+  await page.evaluate(()=>{Object.defineProperty(document,"hidden",{configurable:true,value:true});document.dispatchEvent(new Event("visibilitychange"));});
+  await page.getByRole("alert").filter({hasText:"La cámara se pausó"}).waitFor();assert.ok(await page.evaluate(()=>window.cameraStops)>beforeHide);
+  await page.evaluate(()=>Reflect.deleteProperty(document,"hidden"));
+  checked.push("hiding the page stops camera capture and offers paste fallback");
+  await page.reload();await page.evaluate(()=>window.renderAccount(0,"payer"));await code.waitFor();assert.equal(await code.inputValue(),"");assert.equal(await page.getByRole("region",{name:"Revisión del cobro"}).count(),0);
+  assert.equal(database.prepare("SELECT count(*) count FROM collection_orders").get().count,orderCount+1);
+  checked.push("payer reload does not restore stale payment terms and resolution creates no orders");
   assert.deepEqual(errors,[]);console.log("Collection UI verified:",JSON.stringify(checked));if(captures)writeFileSync(join(captures,"checks.json"),JSON.stringify({checked,bankPosts:controls.bankPosts,qrPosts:controls.qrPosts,pageErrors:errors},null,2));
 }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));database.close();rmSync(directory,{recursive:true,force:true});}

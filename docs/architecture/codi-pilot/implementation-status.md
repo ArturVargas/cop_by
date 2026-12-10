@@ -1,6 +1,6 @@
 # CoDi backend implementation status
 
-Date: December 8, 2026. Branch: `feat/codi`. No deployment or mainnet collection funding enabled. The merchant Collect UI is now connected to this setup backend; payer/operator/payment screens remain pending.
+Date: December 10, 2026. Branch: `feat/codi`. No deployment or mainnet collection funding enabled. Merchant setup and read-only payer QR/review screens are connected to the backend; executable quotes, funding, operator and settlement screens remain pending.
 
 ## Implemented
 
@@ -13,6 +13,8 @@ Date: December 8, 2026. Branch: `feat/codi`. No deployment or mainnet collection
 - Exact stored QR resolution. Unknown/tampered payloads are rejected without fetching URLs. QR reservation checks the current order and bank in the database; closed, expired or bank-ineligible orders do not expose shareable payloads, including when closure occurs during generation.
 - A server-gated Cobrar tab with explicit Cavos access proof, profile/default editing, conditional bank registration/status, MXN amount/concept entry, persisted order list and reopenable QR. Each issued order keeps its original reception mode and a selectable reference. No automatic wallet signature on tab open.
 - First order creation binds `merchantVersion` to the settings shown to the user; a concurrent change requires fresh review. Existing same-key replay retains the original order. Authenticated reads and writes require the restored session's token, preventing another tab's wallet cookie from substituting private data.
+- Gastar offers **Un cobro con QR** in the enabled testnet pilot. The payer can paste the full code or scan it locally with a lazily loaded jsQR camera reader. Camera tracks stop on detection, cancel, hidden page, unmount or late permission; scanning does not authenticate or resolve automatically.
+- Explicit **Revisar cobro** reuses the scoped Cavos proof and exact stored QR resolution. It shows canonical merchant, MXN amount, concept, receipt mode, network, expiry and reference. USDC equivalent, external costs and total stay unquoted; there is no payment/signature CTA, payer reservation, acceptance or funding. Unknown/closed/expired QR failures and failed refreshes clear the old review; account changes suppress late responses. Bank progress stays mounted when choosing the collection flow.
 
 The low-level Pey client supports omitting `bankAccountId`, as the provider specifies. The multi-merchant application flow still requires an explicitly owned, verified account; omission is currently for qualification of the single account linked to the API key.
 
@@ -90,7 +92,9 @@ Freighter is the user-selected external operator wallet. Actual Freighter owners
 
 The reference-only CoinGecko pricing module already exists; it is not yet wired to an executable quote. Configure the existing key, obtain operator rate acceptance and qualify protocol gross-up/refund costs before exposing a final payable total. COP By's collection fee remains zero; applicable external charges belong in the payer's disclosed final debit.
 
-Next: qualify the external signing/funding/recovery flow, persist accepted executable reviews and action attempts, then connect the reviewed payer/operator screens. The merchant screen is implemented behind existing disabled-by-default testnet controls; the standalone prototype remains separate. Bank-confirmation/reconciliation, fee-bearing receipts and the controlled launch remain pending in the [implementation plan](../../superpowers/plans/2026-12-07-codi-pilot-implementation.md).
+December 10 validation: 57 Stellar/client/SSR tests and 20 collection tests passed; the browser suite now has 20 scenarios, including payer resolution of another wallet's QR, camera denial fallback, actual QR video-frame decoding, cancellation/late-permission cleanup, hidden-page shutdown, stale responses, refresh errors and expiry. The existing wallet-state regression, TypeScript and Cloudflare/OpenNext build passed. Dependency bundle and existing QR SSR title warnings remain. Six payer captures were reviewed (ship disposition); Gastar chooser/progress preservation has source-level review rather than screenshot coverage. The user previously confirmed real Cavos access, merchant edit, QR creation and reload persistence; physical-device camera and the new payer proof still need a manual test. See the [payer slice plan](../../superpowers/plans/2026-12-09-collection-qr-review.md).
+
+Next: qualify pricing, external signing/funding/recovery, persist accepted executable reviews and action attempts, then connect payable payer/operator screens. Merchant setup and payer read-only review remain behind disabled-by-default testnet controls; the standalone prototype remains separate. Bank-confirmation/reconciliation, fee-bearing receipts and the controlled launch remain pending in the [implementation plan](../../superpowers/plans/2026-12-07-codi-pilot-implementation.md).
 
 Closing a local collection cannot revoke a CoDi QR already copied into a bank app; Pey documents that a QR can be paid repeatedly until expiry. Bank observations and duplicate-payment recovery are therefore mainnet launch gates, not something solved by hiding a payload.
 

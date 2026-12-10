@@ -8,14 +8,12 @@ import type { RampNetwork } from "@/lib/ramp/types";
 import type { SettlementMode } from "@/lib/collections/types";
 import { walletSigningGuard } from "@/lib/wallet-signing-guard";
 import { CollectionQrImage } from "./collection-qr";
+import { formatCollectionMxn } from "@/lib/collection-format";
+export { formatCollectionMxn } from "@/lib/collection-format";
 
 const field="mt-1 min-h-12 w-full rounded-[8px] border border-wallet-muted bg-wallet-card px-3 text-base text-wallet-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wallet-brand";
 const primary="min-h-12 w-full bg-wallet-brand text-wallet-on-brand hover:bg-wallet-brand-hover";
 const surface="rounded-[8px] border border-wallet-border bg-wallet-card p-4";
-export function formatCollectionMxn(value:string) {
-  const [whole,fraction=""]=value.split(".");
-  return `${new Intl.NumberFormat("es-MX").format(BigInt(whole))}.${fraction.padEnd(2,"0")}`;
-}
 const bankLabel=(bank:CollectionBankView)=>bank.state==="unknown"||bank.state==="registering"?"Registro por confirmar":bank.state==="rejected"||bank.codiStatus==="ERROR"?"Revisar cuenta CoDi":bank.codiStatus==="ACTIVE"?"Cuenta CoDi activa":bank.codiStatus==="PROCESSING"?"Activación en proceso":"Registro pendiente";
 const orderLabel=(order:CollectionOrderView,now:number)=>order.expiresAt<=now&&["open","draft"].includes(order.state)?"Vencido":({open:"Abierto",draft:"En preparación",reserved:"Reservado",paid:"Completado",cancelled:"Cancelado",expired:"Vencido",refunded:"Devuelto"} as Record<string,string>)[order.state]??"En seguimiento";
 

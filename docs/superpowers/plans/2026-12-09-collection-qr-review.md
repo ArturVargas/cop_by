@@ -29,13 +29,17 @@
 
 ### 2. Local camera reader
 
-- [ ] Add lazy jsQR decoder and camera control with paste fallback in its parent.
-- [ ] Test a real encoded QR round trip; browser-test camera permission rejection, stop/cancel/hide/unmount and late getUserMedia cleanup.
-- [ ] Run relevant tests, then commit.
+- [x] Add lazy jsQR decoder and camera control with paste fallback in its parent.
+- [x] Test a real encoded QR round trip; browser-test camera permission rejection, stop/cancel/hide/unmount and late getUserMedia cleanup.
+- [x] Run relevant tests, then commit (`268d994`).
 
 ### 3. Payer review and Gastar integration
 
-- [ ] Add explicit access proof, paste/scan loading/error states, canonical read-only review and expiry invalidation. Refresh only the same payload; a failed refresh must remove the previous review.
-- [ ] Add a Gastar chooser between collection review and existing bank payment flow, retaining the latter's implementation.
-- [ ] Browser-test valid, missing/modified/expired QR, reload and account isolation, stale response, camera cleanup, keyboard focus, mobile overflow and disabled funding. Inspect desktop/mobile captures once, fix material issues in one batch.
-- [ ] Run Stellar/client, collection, TypeScript and Cloudflare build checks; get a final review, update implementation status and commit. Do not deploy.
+- [x] Add explicit access proof, paste/scan loading/error states, canonical read-only review and expiry invalidation. Refresh only the same payload; a failed refresh must remove the previous review.
+- [x] Add a Gastar chooser between collection review and existing bank payment flow, retaining the latter's implementation.
+- [x] Browser-test valid, missing/modified/expired QR, reload and account isolation, stale response, camera cleanup, keyboard focus, mobile overflow and disabled funding. Inspect desktop/mobile captures once, fix material issues in one batch.
+- [x] Run Stellar/client (57), collection (20), browser (20), existing wallet-state regression, TypeScript and Cloudflare build checks. Final review: ship at the six payer-capture scope; no Critical/Important code findings. Gastar chooser/progress preservation was inspected in source, not covered by these captures. No deployment.
+
+## Verification notes — December 10
+
+The camera fixture initially produced no video frames (readyState 0). Updating that test source to redraw its QR yielded a complete decoding/cleanup pass; production camera code did not need a workaround. The first build could not fetch Google Fonts inside the restricted environment; the same Cloudflare build passed with network access. It retains existing dependency bundle warnings (duplicate case / negative-zero comparison) and existing QR SSR title warnings in the unit suite. No physical-device camera or new live Cavos proof was exercised by automated tests.

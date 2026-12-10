@@ -46,3 +46,17 @@ This extends the original access-only check. It does not validate a paid bank re
 ## Merchant edit connection error
 
 The next reported failure occurred while changing the merchant default from MXN to USDC, not while creating an order. The client had reused order-recovery instructions for every transport or unreadable-response error. It now tells a failed merchant save to reopen **Cobrar** and review the saved settings; only an uncertain order creation asks to recover the same order. The local server was restarted around the report, but the exact failed browser request was not captured, so that timing is not a confirmed transport diagnosis. Retrying and verifying the saved setting with the real Cavos session remains a manual step.
+
+## Completed access check and payer review
+
+The user subsequently confirmed changing to USDC, generating the QR, and reopening the saved collection after reload. That completes the original real-Cavos merchant access/persistence check. The supplied QR was `copby:collection:80ff7472-4d9e-4693-a6a4-abd41bc923af`; its 15-minute validity is not extended by this record.
+
+To test the new read-only payer flow locally:
+
+1. In **Cobrar**, generate a new USDC-mode collection and copy its code (or keep its QR visible on another screen).
+2. Open **Gastar → Un cobro con QR**. Paste the complete code or select **Escanear QR**, grant camera access, and point at the QR. A successful scan closes the camera and fills the field; it does not sign anything.
+3. Select **Revisar cobro**. Complete the scoped Cavos access proof if needed. The payer wallet must also be in the local invite list; the currently invited wallet may review its own code during this nonfinancial check.
+4. Confirm merchant, MXN amount, concept, reception mode, Testnet, expiry and reference. USDC equivalent and costs are not yet quoted; no payment is possible.
+5. Use **Actualizar cobro** to recheck or **Leer otro QR** to start over. A modified/unknown code must fail; an expired collection must be unavailable. Reload intentionally clears the payer preview so it is resolved fresh.
+
+Pey remains disabled for this USDC check. Automated coverage uses synthetic camera frames, cryptographic wallet proofs and a temporary database; physical camera capture and the new live payer proof remain manual checks. No deployment is part of this test.
