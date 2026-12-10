@@ -1,0 +1,933 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-10T21:02:55.074986+00:00",
+  "title": "Design System: COP By Stellar + scoped marketing extension",
+  "extensions": {
+    "colorMeta": {
+      "brand": {
+        "role": "primary",
+        "displayName": "brand",
+        "canonical": "#0E7C4F",
+        "scope": "wallet",
+        "tonalRamp": [
+          "oklch(15% 0.11579 158.73)",
+          "oklch(26% 0.11579 158.73)",
+          "oklch(38% 0.11579 158.73)",
+          "oklch(49% 0.11579 158.73)",
+          "oklch(61% 0.11579 158.73)",
+          "oklch(72% 0.11579 158.73)",
+          "oklch(84% 0.11579 158.73)",
+          "oklch(95% 0.11579 158.73)"
+        ]
+      },
+      "brand-hover": {
+        "role": "primary",
+        "displayName": "brand-hover",
+        "canonical": "#0A5F3C",
+        "scope": "wallet",
+        "tonalRamp": [
+          "oklch(15% 0.09493 158.94)",
+          "oklch(26% 0.09493 158.94)",
+          "oklch(38% 0.09493 158.94)",
+          "oklch(49% 0.09493 158.94)",
+          "oklch(61% 0.09493 158.94)",
+          "oklch(72% 0.09493 158.94)",
+          "oklch(84% 0.09493 158.94)",
+          "oklch(95% 0.09493 158.94)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "ink",
+        "canonical": "#17211B",
+        "scope": "wallet",
+        "tonalRamp": [
+          "oklch(15% 0.01834 158.30)",
+          "oklch(26% 0.01834 158.30)",
+          "oklch(38% 0.01834 158.30)",
+          "oklch(49% 0.01834 158.30)",
+          "oklch(61% 0.01834 158.30)",
+          "oklch(72% 0.01834 158.30)",
+          "oklch(84% 0.01834 158.30)",
+          "oklch(95% 0.01834 158.30)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "muted",
+        "canonical": "#66736B",
+        "scope": "wallet",
+        "tonalRamp": [
+          "oklch(15% 0.01987 158.68)",
+          "oklch(26% 0.01987 158.68)",
+          "oklch(38% 0.01987 158.68)",
+          "oklch(49% 0.01987 158.68)",
+          "oklch(61% 0.01987 158.68)",
+          "oklch(72% 0.01987 158.68)",
+          "oklch(84% 0.01987 158.68)",
+          "oklch(95% 0.01987 158.68)"
+        ]
+      },
+      "purple": {
+        "role": "secondary",
+        "displayName": "purple",
+        "canonical": "#6D45B8",
+        "scope": "wallet",
+        "tonalRamp": [
+          "oklch(15% 0.17333 295.40)",
+          "oklch(26% 0.17333 295.40)",
+          "oklch(38% 0.17333 295.40)",
+          "oklch(49% 0.17333 295.40)",
+          "oklch(61% 0.17333 295.40)",
+          "oklch(72% 0.17333 295.40)",
+          "oklch(84% 0.17333 295.40)",
+          "oklch(95% 0.17333 295.40)"
+        ]
+      },
+      "purple-hover": {
+        "role": "secondary",
+        "displayName": "purple-hover",
+        "canonical": "#56359A",
+        "scope": "wallet",
+        "tonalRamp": [
+          "oklch(15% 0.15647 293.71)",
+          "oklch(26% 0.15647 293.71)",
+          "oklch(38% 0.15647 293.71)",
+          "oklch(49% 0.15647 293.71)",
+          "oklch(61% 0.15647 293.71)",
+          "oklch(72% 0.15647 293.71)",
+          "oklch(84% 0.15647 293.71)",
+          "oklch(95% 0.15647 293.71)"
+        ]
+      },
+      "border": {
+        "role": "neutral",
+        "displayName": "border",
+        "canonical": "#DDE4DC",
+        "scope": "wallet",
+        "tonalRamp": [
+          "oklch(15% 0.01308 141.81)",
+          "oklch(26% 0.01308 141.81)",
+          "oklch(38% 0.01308 141.81)",
+          "oklch(49% 0.01308 141.81)",
+          "oklch(61% 0.01308 141.81)",
+          "oklch(72% 0.01308 141.81)",
+          "oklch(84% 0.01308 141.81)",
+          "oklch(95% 0.01308 141.81)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "surface",
+        "canonical": "#F7F8F5",
+        "scope": "wallet",
+        "tonalRamp": [
+          "oklch(15% 0.00409 121.56)",
+          "oklch(26% 0.00409 121.56)",
+          "oklch(38% 0.00409 121.56)",
+          "oklch(49% 0.00409 121.56)",
+          "oklch(61% 0.00409 121.56)",
+          "oklch(72% 0.00409 121.56)",
+          "oklch(84% 0.00409 121.56)",
+          "oklch(95% 0.00409 121.56)"
+        ]
+      },
+      "card": {
+        "role": "neutral",
+        "displayName": "card",
+        "canonical": "#FFFFFF",
+        "scope": "wallet",
+        "tonalRamp": [
+          "oklch(15% 0.00000 89.88)",
+          "oklch(26% 0.00000 89.88)",
+          "oklch(38% 0.00000 89.88)",
+          "oklch(49% 0.00000 89.88)",
+          "oklch(61% 0.00000 89.88)",
+          "oklch(72% 0.00000 89.88)",
+          "oklch(84% 0.00000 89.88)",
+          "oklch(95% 0.00000 89.88)"
+        ]
+      },
+      "on-brand": {
+        "role": "neutral",
+        "displayName": "on-brand",
+        "canonical": "#FFFFFF",
+        "scope": "wallet",
+        "tonalRamp": [
+          "oklch(15% 0.00000 89.88)",
+          "oklch(26% 0.00000 89.88)",
+          "oklch(38% 0.00000 89.88)",
+          "oklch(49% 0.00000 89.88)",
+          "oklch(61% 0.00000 89.88)",
+          "oklch(72% 0.00000 89.88)",
+          "oklch(84% 0.00000 89.88)",
+          "oklch(95% 0.00000 89.88)"
+        ]
+      },
+      "positive-soft": {
+        "role": "neutral",
+        "displayName": "positive-soft",
+        "canonical": "#E6F4EE",
+        "scope": "wallet",
+        "tonalRamp": [
+          "oklch(15% 0.01678 168.50)",
+          "oklch(26% 0.01678 168.50)",
+          "oklch(38% 0.01678 168.50)",
+          "oklch(49% 0.01678 168.50)",
+          "oklch(61% 0.01678 168.50)",
+          "oklch(72% 0.01678 168.50)",
+          "oklch(84% 0.01678 168.50)",
+          "oklch(95% 0.01678 168.50)"
+        ]
+      },
+      "positive-border": {
+        "role": "neutral",
+        "displayName": "positive-border",
+        "canonical": "#D5EADF",
+        "scope": "wallet",
+        "tonalRamp": [
+          "oklch(15% 0.02668 163.16)",
+          "oklch(26% 0.02668 163.16)",
+          "oklch(38% 0.02668 163.16)",
+          "oklch(49% 0.02668 163.16)",
+          "oklch(61% 0.02668 163.16)",
+          "oklch(72% 0.02668 163.16)",
+          "oklch(84% 0.02668 163.16)",
+          "oklch(95% 0.02668 163.16)"
+        ]
+      },
+      "negative": {
+        "role": "neutral",
+        "displayName": "negative",
+        "canonical": "#9B1C1C",
+        "scope": "wallet",
+        "tonalRamp": [
+          "oklch(15% 0.16246 26.84)",
+          "oklch(26% 0.16246 26.84)",
+          "oklch(38% 0.16246 26.84)",
+          "oklch(49% 0.16246 26.84)",
+          "oklch(61% 0.16246 26.84)",
+          "oklch(72% 0.16246 26.84)",
+          "oklch(84% 0.16246 26.84)",
+          "oklch(95% 0.16246 26.84)"
+        ]
+      },
+      "negative-soft": {
+        "role": "neutral",
+        "displayName": "negative-soft",
+        "canonical": "#FDECEE",
+        "scope": "wallet",
+        "tonalRamp": [
+          "oklch(15% 0.01862 9.30)",
+          "oklch(26% 0.01862 9.30)",
+          "oklch(38% 0.01862 9.30)",
+          "oklch(49% 0.01862 9.30)",
+          "oklch(61% 0.01862 9.30)",
+          "oklch(72% 0.01862 9.30)",
+          "oklch(84% 0.01862 9.30)",
+          "oklch(95% 0.01862 9.30)"
+        ]
+      },
+      "negative-border": {
+        "role": "neutral",
+        "displayName": "negative-border",
+        "canonical": "#F5C6CB",
+        "scope": "wallet",
+        "tonalRamp": [
+          "oklch(15% 0.05387 11.07)",
+          "oklch(26% 0.05387 11.07)",
+          "oklch(38% 0.05387 11.07)",
+          "oklch(49% 0.05387 11.07)",
+          "oklch(61% 0.05387 11.07)",
+          "oklch(72% 0.05387 11.07)",
+          "oklch(84% 0.05387 11.07)",
+          "oklch(95% 0.05387 11.07)"
+        ]
+      },
+      "warning": {
+        "role": "neutral",
+        "displayName": "warning",
+        "canonical": "#F2C94C",
+        "scope": "wallet",
+        "tonalRamp": [
+          "oklch(15% 0.14630 90.49)",
+          "oklch(26% 0.14630 90.49)",
+          "oklch(38% 0.14630 90.49)",
+          "oklch(49% 0.14630 90.49)",
+          "oklch(61% 0.14630 90.49)",
+          "oklch(72% 0.14630 90.49)",
+          "oklch(84% 0.14630 90.49)",
+          "oklch(95% 0.14630 90.49)"
+        ]
+      },
+      "warning-soft": {
+        "role": "neutral",
+        "displayName": "warning-soft",
+        "canonical": "#FFF6D8",
+        "scope": "wallet",
+        "tonalRamp": [
+          "oklch(15% 0.04026 93.20)",
+          "oklch(26% 0.04026 93.20)",
+          "oklch(38% 0.04026 93.20)",
+          "oklch(49% 0.04026 93.20)",
+          "oklch(61% 0.04026 93.20)",
+          "oklch(72% 0.04026 93.20)",
+          "oklch(84% 0.04026 93.20)",
+          "oklch(95% 0.04026 93.20)"
+        ]
+      },
+      "landing-paper": {
+        "role": "neutral",
+        "displayName": "Papel cálido",
+        "canonical": "#f6f3ec",
+        "scope": "/landing",
+        "purpose": "Fondo editorial de la página.",
+        "tonalRamp": [
+          "oklch(15% 0.00983 87.47)",
+          "oklch(26% 0.00983 87.47)",
+          "oklch(38% 0.00983 87.47)",
+          "oklch(49% 0.00983 87.47)",
+          "oklch(61% 0.00983 87.47)",
+          "oklch(72% 0.00983 87.47)",
+          "oklch(84% 0.00983 87.47)",
+          "oklch(95% 0.00983 87.47)"
+        ],
+        "tonalRampPurpose": "Synthesized inspection metadata only; use the normative frontmatter value in CSS."
+      },
+      "landing-paper-light": {
+        "role": "neutral",
+        "displayName": "Papel claro",
+        "canonical": "#fdfbf7",
+        "scope": "/landing",
+        "purpose": "Recibo y sección de pasos.",
+        "tonalRamp": [
+          "oklch(15% 0.00570 84.57)",
+          "oklch(26% 0.00570 84.57)",
+          "oklch(38% 0.00570 84.57)",
+          "oklch(49% 0.00570 84.57)",
+          "oklch(61% 0.00570 84.57)",
+          "oklch(72% 0.00570 84.57)",
+          "oklch(84% 0.00570 84.57)",
+          "oklch(95% 0.00570 84.57)"
+        ],
+        "tonalRampPurpose": "Synthesized inspection metadata only; use the normative frontmatter value in CSS."
+      },
+      "landing-ink": {
+        "role": "neutral",
+        "displayName": "Tinta COP By",
+        "canonical": "#17211b",
+        "scope": "/landing",
+        "purpose": "Texto principal; mismo tono que la wallet.",
+        "tonalRamp": [
+          "oklch(15% 0.01834 158.30)",
+          "oklch(26% 0.01834 158.30)",
+          "oklch(38% 0.01834 158.30)",
+          "oklch(49% 0.01834 158.30)",
+          "oklch(61% 0.01834 158.30)",
+          "oklch(72% 0.01834 158.30)",
+          "oklch(84% 0.01834 158.30)",
+          "oklch(95% 0.01834 158.30)"
+        ],
+        "tonalRampPurpose": "Synthesized inspection metadata only; use the normative frontmatter value in CSS."
+      },
+      "landing-muted": {
+        "role": "neutral",
+        "displayName": "Tinta secundaria cálida",
+        "canonical": "#59675d",
+        "scope": "/landing",
+        "purpose": "Texto de apoyo sobre papel.",
+        "tonalRamp": [
+          "oklch(15% 0.02321 154.40)",
+          "oklch(26% 0.02321 154.40)",
+          "oklch(38% 0.02321 154.40)",
+          "oklch(49% 0.02321 154.40)",
+          "oklch(61% 0.02321 154.40)",
+          "oklch(72% 0.02321 154.40)",
+          "oklch(84% 0.02321 154.40)",
+          "oklch(95% 0.02321 154.40)"
+        ],
+        "tonalRampPurpose": "Synthesized inspection metadata only; use the normative frontmatter value in CSS."
+      },
+      "landing-green": {
+        "role": "primary",
+        "displayName": "Verde COP By",
+        "canonical": "#0e7c4f",
+        "scope": "/landing",
+        "purpose": "Acciones y símbolos; conserva el verde de la wallet.",
+        "tonalRamp": [
+          "oklch(15% 0.11579 158.73)",
+          "oklch(26% 0.11579 158.73)",
+          "oklch(38% 0.11579 158.73)",
+          "oklch(49% 0.11579 158.73)",
+          "oklch(61% 0.11579 158.73)",
+          "oklch(72% 0.11579 158.73)",
+          "oklch(84% 0.11579 158.73)",
+          "oklch(95% 0.11579 158.73)"
+        ],
+        "tonalRampPurpose": "Synthesized inspection metadata only; use the normative frontmatter value in CSS."
+      },
+      "landing-green-dark": {
+        "role": "primary",
+        "displayName": "Verde profundo",
+        "canonical": "#0a5f3c",
+        "scope": "/landing",
+        "purpose": "Hover, enlaces y énfasis editorial.",
+        "tonalRamp": [
+          "oklch(15% 0.09493 158.94)",
+          "oklch(26% 0.09493 158.94)",
+          "oklch(38% 0.09493 158.94)",
+          "oklch(49% 0.09493 158.94)",
+          "oklch(61% 0.09493 158.94)",
+          "oklch(72% 0.09493 158.94)",
+          "oklch(84% 0.09493 158.94)",
+          "oklch(95% 0.09493 158.94)"
+        ],
+        "tonalRampPurpose": "Synthesized inspection metadata only; use the normative frontmatter value in CSS."
+      },
+      "landing-purple": {
+        "role": "secondary",
+        "displayName": "Morado comprobante",
+        "canonical": "#6d45b8",
+        "scope": "/landing",
+        "purpose": "Prueba visual del producto y etapa seleccionada.",
+        "tonalRamp": [
+          "oklch(15% 0.17333 295.40)",
+          "oklch(26% 0.17333 295.40)",
+          "oklch(38% 0.17333 295.40)",
+          "oklch(49% 0.17333 295.40)",
+          "oklch(61% 0.17333 295.40)",
+          "oklch(72% 0.17333 295.40)",
+          "oklch(84% 0.17333 295.40)",
+          "oklch(95% 0.17333 295.40)"
+        ],
+        "tonalRampPurpose": "Synthesized inspection metadata only; use the normative frontmatter value in CSS."
+      },
+      "landing-line": {
+        "role": "neutral",
+        "displayName": "Línea de papel",
+        "canonical": "#dcded4",
+        "scope": "/landing",
+        "purpose": "Divisores suaves y punteados.",
+        "tonalRamp": [
+          "oklch(15% 0.01361 115.86)",
+          "oklch(26% 0.01361 115.86)",
+          "oklch(38% 0.01361 115.86)",
+          "oklch(49% 0.01361 115.86)",
+          "oklch(61% 0.01361 115.86)",
+          "oklch(72% 0.01361 115.86)",
+          "oklch(84% 0.01361 115.86)",
+          "oklch(95% 0.01361 115.86)"
+        ],
+        "tonalRampPurpose": "Synthesized inspection metadata only; use the normative frontmatter value in CSS."
+      },
+      "landing-selection": {
+        "role": "neutral",
+        "displayName": "Selección salvia",
+        "canonical": "#dcebd9",
+        "scope": "/landing",
+        "purpose": "Selección de texto.",
+        "tonalRamp": [
+          "oklch(15% 0.02884 140.48)",
+          "oklch(26% 0.02884 140.48)",
+          "oklch(38% 0.02884 140.48)",
+          "oklch(49% 0.02884 140.48)",
+          "oklch(61% 0.02884 140.48)",
+          "oklch(72% 0.02884 140.48)",
+          "oklch(84% 0.02884 140.48)",
+          "oklch(95% 0.02884 140.48)"
+        ],
+        "tonalRampPurpose": "Synthesized inspection metadata only; use the normative frontmatter value in CSS."
+      },
+      "landing-header-line": {
+        "role": "neutral",
+        "displayName": "Línea de cabecera",
+        "canonical": "#e6e5dc",
+        "scope": "/landing",
+        "purpose": "Borde inferior de navegación.",
+        "tonalRamp": [
+          "oklch(15% 0.01209 101.49)",
+          "oklch(26% 0.01209 101.49)",
+          "oklch(38% 0.01209 101.49)",
+          "oklch(49% 0.01209 101.49)",
+          "oklch(61% 0.01209 101.49)",
+          "oklch(72% 0.01209 101.49)",
+          "oklch(84% 0.01209 101.49)",
+          "oklch(95% 0.01209 101.49)"
+        ],
+        "tonalRampPurpose": "Synthesized inspection metadata only; use the normative frontmatter value in CSS."
+      },
+      "landing-on-accent": {
+        "role": "neutral",
+        "displayName": "Blanco sobre acento",
+        "canonical": "#fff",
+        "scope": "/landing",
+        "purpose": "Texto sobre verde y morado.",
+        "tonalRamp": [
+          "oklch(15% 0.00000 89.88)",
+          "oklch(26% 0.00000 89.88)",
+          "oklch(38% 0.00000 89.88)",
+          "oklch(49% 0.00000 89.88)",
+          "oklch(61% 0.00000 89.88)",
+          "oklch(72% 0.00000 89.88)",
+          "oklch(84% 0.00000 89.88)",
+          "oklch(95% 0.00000 89.88)"
+        ],
+        "tonalRampPurpose": "Synthesized inspection metadata only; use the normative frontmatter value in CSS."
+      },
+      "landing-receipt-shadow": {
+        "role": "neutral",
+        "displayName": "Sombra vegetal translúcida",
+        "canonical": "#273c2a40",
+        "scope": "/landing",
+        "purpose": "Color alfa de la sombra del recibo.",
+        "tonalRamp": [
+          "oklch(15% 0.04131 148.27)",
+          "oklch(26% 0.04131 148.27)",
+          "oklch(38% 0.04131 148.27)",
+          "oklch(49% 0.04131 148.27)",
+          "oklch(61% 0.04131 148.27)",
+          "oklch(72% 0.04131 148.27)",
+          "oklch(84% 0.04131 148.27)",
+          "oklch(95% 0.04131 148.27)"
+        ],
+        "tonalRampPurpose": "Synthesized inspection metadata only; use the normative frontmatter value in CSS."
+      },
+      "landing-lilac": {
+        "role": "secondary",
+        "displayName": "Lila de marca",
+        "canonical": "#e6d9ff",
+        "scope": "/landing",
+        "purpose": "Punto de marca dentro del recibo.",
+        "tonalRamp": [
+          "oklch(15% 0.05306 300.94)",
+          "oklch(26% 0.05306 300.94)",
+          "oklch(38% 0.05306 300.94)",
+          "oklch(49% 0.05306 300.94)",
+          "oklch(61% 0.05306 300.94)",
+          "oklch(72% 0.05306 300.94)",
+          "oklch(84% 0.05306 300.94)",
+          "oklch(95% 0.05306 300.94)"
+        ],
+        "tonalRampPurpose": "Synthesized inspection metadata only; use the normative frontmatter value in CSS."
+      },
+      "landing-success-soft": {
+        "role": "neutral",
+        "displayName": "Estado verde suave",
+        "canonical": "#e5efe6",
+        "scope": "/landing",
+        "purpose": "Fondo del icono ilustrativo completado.",
+        "tonalRamp": [
+          "oklch(15% 0.01599 148.40)",
+          "oklch(26% 0.01599 148.40)",
+          "oklch(38% 0.01599 148.40)",
+          "oklch(49% 0.01599 148.40)",
+          "oklch(61% 0.01599 148.40)",
+          "oklch(72% 0.01599 148.40)",
+          "oklch(84% 0.01599 148.40)",
+          "oklch(95% 0.01599 148.40)"
+        ],
+        "tonalRampPurpose": "Synthesized inspection metadata only; use the normative frontmatter value in CSS."
+      },
+      "landing-pending-ink": {
+        "role": "tertiary",
+        "displayName": "Ocre de validación",
+        "canonical": "#76530a",
+        "scope": "/landing",
+        "purpose": "Estados pendientes y piloto.",
+        "tonalRamp": [
+          "oklch(15% 0.09321 79.00)",
+          "oklch(26% 0.09321 79.00)",
+          "oklch(38% 0.09321 79.00)",
+          "oklch(49% 0.09321 79.00)",
+          "oklch(61% 0.09321 79.00)",
+          "oklch(72% 0.09321 79.00)",
+          "oklch(84% 0.09321 79.00)",
+          "oklch(95% 0.09321 79.00)"
+        ],
+        "tonalRampPurpose": "Synthesized inspection metadata only; use the normative frontmatter value in CSS."
+      },
+      "landing-pending-soft": {
+        "role": "tertiary",
+        "displayName": "Papel ocre",
+        "canonical": "#f7edcc",
+        "scope": "/landing",
+        "purpose": "Fondo del icono pendiente.",
+        "tonalRamp": [
+          "oklch(15% 0.04448 93.10)",
+          "oklch(26% 0.04448 93.10)",
+          "oklch(38% 0.04448 93.10)",
+          "oklch(49% 0.04448 93.10)",
+          "oklch(61% 0.04448 93.10)",
+          "oklch(72% 0.04448 93.10)",
+          "oklch(84% 0.04448 93.10)",
+          "oklch(95% 0.04448 93.10)"
+        ],
+        "tonalRampPurpose": "Synthesized inspection metadata only; use the normative frontmatter value in CSS."
+      },
+      "landing-control": {
+        "role": "primary",
+        "displayName": "Bosque de control",
+        "canonical": "#183d2c",
+        "scope": "/landing",
+        "purpose": "Sección oscura sobre claridad y autorización.",
+        "tonalRamp": [
+          "oklch(15% 0.05268 161.50)",
+          "oklch(26% 0.05268 161.50)",
+          "oklch(38% 0.05268 161.50)",
+          "oklch(49% 0.05268 161.50)",
+          "oklch(61% 0.05268 161.50)",
+          "oklch(72% 0.05268 161.50)",
+          "oklch(84% 0.05268 161.50)",
+          "oklch(95% 0.05268 161.50)"
+        ],
+        "tonalRampPurpose": "Synthesized inspection metadata only; use the normative frontmatter value in CSS."
+      },
+      "landing-control-focus": {
+        "role": "neutral",
+        "displayName": "Foco sobre bosque",
+        "canonical": "#c8dfba",
+        "scope": "/landing",
+        "purpose": "Contorno de foco en sección oscura.",
+        "tonalRamp": [
+          "oklch(15% 0.05554 133.61)",
+          "oklch(26% 0.05554 133.61)",
+          "oklch(38% 0.05554 133.61)",
+          "oklch(49% 0.05554 133.61)",
+          "oklch(61% 0.05554 133.61)",
+          "oklch(72% 0.05554 133.61)",
+          "oklch(84% 0.05554 133.61)",
+          "oklch(95% 0.05554 133.61)"
+        ],
+        "tonalRampPurpose": "Synthesized inspection metadata only; use the normative frontmatter value in CSS."
+      },
+      "landing-control-muted": {
+        "role": "neutral",
+        "displayName": "Texto sobre bosque",
+        "canonical": "#cbd9cf",
+        "scope": "/landing",
+        "purpose": "Texto secundario de sección oscura.",
+        "tonalRamp": [
+          "oklch(15% 0.02029 154.85)",
+          "oklch(26% 0.02029 154.85)",
+          "oklch(38% 0.02029 154.85)",
+          "oklch(49% 0.02029 154.85)",
+          "oklch(61% 0.02029 154.85)",
+          "oklch(72% 0.02029 154.85)",
+          "oklch(84% 0.02029 154.85)",
+          "oklch(95% 0.02029 154.85)"
+        ],
+        "tonalRampPurpose": "Synthesized inspection metadata only; use the normative frontmatter value in CSS."
+      },
+      "landing-control-line": {
+        "role": "neutral",
+        "displayName": "Línea sobre bosque",
+        "canonical": "#42604e",
+        "scope": "/landing",
+        "purpose": "Divisores de sección oscura.",
+        "tonalRamp": [
+          "oklch(15% 0.04605 157.67)",
+          "oklch(26% 0.04605 157.67)",
+          "oklch(38% 0.04605 157.67)",
+          "oklch(49% 0.04605 157.67)",
+          "oklch(61% 0.04605 157.67)",
+          "oklch(72% 0.04605 157.67)",
+          "oklch(84% 0.04605 157.67)",
+          "oklch(95% 0.04605 157.67)"
+        ],
+        "tonalRampPurpose": "Synthesized inspection metadata only; use the normative frontmatter value in CSS."
+      },
+      "landing-pilot-soft": {
+        "role": "tertiary",
+        "displayName": "Etiqueta de piloto",
+        "canonical": "#f3e9cd",
+        "scope": "/landing",
+        "purpose": "Fondo de Piloto en Testnet.",
+        "tonalRamp": [
+          "oklch(15% 0.03842 90.66)",
+          "oklch(26% 0.03842 90.66)",
+          "oklch(38% 0.03842 90.66)",
+          "oklch(49% 0.03842 90.66)",
+          "oklch(61% 0.03842 90.66)",
+          "oklch(72% 0.03842 90.66)",
+          "oklch(84% 0.03842 90.66)",
+          "oklch(95% 0.03842 90.66)"
+        ],
+        "tonalRampPurpose": "Synthesized inspection metadata only; use the normative frontmatter value in CSS."
+      },
+      "landing-final": {
+        "role": "neutral",
+        "displayName": "Cierre salvia",
+        "canonical": "#e9eddf",
+        "scope": "/landing",
+        "purpose": "Fondo del último llamado a la acción.",
+        "tonalRamp": [
+          "oklch(15% 0.01906 119.76)",
+          "oklch(26% 0.01906 119.76)",
+          "oklch(38% 0.01906 119.76)",
+          "oklch(49% 0.01906 119.76)",
+          "oklch(61% 0.01906 119.76)",
+          "oklch(72% 0.01906 119.76)",
+          "oklch(84% 0.01906 119.76)",
+          "oklch(95% 0.01906 119.76)"
+        ],
+        "tonalRampPurpose": "Synthesized inspection metadata only; use the normative frontmatter value in CSS."
+      }
+    },
+    "typographyMeta": {
+      "landing-display": {
+        "displayName": "landing-display",
+        "purpose": "Scoped /landing typography; does not modify wallet type."
+      },
+      "landing-editorial": {
+        "displayName": "landing-editorial",
+        "purpose": "Scoped /landing typography; does not modify wallet type."
+      },
+      "landing-body": {
+        "displayName": "landing-body",
+        "purpose": "Scoped /landing typography; does not modify wallet type."
+      },
+      "landing-wordmark": {
+        "displayName": "landing-wordmark",
+        "purpose": "Scoped /landing typography; does not modify wallet type."
+      },
+      "landing-receipt-amount": {
+        "displayName": "landing-receipt-amount",
+        "purpose": "Scoped /landing typography; does not modify wallet type."
+      },
+      "landing-size-16": {
+        "displayName": "landing-size-16",
+        "purpose": "Scoped /landing typography; does not modify wallet type."
+      },
+      "landing-size-31": {
+        "displayName": "landing-size-31",
+        "purpose": "Scoped /landing typography; does not modify wallet type."
+      },
+      "landing-size-14": {
+        "displayName": "landing-size-14",
+        "purpose": "Scoped /landing typography; does not modify wallet type."
+      },
+      "landing-size-15": {
+        "displayName": "landing-size-15",
+        "purpose": "Scoped /landing typography; does not modify wallet type."
+      },
+      "landing-fluid-1": {
+        "displayName": "landing-fluid-1",
+        "purpose": "Scoped /landing typography; does not modify wallet type."
+      },
+      "landing-size-17": {
+        "displayName": "landing-size-17",
+        "purpose": "Scoped /landing typography; does not modify wallet type."
+      },
+      "landing-size-12": {
+        "displayName": "landing-size-12",
+        "purpose": "Scoped /landing typography; does not modify wallet type."
+      },
+      "landing-size-20": {
+        "displayName": "landing-size-20",
+        "purpose": "Scoped /landing typography; does not modify wallet type."
+      },
+      "landing-size-10": {
+        "displayName": "landing-size-10",
+        "purpose": "Scoped /landing typography; does not modify wallet type."
+      },
+      "landing-size-22": {
+        "displayName": "landing-size-22",
+        "purpose": "Scoped /landing typography; does not modify wallet type."
+      },
+      "landing-size-50": {
+        "displayName": "landing-size-50",
+        "purpose": "Scoped /landing typography; does not modify wallet type."
+      },
+      "landing-fraction": {
+        "displayName": "landing-fraction",
+        "purpose": "Scoped /landing typography; does not modify wallet type."
+      },
+      "landing-size-11": {
+        "displayName": "landing-size-11",
+        "purpose": "Scoped /landing typography; does not modify wallet type."
+      },
+      "landing-fluid-2": {
+        "displayName": "landing-fluid-2",
+        "purpose": "Scoped /landing typography; does not modify wallet type."
+      },
+      "landing-size-21": {
+        "displayName": "landing-size-21",
+        "purpose": "Scoped /landing typography; does not modify wallet type."
+      },
+      "landing-size-13": {
+        "displayName": "landing-size-13",
+        "purpose": "Scoped /landing typography; does not modify wallet type."
+      },
+      "landing-size-19": {
+        "displayName": "landing-size-19",
+        "purpose": "Scoped /landing typography; does not modify wallet type."
+      },
+      "landing-size-30": {
+        "displayName": "landing-size-30",
+        "purpose": "Scoped /landing typography; does not modify wallet type."
+      },
+      "landing-fluid-3": {
+        "displayName": "landing-fluid-3",
+        "purpose": "Scoped /landing typography; does not modify wallet type."
+      },
+      "landing-fluid-4": {
+        "displayName": "landing-fluid-4",
+        "purpose": "Scoped /landing typography; does not modify wallet type."
+      },
+      "landing-size-25": {
+        "displayName": "landing-size-25",
+        "purpose": "Scoped /landing typography; does not modify wallet type."
+      },
+      "landing-fluid-5": {
+        "displayName": "landing-fluid-5",
+        "purpose": "Scoped /landing typography; does not modify wallet type."
+      },
+      "landing-size-28": {
+        "displayName": "landing-size-28",
+        "purpose": "Scoped /landing typography; does not modify wallet type."
+      },
+      "landing-fluid-6": {
+        "displayName": "landing-fluid-6",
+        "purpose": "Scoped /landing typography; does not modify wallet type."
+      },
+      "landing-fluid-7": {
+        "displayName": "landing-fluid-7",
+        "purpose": "Scoped /landing typography; does not modify wallet type."
+      },
+      "landing-size-9": {
+        "displayName": "landing-size-9",
+        "purpose": "Scoped /landing typography; does not modify wallet type."
+      },
+      "landing-fluid-8": {
+        "displayName": "landing-fluid-8",
+        "purpose": "Scoped /landing typography; does not modify wallet type."
+      }
+    },
+    "shadows": [
+      {
+        "name": "landing-receipt",
+        "value": "0 14px 40px -18px #273c2a40",
+        "purpose": "Only the illustrative marketing receipt."
+      }
+    ],
+    "motion": [
+      {
+        "name": "landing-state",
+        "value": ".18s",
+        "purpose": "Color and FAQ chevron; disabled for reduced motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "landing-wide",
+        "value": "1600px"
+      },
+      {
+        "name": "landing-compact-desktop",
+        "value": "1000px"
+      },
+      {
+        "name": "landing-stack",
+        "value": "760px"
+      },
+      {
+        "name": "landing-small-actions",
+        "value": "359px"
+      }
+    ],
+    "scopes": {
+      "wallet": {
+        "source": "apps/web/src/app/globals.css",
+        "preserve": "Original wallet colors, typography, radii, configuration and operational rules."
+      },
+      "landing": {
+        "route": "/landing",
+        "source": "apps/web/src/app/landing/landing.css",
+        "tokenPrefix": "landing-",
+        "brief": "docs/design/digital-dollars-landing.md",
+        "fontScope": "Newsreader next/font variable exists only on the landing root."
+      }
+    }
+  },
+  "components": [
+    {
+      "name": "Wallet primary button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Existing wallet control; preserve wallet identity.",
+      "html": "<button class=\"ds-wallet-button\">Continuar</button>",
+      "css": ".ds-wallet-button{font-family:Inter,system-ui,sans-serif;font-size:14px;font-weight:500;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 16px;border:0;border-radius:8px;background:rgb(var(--wallet-brand,14 124 79));color:white;transition:background-color .15s}.ds-wallet-button:hover{background:rgb(var(--wallet-brand-hover,10 95 60))}.ds-wallet-button:focus-visible{outline:2px solid rgb(var(--wallet-brand,14 124 79));outline-offset:2px}.ds-wallet-button:disabled{pointer-events:none;opacity:.5}"
+    },
+    {
+      "name": "Landing primary action",
+      "kind": "button",
+      "refersTo": "landing-button-primary",
+      "description": "Marketing entry to the wallet; not an in-wallet control.",
+      "html": "<a class=\"ds-landing-button\" href=\"#\">Abrir COP By <span aria-hidden=\"true\">↗</span></a>",
+      "css": ".ds-landing-button{display:inline-flex;align-items:center;justify-content:center;gap:20px;min-height:54px;padding:12px 23px;border-radius:8px;background:#0e7c4f;color:#fff;font:600 15px Inter,system-ui,sans-serif;text-decoration:none;transition:background-color .18s}.ds-landing-button:hover{background:#0a5f3c}.ds-landing-button:focus-visible,.ds-landing-link:focus-visible,.ds-landing-nav a:focus-visible,.ds-demo-button:focus-visible,.ds-landing-faq summary:focus-visible{outline:2px solid #0e7c4f;outline-offset:5px;}@media(prefers-reduced-motion:reduce){.ds-landing-button{transition:none}}"
+    },
+    {
+      "name": "Landing text action",
+      "kind": "button",
+      "description": "Secondary explanatory link.",
+      "html": "<a class=\"ds-landing-link\" href=\"#\">Ver cómo funciona <span aria-hidden=\"true\">↓</span></a>",
+      "css": ".ds-landing-link{display:inline-flex;align-items:center;gap:16px;min-height:48px;color:#0a5f3c;font:600 15px Inter,system-ui,sans-serif;text-decoration:none;text-underline-offset:5px}.ds-landing-link:hover{text-decoration:underline}.ds-landing-button:focus-visible,.ds-landing-link:focus-visible,.ds-landing-nav a:focus-visible,.ds-demo-button:focus-visible,.ds-landing-faq summary:focus-visible{outline:2px solid #0e7c4f;outline-offset:5px;}"
+    },
+    {
+      "name": "Landing navigation",
+      "kind": "nav",
+      "description": "Real anchors; two-row header treatment on mobile.",
+      "html": "<nav class=\"ds-landing-nav\" aria-label=\"Navegación de muestra\"><a href=\"#\">Cómo funciona</a><a href=\"#\">Tu dinero</a><a href=\"#\">Preguntas</a></nav>",
+      "css": ".ds-landing-nav{display:flex;gap:30px;background:#f6f3ec;font:14px Inter,system-ui,sans-serif}.ds-landing-nav a{display:inline-flex;align-items:center;min-height:48px;color:#17211b;text-decoration:none;text-underline-offset:5px}.ds-landing-nav a:hover{text-decoration:underline}.ds-landing-button:focus-visible,.ds-landing-link:focus-visible,.ds-landing-nav a:focus-visible,.ds-demo-button:focus-visible,.ds-landing-faq summary:focus-visible{outline:2px solid #0e7c4f;outline-offset:5px;}"
+    },
+    {
+      "name": "Landing pilot label",
+      "kind": "chip",
+      "refersTo": "landing-pilot-label",
+      "description": "Informational Testnet status; not a filter or action.",
+      "html": "<span class=\"ds-pilot-label\">Piloto en Testnet</span>",
+      "css": ".ds-pilot-label{display:inline-block;color:#76530a;background:#f3e9cd;padding:6px 10px;border-radius:4px;font:11px Inter,system-ui,sans-serif}"
+    },
+    {
+      "name": "Landing illustrative receipt",
+      "kind": "card",
+      "refersTo": "landing-receipt",
+      "description": "Product proof, always labeled as illustration. Stage switching is implemented in the app; this is a static panel sample.",
+      "html": "<article class=\"ds-receipt\"><header class=\"ds-receipt-head\"><strong>copby.</strong><span>Ejemplo ilustrativo</span></header><div class=\"ds-receipt-body\"><h3>Pago completado</h3><p>Recibió Café del Parque</p><div class=\"ds-receipt-amount\">100.00 <small>MXN</small></div><dl><div><dt>Importe del pago</dt><dd>5.00 USDC</dd></div><div><dt>Comisión de ejemplo</dt><dd>0.05 USDC</dd></div><div><dt>Total enviado</dt><dd>5.05 USDC</dd></div></dl><p>Demostración · no representa una operación real.<br>Los montos y costos reales se consultan en la app.</p></div></article>",
+      "css": ".ds-receipt{max-width:405px;border-radius:14px;background:#fdfbf7;color:#17211b;box-shadow:0 14px 40px -18px #273c2a40;font-family:Inter,system-ui,sans-serif}.ds-receipt-head{display:flex;justify-content:space-between;gap:8px;background:#6d45b8;color:#fff;padding:16px 24px;border-radius:14px 14px 0 0;font-size:10px}.ds-receipt-head strong{font-size:22px;font-weight:750;letter-spacing:-.055em}.ds-receipt-body{padding:24px 26px 20px}.ds-receipt-body h3{font-size:20px;font-weight:600;margin:0}.ds-receipt-body p{color:#59675d;font-size:11px;line-height:1.6}.ds-receipt-amount{color:#0a5f3c;font-size:50px;font-weight:650;letter-spacing:-.04em;font-variant-numeric:tabular-nums}.ds-receipt-amount small{font-size:16px;letter-spacing:0}.ds-receipt-body dl{border-top:1px dashed #dcded4;padding-top:12px;font-size:11px}.ds-receipt-body dl>div{display:flex;justify-content:space-between;gap:12px;margin-top:7px}.ds-receipt-body dt{color:#59675d}.ds-receipt-body dd{margin:0}"
+    },
+    {
+      "name": "Landing FAQ",
+      "kind": "custom",
+      "description": "Native disclosure with visible focus; keep semantic HTML.",
+      "html": "<details class=\"ds-landing-faq\"><summary>¿Cuánto cuesta hacer un pago?</summary><p>Cada operación muestra su cotización, las comisiones aplicables y el total antes de confirmar. El ejemplo de esta página es una demostración, no una cotización vigente.</p></details>",
+      "css": ".ds-landing-faq{border-bottom:1px solid #dcded4;background:#f6f3ec;font-family:Inter,system-ui,sans-serif;color:#17211b}.ds-landing-faq summary{display:list-item;min-height:76px;padding:18px 0;font-size:15px;cursor:pointer}.ds-landing-faq p{padding-bottom:24px;color:#59675d;font-size:13px;line-height:1.9}.ds-landing-button:focus-visible,.ds-landing-link:focus-visible,.ds-landing-nav a:focus-visible,.ds-demo-button:focus-visible,.ds-landing-faq summary:focus-visible{outline:2px solid #0e7c4f;outline-offset:5px;}"
+    }
+  ],
+  "narrative": {
+    "northStar": "De la wallet a la vida cotidiana",
+    "overview": "La dirección aprobada combina papel cálido, tipografía editorial y una ilustración original de barrio con un comprobante interactivo como prueba central del producto. Es una extensión pública de marketing, acotada a `/landing`; la identidad, densidad operativa y configuración de la wallet se conservan.",
+    "keyCharacteristics": [
+      "Papel cálido y verde COP By con morado reservado al comprobante.",
+      "Inter operativo con Newsreader en énfasis y notas editoriales de la landing.",
+      "Controles HTML reales; arte raster solo para la escena de barrio."
+    ],
+    "rules": [
+      {
+        "name": "The Scope Rule",
+        "body": "La paleta cálida vive dentro de la landing; ningún token de marketing cambia la wallet.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Do mantener la paleta y los radios de marketing dentro de `/landing`.",
+      "Do mantener Newsreader local a la landing e Inter en la wallet.",
+      "Do conservar la etiqueta ilustrativa y la distinción entre confirmación Stellar y entrega bancaria."
+    ],
+    "donts": [
+      "Don't copiar assets de Conta ni convertir la UI interactiva en raster.",
+      "Don't presentar importes de ejemplo, validación o piloto Testnet como operación real o disponibilidad general.",
+      "Don't cambiar la identidad ni la configuración de la wallet para acomodar esta superficie."
+    ]
+  }
+}

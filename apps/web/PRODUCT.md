@@ -43,3 +43,11 @@ Code, current wallet UI, existing tests, and the CoDi draft in `docs/architectur
 - Distinguish funding, bank confirmation and release.
 - Resume uncertain payments instead of duplicating them.
 - Keep signatures with their wallet owners and bank/personal data off chain.
+
+## Public Landing Preview
+
+The authorized Spanish marketing preview at `/landing` leads with “Recibe dólares digitales. Paga en moneda local.” It speaks to Latin American users receiving Stellar USDC and reviewing local payment amounts, fees and progress. Its primary action opens the existing wallet; wallet URLs, identity and configuration remain intact.
+
+The receipt stages, merchant name, amounts, fees and successful status are explicitly illustrative, not a live quote or real transaction. Bre-B and SPEI may be described only as controlled Stellar Mainnet tests completed; PIX remains in validation. Merchant QR creation/review is a Testnet pilot with USDC funding not enabled. Preserve these qualifications beside the relevant content and in the FAQ. No invented adoption, backers or testimonials.
+
+This route is a reviewable public marketing extension with `noindex`/`nofollow`, not authorization to deploy or claim general availability. The scoped visual direction and evidence live in `docs/design/digital-dollars-landing.md`.

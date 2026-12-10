@@ -25,3 +25,15 @@
 ## Review focus
 
 Root wallet paths/providers must survive route-group movement. Landing should not load wallet auth/relay requests. Demo step changes must not imply a real payment or change a quoted amount. Mobile must show useful product content without hiding the CTA. FAQ/menu must work with keyboard and no custom focus trap; reduced motion must preserve visible content.
+
+## Completed verification — December 10
+
+- Shell isolated in `c1f7a22`; original art and exact prompt provenance committed in `23e5f11`. No wallet destination, API, provider setting or production configuration was changed.
+- 57 Stellar/client tests and the existing wallet-state regression passed after updating the moved activity-page test import.
+- Cloudflare/OpenNext build passed. The first standalone type check saw stale `.next/types` paths from before the route-group move; regenerating them through the build fixed that check. The subsequent type check passed.
+- Production-mode browser checks passed at 1440px, 390px and 320px: wallet CTAs, all anchors, keyboard FAQ, three illustrative payment stages, no horizontal overflow, loaded artwork, no page errors/failed assets and no Cavos or API initialization on the landing. Root wallet URL returned HTTP 200.
+- Independent review accepted the visual direction and identified one anchor offset defect. Its added test failed against the old build and passed after the CSS correction. Reviewer scored that fix resolved from desktop/mobile captures; disposition ship at that fix scope.
+- Original WebP is approximately 380KB, carries an adjacent exact-prompt record, and passed provenance scan (one raster, zero missing). Scoped design additions are recorded in DESIGN.md and the design sidecar; wallet styles remain unchanged.
+- Existing dependency bundle warnings (duplicate case and negative-zero comparison) and QR SSR title warnings remain outside the landing scope. No new live payment, provider operation, merge or deployment was performed.
+
+Preview route: `/landing` with `noindex, nofollow`. The current wallet remains at `/`. Public launch, final legal/support links and any promotion of pilot routes require a separate publishing step; no missing destination was replaced with an invented link.
