@@ -1,6 +1,6 @@
 # CoDi backend implementation status
 
-Date: December 10, 2026. Branch: `feat/codi`. No deployment or mainnet collection funding enabled. Merchant setup and read-only payer QR/review screens are connected to the backend; executable quotes, funding, operator and settlement screens remain pending.
+Date: December 10, 2026. Branch: `feat/codi`. No deployment or mainnet collection funding enabled. Merchant setup and read-only payer QR/review screens are connected to the backend; executable collection quotes, funding, operator and settlement screens remain pending. A separate localhost-only real-wallet escrow qualification bench is prepared at `/escrow-testnet`; it does not enable payment of collection orders. See [manual signing instructions and gates](real-wallet-escrow-check.md).
 
 ## Implemented
 

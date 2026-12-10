@@ -6,7 +6,7 @@ User-authorized slice of [CoDi implementation step 1](2026-12-07-codi-pilot-impl
 
 Prepare a local, explicitly enabled test bench at `/escrow-testnet`. Reuse Cavos login, collection access proof and local D1. Preserve all existing collection funding blocks. One fixed 1.0000000 Circle-USDC Testnet escrow; no fiat/Pey call, market quote or CoDi payment is represented by this test.
 
-Payer: `GANTUVPE7JSXMMZHEOHWAWBJY5BIKDW2KYYI2ELBWBRC2TL7THMT6Z5I`. Operator/receiver/approver/release signer: user-supplied Freighter `GCDW3MKJV3BZMMEXLE7SWG437VSVEIY3G22DDNBJJGL3ZPEULCZK2PVY`. Resolver/platform: payer for this two-wallet qualification only; this does not settle production recovery authority. All roles must be shown before funding.
+Payer: the existing authorized Cavos Testnet account. Operator/receiver/approver/release signer: the user's selected Freighter Testnet account. Full addresses are configured only in ignored local settings and shown for explicit review in the local screen. Resolver/platform: payer for this two-wallet qualification only; this does not settle production recovery authority. All roles must be shown before funding.
 
 Use fixed Testnet Horizon/RPC/API hosts and Circle issuer/SAC. Provider XDR must match source, expected method/target, asset, amount and roles; source-account Soroban authorization only. Changed factory/WASM requires qualification, not automatic acceptance. Never import wallet secrets. Persist unsigned/signed attempts before submission, reconcile canonical hashes and retain unknown outcomes. Cavos submission uses its SDK's Soroban fee-bump relayer path; Freighter pays its own XLM fees. No fallback to an operator-controlled protocol fee recipient. Release remains blocked unless official protocol treasury is explicitly configured and matched against the provider instruction.
 
@@ -26,4 +26,8 @@ Use fixed Testnet Horizon/RPC/API hosts and Circle issuer/SAC. Provider XDR must
 
 ## Initial evidence — December 10
 
-Baseline: 20 collection tests pass. Read-only Horizon checks: payer exists, authorized Circle USDC trustline, 15.0000000 USDC and 0 XLM; operator exists, 10000 XLM, no USDC trustline. No new transaction was submitted. Official Freighter API 6.0.1 selected. The installed Cavos SDK signs external XDRs and submits sponsored Soroban transactions via `relayer.submit("soroban", feeBumpXdr)`.
+Baseline: 20 collection tests pass. Read-only Horizon checks: payer exists with an authorized Circle USDC trustline and no own XLM; operator exists with Testnet XLM but no USDC trustline. No new transaction was submitted. Official Freighter API 6.0.1 selected. The installed Cavos SDK signs external XDRs and submits sponsored Soroban transactions via `relayer.submit("soroban", feeBumpXdr)`. Qualification now builds the fee bump using the actual inner inclusion fee and resource fee rather than assuming the SDK helper's fixed 100-stroop base fee.
+
+## Final review corrections
+
+Bind submission to the displayed run/action/hash; permit an audited, explicit draft-only retry; preserve unverified outer hash candidates across reload; independently check factory and child executables and simulation authorization trees; enforce medium-threshold signer weights, hints and no unmatched signatures; use the real Soroban fee-bump builder in offline tests; verify final Circle transfer recipients/amounts. Large XDRs are rejected before offering a draft so its signed form fits the existing bounded HTTP reader. The official protocol fee recipient remains a funding gate. See the manual check for completed validation and evidence still requiring the user.
