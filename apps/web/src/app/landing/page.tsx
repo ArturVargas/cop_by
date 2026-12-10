@@ -64,10 +64,9 @@ export default function LandingPage() {
         <div className="landing-container landing-routes-grid">
           <div><h2 id="routes-title">Elige a dónde.<br/><em>Revisa cuánto llega.</em></h2><p className="landing-section-copy">El saldo de tu wallet está en dólares digitales. En los pagos locales, el destinatario recibe la moneda de su cuenta.</p><p className="landing-route-note">Estamos ampliando las rutas paso a paso. La disponibilidad, los mínimos y las condiciones se consultan en la app.</p></div>
           <div className="landing-route-list">
-            <div className="landing-route"><span className="landing-country" aria-hidden="true">CO</span><div><h3>Colombia</h3><p>Bre-B · pesos colombianos</p></div><span className="landing-route-status">Pagos probados</span></div>
-            <div className="landing-route"><span className="landing-country" aria-hidden="true">MX</span><div><h3>México</h3><p>SPEI · pesos mexicanos</p></div><span className="landing-route-status">Pagos probados</span></div>
-            <div className="landing-route"><span className="landing-country" aria-hidden="true">BR</span><div><h3>Brasil</h3><p>PIX · reales brasileños</p></div><span className="landing-route-status is-testing">En validación</span></div>
-            <p className="landing-route-footnote">Bre-B y SPEI tienen pruebas controladas completadas en Stellar Mainnet. PIX sigue en validación.</p>
+            <div className="landing-route"><span className="landing-country" aria-hidden="true">CO</span><div><h3>Colombia</h3><p>Bre-B · pesos colombianos</p></div></div>
+            <div className="landing-route"><span className="landing-country" aria-hidden="true">MX</span><div><h3>México</h3><p>SPEI · pesos mexicanos</p></div></div>
+            <div className="landing-route"><span className="landing-country" aria-hidden="true">BR</span><div><h3>Brasil</h3><p>PIX · reales brasileños</p></div></div>
           </div>
         </div>
       </section>

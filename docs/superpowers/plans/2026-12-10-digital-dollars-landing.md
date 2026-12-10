@@ -16,7 +16,7 @@
 
 - Primary copy: **Recibe dólares digitales. Paga en moneda local.** CTA **Abrir COP By**, secondary **Ver cómo funciona**.
 - Explain that COP By uses Circle USDC on Stellar; it is not a bank account or physical USD deposit.
-- Show bank corridors honestly: Bre-B and SPEI with controlled completed mainnet tests; PIX still in validation. Do not imply automatic on-ramp, universal availability or guaranteed delivery times.
+- Show bank corridors honestly. Update after user review on December 10: PIX is working according to the project owner; remove the tested/validation badges and obsolete qualification footnote from the country list. Do not imply automatic on-ramp, universal availability or guaranteed delivery times, or enable the separate Pods integration.
 - Explain that users see the local amount and total before signing. Do not advertise zero fees or use a live-looking unqualified quote calculator.
 - Any specimen amounts, names and completed receipt in the marketing demo are explicitly illustrative, not actual transaction evidence. No made-up chain hashes.
 - The merchant QR flow remains a clearly labeled testnet pilot with no payable quote or USDC funding; it must not become the main live-product promise.
