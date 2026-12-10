@@ -49,7 +49,7 @@ try {
         import { StellarWalletProvider, useStellarWallet } from "./src/hooks/use-stellar-wallet";
         import { StellarHome } from "./src/components/stellar-home";
         import { BankPaymentFlow } from "./src/components/stellar-spend";
-        import ActivityPage from "./src/app/activity/page";
+        import ActivityPage from "./src/app/(wallet)/activity/page";
         import { createReceiptImageBlob } from "./src/lib/receipt-share";
         const source = "GANTUVPE7JSXMMZHEOHWAWBJY5BIKDW2KYYI2ELBWBRC2TL7THMT6Z5I";
         const destination = "GBIMQFMFVQ2JGNSKL6RGPBYW3MCV7WTUEMOEBB44EAVMKRXBZW7VROGR";
