@@ -1,0 +1,50 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { Account, Asset, Networks, Operation, TransactionBuilder, Keypair, Address, nativeToScVal } from "@stellar/stellar-sdk";
+import { probeConfig, validateProbeEnvelope, verifyProbeSignature, probeAction, type ProbeRun } from "./escrow-probe";
+
+const payer=Keypair.random(), operator=Keypair.random(), treasury=Keypair.random();
+const issuer="GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
+const factory="CDHBR6AFWLSLZGAQSXGYRBUEMZHV4AYHH7EAXVOU5VKOV3P5LSERR37D";
+const contract="CBZGKFKOXSO4NZSQUYOKXCQVX2GZ3V33LZUOSE22B2BLMURUQINWKD47";
+const env={NODE_ENV:"development",NEXT_PUBLIC_CAVOS_NETWORK:"testnet",ESCROW_TESTNET_ENABLED:"true",ESCROW_TESTNET_PAYER:payer.publicKey(),ESCROW_TESTNET_OPERATOR:operator.publicKey(),TRUSTLESS_WORK_TESTNET_API_KEY:"private-key",TRUSTLESS_WORK_TESTNET_TREASURY:treasury.publicKey(),ESCROW_TESTNET_WASM_HASH:"a".repeat(64)};
+const config=()=>probeConfig(env,"http://localhost:3000");
+const run=():ProbeRun=>({id:"test-run",payer:payer.publicKey(),operator:operator.publicKey(),contractId:contract,version:0,steps:[],createdAt:Date.now()});
+function tx(op:ReturnType<typeof Operation.changeTrust>, source=operator.publicKey()) {
+ return new TransactionBuilder(new Account(source,"100"),{fee:"1000",networkPassphrase:Networks.TESTNET}).addOperation(op).setTimeout(300).build();
+}
+test("escrow probe cannot be enabled in mainnet, production or a non-local origin",()=>{
+ assert.equal(config().operator,operator.publicKey());
+ for(const changes of [{NODE_ENV:"production"},{NEXT_PUBLIC_CAVOS_NETWORK:"mainnet"},{ESCROW_TESTNET_ENABLED:"false"},{ESCROW_TESTNET_OPERATOR:payer.publicKey()}])assert.throws(()=>probeConfig({...env,...changes},"http://localhost:3000"));
+ for(const origin of ["https://stellar.copby.money","http://localhost.evil:3000","http://127.0.0.1:3000"])assert.throws(()=>probeConfig(env,origin));
+});
+test("trustline draft binds the Circle issuer, exact limit, network source and one operation",()=>{
+ const op=Operation.changeTrust({asset:new Asset("USDC",issuer),limit:"100"});
+ const good=tx(op);validateProbeEnvelope(good.toXDR(),"trustline",run(),config());
+ assert.throws(()=>validateProbeEnvelope(tx(op,payer.publicKey()).toXDR(),"trustline",run(),config()));
+ assert.throws(()=>validateProbeEnvelope(tx(Operation.changeTrust({asset:new Asset("USDC",treasury.publicKey()),limit:"100"})).toXDR(),"trustline",run(),config()));
+ assert.throws(()=>validateProbeEnvelope(tx(Operation.payment({destination:payer.publicKey(),asset:Asset.native(),amount:"1"}) as any).toXDR(),"trustline",run(),config()));
+});
+test("release draft rejects an unqualified fee recipient or unexpected Soroban authorization",()=>{
+ const release=(feeAddress:string)=>tx(Operation.invokeContractFunction({contract,function:"release_funds",args:[Address.fromString(operator.publicKey()).toScVal(),Address.fromString(feeAddress).toScVal()]}) as any);
+ validateProbeEnvelope(release(treasury.publicKey()).toXDR(),"release",run(),config());
+ assert.throws(()=>validateProbeEnvelope(release(payer.publicKey()).toXDR(),"release",run(),config()));
+ assert.throws(()=>validateProbeEnvelope(release(treasury.publicKey()).toXDR(),"release",run(),{...config(),treasury:null}));
+ assert.throws(()=>validateProbeEnvelope(tx(Operation.invokeContractFunction({contract:factory,function:"release_funds",args:[nativeToScVal(1)]}) as any).toXDR(),"release",run(),config()));
+});
+test("a signed envelope must preserve the stored hash and satisfy the actual signer threshold",()=>{
+ const unsigned=tx(Operation.changeTrust({asset:new Asset("USDC",issuer),limit:"100"}));
+ const account={id:operator.publicKey(),thresholds:{low_threshold:1,med_threshold:1,high_threshold:1},signers:[{key:operator.publicKey(),type:"ed25519_public_key",weight:1}]};
+ assert.throws(()=>verifyProbeSignature(unsigned.toXDR(),unsigned.toXDR(),account));
+ unsigned.sign(operator);verifyProbeSignature(unsigned.toXDR(),unsigned.toXDR(),account);
+ const altered=tx(Operation.changeTrust({asset:new Asset("USDC",issuer),limit:"99"}));altered.sign(operator);
+ assert.throws(()=>verifyProbeSignature(altered.toXDR(),unsigned.toXDR(),account));
+ assert.throws(()=>verifyProbeSignature(unsigned.toXDR(),unsigned.toXDR(),{...account,thresholds:{low_threshold:2,med_threshold:2,high_threshold:2}}));
+});
+test("probe advances only after canonical confirmations and never repeats an unresolved action",()=>{
+ const r=run();r.contractId=null;
+ assert.equal(probeAction(r),"trustline");
+ r.steps.push({action:"trustline",state:"prepared",unsignedXdr:"x",hash:"a".repeat(64)});assert.equal(probeAction(r),"trustline");
+ r.steps[0].state="confirmed";assert.equal(probeAction(r),"deploy");
+ r.steps.push({action:"deploy",state:"confirmed",hash:"b".repeat(64)});r.contractId=contract;assert.equal(probeAction(r),"fund");
+});

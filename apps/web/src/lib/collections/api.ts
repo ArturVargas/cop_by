@@ -70,6 +70,20 @@ export async function handleCollectionRequest(request: Request, path: string[], 
       if (!timingSafeEqual(digest(request.headers.get("x-collections-csrf") ?? ""),digest(session.csrf))) fail("INVALID_CSRF","Confirma el acceso a cobros de nuevo.",403);
     }
     if (route==="session" && request.method==="GET") return response({ address:session.address, network:session.network, csrf:session.csrf, expiresAt:session.expiresAt });
+    if(path[0]==="escrow-probe"){
+      if(!runtime.probe)fail("ESCROW_PROBE_DISABLED","La prueba local de escrow no está habilitada.",503);
+      const probe=runtime.probe();
+      if(route==="escrow-probe"&&request.method==="GET")return response(await probe.status(session.address));
+      if(route==="escrow-probe/prerequisites"&&request.method==="GET")return response(await probe.prerequisites(session.address));
+      if(request.method==="POST"){
+        const body=await json(request);
+        if(route==="escrow-probe/prepare"){only(body,[]);return response(await probe.prepare(session.address));}
+        if(route==="escrow-probe/sign"){only(body,["signedXdr"]);if(typeof body.signedXdr!=="string")fail("INVALID_REQUEST","Falta la transacción firmada.");return response(await probe.sign(session.address,body.signedXdr));}
+        if(route==="escrow-probe/submit"){only(body,[]);return response(await probe.submit(session.address));}
+        if(route==="escrow-probe/reconcile"){only(body,["relayHash"]);if(body.relayHash!==undefined&&typeof body.relayHash!=="string")fail("INVALID_REQUEST","El hash no es válido.");return response(await probe.reconcile(session.address,body.relayHash as string|undefined));}
+      }
+      fail("NOT_FOUND","Ruta de prueba no disponible.",404);
+    }
     const identity={ address:session.address, network:session.network }, service=runtime.service;
     if (route==="bank-account" && request.method==="GET") return response(bankView(await runtime.qr.bank(identity)));
     if (route==="bank-account" && request.method==="POST") return response(bankView(await runtime.qr.registerBank(identity,await json(request))),201);
