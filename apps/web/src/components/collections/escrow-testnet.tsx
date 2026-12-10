@@ -36,12 +36,13 @@ export function EscrowTestnet({payer,operator}:{payer:string;operator:string}){
   guard();update(await scope.client!.saveProbeSignature(signed));setMessage("Firma guardada. Pulsa Enviar firma guardada para publicarla en Testnet.");
  });
  const submit=()=>perform(async()=>{
-  if(!step?.signedXdr)throw Error("Falta guardar la firma.");setMessage("Enviando la misma transacción firmada. Conserva esta prueba si la respuesta tarda.");
-  update(await scope.client!.submitProbe());let hash:string|undefined;
+  if(!view||!action||!step?.signedXdr||!step.hash)throw Error("Falta guardar la firma.");setMessage("Enviando la misma transacción firmada. Conserva esta prueba si la respuesta tarda.");
+  update(await scope.client!.submitProbe({runId:view.run.id,action,hash:step.hash}));let hash:string|undefined;
   if(isCavos){if(!account.wallet)throw Error("Vuelve a abrir Cavos para consultar el envío.");hash=await relayCavosProbe(account.wallet,step.signedXdr,payer,guard);}
   update(await scope.client!.reconcileProbe(hash));setMessage("Envío registrado. Si sigue pendiente, consulta el mismo paso hasta confirmar su resultado.");
  });
  const refresh=()=>perform(async()=>{setMessage("Consultando el resultado en Stellar Testnet…");update(await scope.client!.reconcileProbe());setMessage("Estado actualizado. Solo continúa cuando el paso esté confirmado.");});
+ const recover=()=>perform(async()=>{if(!view||!action)throw Error("Consulta la prueba primero.");update(await scope.client!.retryProbePreparation({runId:view.run.id,action,hash:step?.hash??null}));setMessage("Preparación recuperada en la misma prueba. Puedes preparar este paso de nuevo; no se repite ninguna firma guardada.");});
  return <div className="mx-auto max-w-2xl space-y-6 px-4 py-8 text-wallet-ink">
   <header><h1 className="text-2xl font-bold">Prueba de escrow en Testnet</h1><p className="mt-3 text-sm leading-6 text-wallet-muted">Validamos firmas reales de Cavos y Freighter con 1 USDC de prueba. No se cobra a un comercio ni se paga un CoDi. Cada firma y cada envío requieren una acción tuya.</p><a className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-wallet-brand underline" href="/">Volver a COP By</a></header>
   <section aria-labelledby="probe-wallets" className="border-y border-wallet-border py-5">
@@ -66,6 +67,7 @@ export function EscrowTestnet({payer,operator}:{payer:string;operator:string}){
      {step?.state==="signed"&&<Button className={primary} disabled={busy} onClick={submit}>Enviar firma guardada</Button>}
      {step?.state==="submitted"&&<><p className="text-sm leading-6">El envío está pendiente. Consulta su resultado; no crees otro escrow ni vuelvas a depositar. Si falló la conexión, puedes reenviar exactamente la misma firma: su secuencia impide un segundo débito.</p><Button className={outline} variant="outline" disabled={busy} onClick={refresh}>Consultar este envío</Button><Button className={outline} variant="outline" disabled={busy} onClick={submit}>Reenviar esta misma firma</Button></>}
      {(step?.state==="failed"||step?.state==="preparing")&&<p className="text-sm leading-6 text-wallet-negative">{step.error??"El resultado de la preparación necesita revisión. Conserva esta prueba antes de intentar otra."}</p>}
+     {step&&!step.signedXdr&&(step.state==="failed"||step.state==="preparing"||step.state==="prepared"&&error)&&<><p className="text-sm leading-6">Si la preparación falló o venció antes de firmar, recupera solo este borrador. La app verificará que no exista un envío y conservará la referencia de la prueba.</p><Button className={outline} variant="outline" disabled={busy} onClick={recover}>Recuperar borrador sin firma</Button></>}
     </section>:<p role="status" className="text-lg font-semibold text-wallet-brand">Recorrido confirmado en Testnet. Revisa el contrato y las transacciones antes de registrar el resultado de la prueba.</p>}
     <Button className={outline} variant="outline" disabled={busy} onClick={refresh}>Actualizar la misma prueba</Button>
    </>}

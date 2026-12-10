@@ -45,8 +45,62 @@ test("a forged relay receipt cannot confirm the stored transaction or advance th
   const io={account:async(a:string)=>account(a),prepare:async()=>build("100").toXDR(),transaction:async()=>({status:"SUCCESS",ledger:100,envelopeXdr:forged.toXDR()}),submit:async()=>({status:"PENDING"})};
   const service=new EscrowProbeService(repo,config,io as any),ready=await service.prepare(payer.publicKey());
   const signed=TransactionBuilder.fromXDR(ready.run.steps[0].unsignedXdr!,Networks.TESTNET);signed.sign(operator);
-  await service.sign(payer.publicKey(),signed.toXDR());await service.submit(payer.publicKey());
+  await service.sign(payer.publicKey(),signed.toXDR());await service.submit(payer.publicKey(),{runId:ready.run.id,action:"trustline",hash:ready.run.steps[0].hash!});
   await assert.rejects(service.reconcile(payer.publicKey(),"d".repeat(64)));
   assert.equal((await service.status(payer.publicKey())).run.steps[0].state,"submitted");
  }finally{fixture.close();}
+});
+test("a stale tab cannot submit a step other than its displayed action and hash",async()=>{
+ const fixture=collectionSqlite();try{
+  const repo=new EscrowProbeRepository(fixture.db,new RampCodec(Buffer.alloc(32,4).toString("base64")));let broadcasts=0;
+  const draft=new TransactionBuilder(new Account(operator.publicKey(),"1"),{fee:"1000",networkPassphrase:Networks.TESTNET}).addOperation(Operation.changeTrust({asset:new Asset("USDC",PROBE_ISSUER),limit:"100"})).setTimeout(300).build();
+  const io={account:async(a:string)=>account(a),prepare:async()=>draft.toXDR(),submit:async()=>{broadcasts++;return {status:"PENDING"};}};
+  const service=new EscrowProbeService(repo,config,io as any),ready=await service.prepare(payer.publicKey());draft.sign(operator);await service.sign(payer.publicKey(),draft.toXDR());
+  await assert.rejects(service.submit(payer.publicKey(),{runId:ready.run.id,action:"deploy",hash:draft.hash().toString("hex")}));assert.equal(broadcasts,0);
+ }finally{fixture.close();}
+});
+test("draft-only provider errors can be explicitly retried in the same audited run",async()=>{
+ const fixture=collectionSqlite();try{
+  const repo=new EscrowProbeRepository(fixture.db,new RampCodec(Buffer.alloc(32,5).toString("base64")));let calls=0;
+  const io={account:async(a:string)=>account(a),prepare:async()=>{calls++;if(calls===1)throw Error("temporary outage");return new TransactionBuilder(new Account(operator.publicKey(),"1"),{fee:"1000",networkPassphrase:Networks.TESTNET}).addOperation(Operation.changeTrust({asset:new Asset("USDC",PROBE_ISSUER),limit:"100"})).setTimeout(300).build().toXDR();}};
+  const service=new EscrowProbeService(repo,config,io as any);await assert.rejects(service.prepare(payer.publicKey()));const old=await service.status(payer.publicKey());
+  await service.retryPreparation(payer.publicKey(),{runId:old.run.id,action:"trustline",hash:null});const next=await service.prepare(payer.publicKey());assert.equal(next.run.id,old.run.id);assert.equal(calls,2);assert.equal(next.run.steps[0].state,"prepared");
+ }finally{fixture.close();}
+});
+test("unverified outer hash survives reload and a different contract executable blocks funding",async()=>{
+ const fixture=collectionSqlite();try{
+  const repo=new EscrowProbeRepository(fixture.db,new RampCodec(Buffer.alloc(32,6).toString("base64")));
+  const draft=new TransactionBuilder(new Account(operator.publicKey(),"1"),{fee:"1000",networkPassphrase:Networks.TESTNET}).addOperation(Operation.changeTrust({asset:new Asset("USDC",PROBE_ISSUER),limit:"100"})).setTimeout(300).build();
+  const io={account:async(a:string)=>account(a),prepare:async()=>draft.toXDR(),submit:async()=>({status:"PENDING"}),transaction:async()=>({status:"NOT_FOUND"}),history:async()=>null,executable:async()=>"b".repeat(64)};
+  const service=new EscrowProbeService(repo,config,io as any),ready=await service.prepare(payer.publicKey());draft.sign(operator);await service.sign(payer.publicKey(),draft.toXDR());
+  await service.submit(payer.publicKey(),{runId:ready.run.id,action:"trustline",hash:draft.hash().toString("hex")});await service.reconcile(payer.publicKey(),"d".repeat(64));
+  assert.equal((await service.status(payer.publicKey())).run.steps[0].candidateHash,"d".repeat(64));
+  let value=(await repo.read(payer.publicKey()))!;value.steps[0].state="confirmed";value.steps.push({action:"deploy",state:"confirmed",hash:"e".repeat(64)});value.contractId="CBZGKFKOXSO4NZSQUYOKXCQVX2GZ3V33LZUOSE22B2BLMURUQINWKD47";await repo.save(value);
+  const funded=new EscrowProbeService(repo,{...config,treasury:operator.publicKey()},io as any);await assert.rejects(funded.prepare(payer.publicKey()),{code:"ESCROW_PROBE_CODE_CHANGED"});
+ }finally{fixture.close();}
+});
+test("expired unsigned drafts recover only after ledger expiry with the sequence still unused",async()=>{
+ const fixture=collectionSqlite();try{
+  const repo=new EscrowProbeRepository(fixture.db,new RampCodec(Buffer.alloc(32,7).toString("base64")));
+  const expired=new TransactionBuilder(new Account(operator.publicKey(),"1"),{fee:"1000",networkPassphrase:Networks.TESTNET,timebounds:{minTime:0,maxTime:Math.floor(Date.now()/1000)-120}}).addOperation(Operation.changeTrust({asset:new Asset("USDC",PROBE_ISSUER),limit:"100"})).build();
+  let run=await repo.open(config);run.steps=[{action:"trustline",state:"prepared",unsignedXdr:expired.toXDR(),hash:expired.hash().toString("hex")}];run=await repo.save(run);
+  let sequence="2";const io={account:async(a:string)=>({...account(a),sequence}),closedAt:async()=>Date.now(),transaction:async()=>({status:"NOT_FOUND"})};
+  const service=new EscrowProbeService(repo,config,io as any),intent={runId:run.id,action:"trustline" as const,hash:expired.hash().toString("hex")};
+  await assert.rejects(service.retryPreparation(payer.publicKey(),intent));sequence="1";
+  const restored=await service.retryPreparation(payer.publicKey(),intent);assert.equal(restored.run.id,run.id);assert.equal(restored.run.steps.length,0);
+ }finally{fixture.close();}
+});
+test("a saved pending fee-bump candidate reconciles success or failure after reload",async()=>{
+ for(const finalStatus of ["SUCCESS","FAILED"]){
+  const fixture=collectionSqlite();try{
+   const repo=new EscrowProbeRepository(fixture.db,new RampCodec(Buffer.alloc(32,8).toString("base64")));
+   const inner=new TransactionBuilder(new Account(operator.publicKey(),"1"),{fee:"1000",networkPassphrase:Networks.TESTNET}).addOperation(Operation.changeTrust({asset:new Asset("USDC",PROBE_ISSUER),limit:"100"})).setTimeout(300).build();
+   let confirmed=false;
+   const io={account:async(a:string)=>({...account(a),balances:confirmed?[{asset_type:"credit_alphanum4",asset_code:"USDC",asset_issuer:PROBE_ISSUER,balance:"0.0000000",is_authorized:true}]:[]}),prepare:async()=>inner.toXDR(),transaction:async(hash:string)=>confirmed&&hash===outer.hash().toString("hex")?{status:finalStatus,ledger:200,envelopeXdr:outer.toXDR()}:{status:"NOT_FOUND"},submit:async()=>({status:"PENDING"}),history:async()=>null};
+   const service=new EscrowProbeService(repo,config,io as any),ready=await service.prepare(payer.publicKey());inner.sign(operator);const outer=TransactionBuilder.buildFeeBumpTransaction(payer.publicKey(),"1000",inner,Networks.TESTNET);
+   await service.sign(payer.publicKey(),inner.toXDR());await service.submit(payer.publicKey(),{runId:ready.run.id,action:"trustline",hash:inner.hash().toString("hex")});
+   await service.reconcile(payer.publicKey(),outer.hash().toString("hex"));confirmed=true;
+   const result=await new EscrowProbeService(repo,config,io as any).reconcile(payer.publicKey());assert.equal(result.run.steps[0].state,finalStatus==="SUCCESS"?"confirmed":"failed");assert.equal(result.run.steps[0].relayHash,outer.hash().toString("hex"));
+  }finally{fixture.close();}
+ }
 });

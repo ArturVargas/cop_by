@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Account, Asset, Keypair, Networks, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
+import { Account, Asset, Keypair, Networks, Operation, TransactionBuilder, FeeBumpTransaction, SorobanDataBuilder } from "@stellar/stellar-sdk";
 import { signCavosProbe, relayCavosProbe, connectProbeFreighter, signFreighterProbe } from "./escrow-probe-client";
 const key=Keypair.random(),other=Keypair.random();
 function draft(){return new TransactionBuilder(new Account(key.publicKey(),"2"),{fee:"1000",networkPassphrase:Networks.TESTNET}).addOperation(Operation.changeTrust({asset:new Asset("USDC",other.publicKey()),limit:"10"})).setTimeout(300).build();}
@@ -20,4 +20,10 @@ test("Freighter requires the selected Testnet account before signing and returns
  await signFreighterProbe(api,tx.toXDR(),key.publicKey(),()=>{});assert.equal(signed,1);
  await assert.rejects(signFreighterProbe({...api,getNetworkDetails:async()=>({networkPassphrase:Networks.PUBLIC})},tx.toXDR(),key.publicKey(),()=>{}));assert.equal(signed,1);
  await assert.rejects(signFreighterProbe({...api,getAddress:async()=>({address:other.publicKey()})},tx.toXDR(),key.publicKey(),()=>{}));assert.equal(signed,1);
+});
+test("Cavos fee bump preserves the inner Soroban envelope when inclusion fee exceeds 100 stroops",async()=>{
+ const data=new SorobanDataBuilder().setResourceFee("50000").build();
+ const inner=new TransactionBuilder(new Account(key.publicKey(),"2"),{fee:"1000",networkPassphrase:Networks.TESTNET,sorobanData:data}).addOperation(Operation.invokeContractFunction({contract:"CBZGKFKOXSO4NZSQUYOKXCQVX2GZ3V33LZUOSE22B2BLMURUQINWKD47",function:"fund_escrow",args:[]})).setTimeout(300).build();inner.sign(key);
+ const wallet={chain:"stellar",network:"stellar-testnet",address:key.publicKey(),signXdr:async(xdr:string)=>xdr,relayer:{getSource:async()=>other.publicKey(),submit:async(kind:string,xdr:string)=>{assert.equal(kind,"soroban");const bumped=TransactionBuilder.fromXDR(xdr,Networks.TESTNET);assert.ok(bumped instanceof FeeBumpTransaction);assert.equal(bumped.innerTransaction.hash().toString("hex"),inner.hash().toString("hex"));assert.equal(bumped.fee,"52000");return "b".repeat(64);}}};
+ await relayCavosProbe(wallet,inner.toXDR(),key.publicKey(),()=>{});
 });

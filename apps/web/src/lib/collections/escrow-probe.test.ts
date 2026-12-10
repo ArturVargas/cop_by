@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Account, Asset, Networks, Operation, TransactionBuilder, Keypair, Address, nativeToScVal } from "@stellar/stellar-sdk";
-import { probeConfig, validateProbeEnvelope, verifyProbeSignature, probeAction, type ProbeRun } from "./escrow-probe";
+import { Account, Asset, Networks, Operation, TransactionBuilder, Keypair, Address, nativeToScVal, xdr } from "@stellar/stellar-sdk";
+import { probeConfig, validateProbeEnvelope, verifyProbeSignature, probeAction, verifyProbeRelease, type ProbeRun } from "./escrow-probe";
 
 const payer=Keypair.random(), operator=Keypair.random(), treasury=Keypair.random();
 const issuer="GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
@@ -41,10 +41,27 @@ test("a signed envelope must preserve the stored hash and satisfy the actual sig
  assert.throws(()=>verifyProbeSignature(altered.toXDR(),unsigned.toXDR(),account));
  assert.throws(()=>verifyProbeSignature(unsigned.toXDR(),unsigned.toXDR(),{...account,thresholds:{low_threshold:2,med_threshold:2,high_threshold:2}}));
 });
+test("medium-threshold signing rejects malformed hints and superfluous signatures",()=>{
+ const signed=tx(Operation.changeTrust({asset:new Asset("USDC",issuer),limit:"100"}));signed.sign(operator);
+ const account={id:operator.publicKey(),thresholds:{low_threshold:0,med_threshold:1,high_threshold:2},signers:[{key:operator.publicKey(),type:"ed25519_public_key",weight:1}]};
+ verifyProbeSignature(signed.toXDR(),signed.toXDR(),account);
+ const wrongHint=TransactionBuilder.fromXDR(signed.toXDR(),Networks.TESTNET);wrongHint.signatures[0].hint(Buffer.alloc(4));assert.throws(()=>verifyProbeSignature(wrongHint.toXDR(),signed.toXDR(),account));
+ signed.sign(payer);assert.throws(()=>verifyProbeSignature(signed.toXDR(),signed.toXDR(),account));
+});
 test("probe advances only after canonical confirmations and never repeats an unresolved action",()=>{
  const r=run();r.contractId=null;
  assert.equal(probeAction(r),"trustline");
  r.steps.push({action:"trustline",state:"prepared",unsignedXdr:"x",hash:"a".repeat(64)});assert.equal(probeAction(r),"trustline");
  r.steps[0].state="confirmed";assert.equal(probeAction(r),"deploy");
  r.steps.push({action:"deploy",state:"confirmed",hash:"b".repeat(64)});r.contractId=contract;assert.equal(probeAction(r),"fund");
+});
+test("source-account authorization cannot add an unrelated invocation tree",()=>{
+ const invocation=new xdr.SorobanAuthorizedInvocation({function:xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(new xdr.InvokeContractArgs({contractAddress:Address.fromString(contract).toScAddress(),functionName:"unexpected_method",args:[]})),subInvocations:[]});
+ const op=Operation.invokeContractFunction({contract,function:"release_funds",args:[Address.fromString(operator.publicKey()).toScVal(),Address.fromString(treasury.publicKey()).toScVal()],auth:[new xdr.SorobanAuthorizationEntry({credentials:xdr.SorobanCredentials.sorobanCredentialsSourceAccount(),rootInvocation:invocation})]});
+ assert.throws(()=>validateProbeEnvelope(tx(op as any).toXDR(),"release",run(),config(),[]));
+});
+test("release proof checks Circle transfer recipient and exact protocol/net amounts",()=>{
+ const transfer=(to:string,units:bigint)=>new xdr.ContractEvent({ext:new xdr.ExtensionPoint(0),contractId:Address.fromString(new Asset("USDC",issuer).contractId(Networks.TESTNET)).toScAddress().contractId(),type:xdr.ContractEventType.contract(),body:new xdr.ContractEventBody(0,new xdr.ContractEventV0({topics:[nativeToScVal("transfer",{type:"symbol"}),Address.fromString(contract).toScVal(),Address.fromString(to).toScVal(),nativeToScVal("USDC:dummy")],data:nativeToScVal(units,{type:"i128"})}))});
+ verifyProbeRelease([transfer(operator.publicKey(),9970000n),transfer(treasury.publicKey(),30000n)],run(),config());
+ assert.throws(()=>verifyProbeRelease([transfer(payer.publicKey(),9970000n),transfer(treasury.publicKey(),30000n)],run(),config()));
 });

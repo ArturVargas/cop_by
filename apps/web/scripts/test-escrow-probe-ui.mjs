@@ -35,7 +35,7 @@ try{
     const operation=action==="trustline"?Operation.changeTrust({asset:new Asset("USDC",issuer),limit:"100"}):Operation.invokeContractFunction({contract,function:"fund_escrow",args:[]});
     const tx=new TransactionBuilder(new Account(key.publicKey(),"10"),{fee:"1000",networkPassphrase:Networks.TESTNET}).addOperation(operation).setTimeout(300).build();view.run.steps.push({action,state:"prepared",unsignedXdr:tx.toXDR(),hash:tx.hash().toString("hex")});
    }else if(path.endsWith("/sign")){const step=view.run.steps.at(-1);step.signedXdr=JSON.parse(body).signedXdr;step.state="signed";stored=true;}
-   else if(path.endsWith("/submit")){assert.equal(stored,true);counts.submissions++;view.run.steps.at(-1).state="submitted";}
+   else if(path.endsWith("/submit")){assert.equal(stored,true);const intent=JSON.parse(body);assert.equal(intent.runId,view.run.id);assert.equal(intent.action,view.action);assert.equal(intent.hash,view.run.steps.at(-1).hash);counts.submissions++;view.run.steps.at(-1).state="submitted";}
    else if(path.endsWith("/reconcile")){const step=view.run.steps.at(-1);if(step?.state==="submitted"){step.state="confirmed";view.action=step.action==="trustline"?"fund":null;stored=false;}else counts.reads++;}
    res.end(JSON.stringify(view));return;
   }
@@ -54,6 +54,7 @@ try{
  await page.reload();await page.getByRole("button",{name:"Abrir prueba con Cavos",exact:true}).click();await page.getByRole("button",{name:"Enviar firma guardada",exact:true}).click();await page.getByRole("heading",{name:"Depositar 1 USDC con Cavos",exact:true}).waitFor();
  await page.getByRole("button",{name:"Preparar este paso",exact:true}).click();await page.getByRole("button",{name:"Firmar con Cavos",exact:true}).click();await page.getByRole("button",{name:"Enviar firma guardada",exact:true}).waitFor();assert.equal(counts.relays,0);
  await page.getByRole("button",{name:"Enviar firma guardada",exact:true}).click();await page.getByText(/Recorrido confirmado en Testnet/).waitFor();assert.equal(counts.relays,1);assert.equal(counts.signatures,2);assert.equal(counts.prepares,2);
- for(const width of [1440,390,320]){await page.setViewportSize({width,height:1000});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);if(process.env.ESCROW_UI_CAPTURES){mkdirSync(process.env.ESCROW_UI_CAPTURES,{recursive:true});await page.screenshot({path:join(process.env.ESCROW_UI_CAPTURES,`probe-${width}.png`),fullPage:true});}}
+ assert.equal(await page.getByRole("heading",{name:"Prueba de escrow en Testnet",exact:true}).count(),1);
+ for(const width of [1440,390,320]){await page.setViewportSize({width,height:1000});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);if(process.env.ESCROW_UI_CAPTURES){mkdirSync(process.env.ESCROW_UI_CAPTURES,{recursive:true});await page.screenshot({path:join(process.env.ESCROW_UI_CAPTURES,`probe-${width}.png`)});}}
  assert.deepEqual(errors,[]);console.log("Escrow UI fixture passed: StrictMode access, explicit preparation/signing/submission, wrong-network rejection, stored signature after reload, persist-before-Cavos-relay, and no overflow at 1440/390/320. Synthetic wallets only; no chain transaction or live provider request.");
 }finally{if(browser)await browser.close();if(server)await new Promise(r=>server.close(r));rmSync(directory,{recursive:true,force:true});}

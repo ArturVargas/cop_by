@@ -39,7 +39,8 @@ export class CollectionClient {
   probePrerequisites(){return this.request<import("./escrow-probe-client").ProbeView>("escrow-probe/prerequisites");}
   prepareProbe(){return this.request<import("./escrow-probe-client").ProbeView>("escrow-probe/prepare",{});}
   saveProbeSignature(signedXdr:string){return this.request<import("./escrow-probe-client").ProbeView>("escrow-probe/sign",{signedXdr});}
-  submitProbe(){return this.request<import("./escrow-probe-client").ProbeView>("escrow-probe/submit",{});}
+  submitProbe(intent:import("./collections/escrow-probe").ProbeIntent){return this.request<import("./escrow-probe-client").ProbeView>("escrow-probe/submit",intent);}
+  retryProbePreparation(intent:import("./collections/escrow-probe").ProbeIntent){return this.request<import("./escrow-probe-client").ProbeView>("escrow-probe/retry-preparation",intent);}
   reconcileProbe(relayHash?:string){return this.request<import("./escrow-probe-client").ProbeView>("escrow-probe/reconcile",relayHash?{relayHash}:{});}
   async restore(address:string,network:RampNetwork){
     this.csrf="";let session:Session;

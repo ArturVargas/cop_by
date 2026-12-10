@@ -10,7 +10,7 @@ export class EscrowProbeRepository {
  }
  async read(payer:string){const row=await this.db.prepare("SELECT * FROM collection_escrow_probes WHERE payer=?1").bind(payer).first();return row?this.decode(row):null;}
  async open(config:ProbeConfig){
-  const value:ProbeRun={id:randomUUID(),payer:config.payer,operator:config.operator,contractId:null,version:0,steps:[],createdAt:Date.now(),wasmHash:config.wasmHash,treasury:config.treasury};
+  const value:ProbeRun={id:randomUUID(),payer:config.payer,operator:config.operator,contractId:null,version:0,steps:[],createdAt:Date.now(),wasmHash:config.wasmHash,factoryWasmHash:config.factoryWasmHash??null,treasury:config.treasury};
   const row=await this.db.prepare("INSERT INTO collection_escrow_probes(payer,id,version,encrypted_data) VALUES(?1,?2,0,?3) ON CONFLICT(payer) DO NOTHING RETURNING *").bind(value.payer,value.id,this.codec.encrypt(value,"escrow-probe",value.id)).first();
   return row?this.decode(row):(await this.read(config.payer))!;
  }

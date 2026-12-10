@@ -5,12 +5,18 @@ import { asRampError, RampError } from "../ramp/errors";
 import { unitsToAmount } from "../ramp/domain";
 import { createCollectionRuntime, type CollectionRuntime } from "./runtime";
 import type { CollectionOrder, Merchant, CollectionBank, CollectionQr } from "./types";
+import { PROBE_ACTIONS, type ProbeIntent } from "./escrow-probe";
 
 type Options = { env?: Record<string,string|undefined>; runtime?: () => CollectionRuntime | Promise<CollectionRuntime> };
 const COOKIE = "copby_collections";
 function fail(code: string, message: string, status = 400): never { throw new RampError(code,message,status); }
 function only(body: Record<string,unknown>, fields: string[]) {
   if (Object.keys(body).some(key => !fields.includes(key))) fail("INVALID_REQUEST","Revisa los datos del formulario.");
+}
+function probeIntent(body:Record<string,unknown>):ProbeIntent{
+ only(body,["runId","action","hash"]);
+ if(typeof body.runId!=="string"||typeof body.action!=="string"||!PROBE_ACTIONS.includes(body.action as ProbeIntent["action"])||body.hash!==null&&(typeof body.hash!=="string"||!/^[a-f\d]{64}$/.test(body.hash)))fail("INVALID_REQUEST","Actualiza el paso de la prueba antes de continuar.");
+ return body as ProbeIntent;
 }
 function merchantView(value: Merchant | null) {
   return value && { id:value.id, name:value.name, address:value.address, network:value.network, defaultMode:value.defaultMode, version:value.version };
@@ -79,7 +85,8 @@ export async function handleCollectionRequest(request: Request, path: string[], 
         const body=await json(request);
         if(route==="escrow-probe/prepare"){only(body,[]);return response(await probe.prepare(session.address));}
         if(route==="escrow-probe/sign"){only(body,["signedXdr"]);if(typeof body.signedXdr!=="string")fail("INVALID_REQUEST","Falta la transacción firmada.");return response(await probe.sign(session.address,body.signedXdr));}
-        if(route==="escrow-probe/submit"){only(body,[]);return response(await probe.submit(session.address));}
+        if(route==="escrow-probe/submit")return response(await probe.submit(session.address,probeIntent(body)));
+        if(route==="escrow-probe/retry-preparation")return response(await probe.retryPreparation(session.address,probeIntent(body)));
         if(route==="escrow-probe/reconcile"){only(body,["relayHash"]);if(body.relayHash!==undefined&&typeof body.relayHash!=="string")fail("INVALID_REQUEST","El hash no es válido.");return response(await probe.reconcile(session.address,body.relayHash as string|undefined));}
       }
       fail("NOT_FOUND","Ruta de prueba no disponible.",404);
