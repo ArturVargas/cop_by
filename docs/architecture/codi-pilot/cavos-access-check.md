@@ -6,6 +6,7 @@ Prepared December 9, 2026 on `feat/codi`. This check validates the real Cavos lo
 
 - Open `http://localhost:3000/`. Keep this host: the callback and access-message origin use localhost.
 - Cavos uses Stellar testnet and the development environment. The application salt is unchanged.
+- Use the dedicated test application's App ID in ignored local configuration. The initial attempt reused the production App ID and the user reported `registry lookup failed: 401 Invalid App ID`. The local App ID was replaced with the supplied test ID and the server restarted; successful Cavos login still requires the manual check below. Reload the local page before retrying.
 - Only `GANTUVPE7JSXMMZHEOHWAWBJY5BIKDW2KYYI2ELBWBRC2TL7THMT6Z5I` is invited to the local collection pilot.
 - Ignored local configuration contains a separate local encryption key. Production configuration is unchanged.
 - D1 migrations 0001–0007 were applied to the worktree's local database only. No remote database was migrated.
