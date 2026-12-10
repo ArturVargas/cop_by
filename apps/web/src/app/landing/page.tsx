@@ -15,10 +15,10 @@ export const metadata:Metadata={
 
 const questions=[
   {question:"¿Qué son los dólares digitales?",answer:"COP By utiliza USDC en Stellar. USDC es un activo digital emitido por Circle y diseñado para mantener un valor equivalente a un dólar estadounidense. No es efectivo ni un depósito en una cuenta bancaria; está sujeto a los riesgos del activo, su emisor y la red."},
-  {question:"¿Necesito otra wallet o una extensión?",answer:"Puedes entrar con Google, Apple o correo. COP By integra una wallet mediante Cavos para recibir y enviar USDC en Stellar, sin instalar una extensión. Debes completar la preparación de tu cuenta antes de operar."},
+  {question:"¿Necesito otra wallet o una extensión?",answer:"No. Puedes abrir tu cuenta en COP By con tu correo electrónico, Google o Apple y recibir o enviar dólares digitales desde la app, sin instalar una extensión."},
   {question:"¿Cuánto cuesta hacer un pago?",answer:"Cada operación muestra su cotización, las comisiones aplicables y el total antes de confirmar. Los costos y mínimos dependen de la ruta. El ejemplo de esta página es una demostración, no una cotización vigente."},
-  {question:"¿La otra persona necesita tener COP By?",answer:"Para recibir USDC necesita una cuenta Stellar compatible y habilitada para ese activo. En los pagos bancarios habilitados, el destinatario recibe moneda local mediante su llave o cuenta; no necesita una wallet de criptomonedas."},
-  {question:"¿Un envío confirmado ya significa que llegó al banco?",answer:"No. La confirmación de Stellar verifica el movimiento de dólares digitales. La entrega bancaria tiene su propio estado. COP By distingue ambos pasos para que puedas seguir el pago hasta su resultado."},
+  {question:"¿La otra persona necesita tener COP By?",answer:"No. La otra persona puede recibir pesos colombianos, pesos mexicanos o reales brasileños en su cuenta bancaria, sin tener COP By. Si prefiere recibir dólares digitales, puede abrir una cuenta en COP By de forma sencilla con su correo electrónico."},
+  {question:"¿Cuánto tarda en llegar el pago?",answer:"COP By te muestra cómo avanza tu pago hasta su resultado. En promedio, el movimiento se refleja en la cuenta bancaria del destinatario en unos 15 minutos. El tiempo puede variar según el banco y la ruta."},
   {question:"¿Puedo cobrar en mi comercio con un QR?",answer:"Estamos validando un piloto para crear cobros en pesos y elegir recepción en USDC o MXN. La creación y revisión del QR se prueban en Stellar Testnet; el pago con dólares digitales aún no está habilitado en ese piloto."},
 ];
 
