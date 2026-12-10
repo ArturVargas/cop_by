@@ -36,8 +36,27 @@ function fixture() {
     cookie = response.headers.get("set-cookie")!.split(";")[0];
     csrf = (await response.json()).csrf;
   };
-  return { ...sqlite, key, env, call, login };
+  return { ...sqlite, key, env, call, login, runtime };
 }
+
+test("QR review resolves stored terms without accepting a payer or exposing private destinations",async()=>{
+  const f=fixture();
+  try{
+    await f.login();
+    await f.call("merchant","POST",{name:"Café del Parque",defaultMode:"USDC"});
+    const order=await (await f.call("orders","POST",{mxnAmount:"100.25",concept:"Desayuno",merchantVersion:0,expiresInMinutes:15},{"idempotency-key":"review-order-key"})).json();
+    const qr=await (await f.call(`orders/${order.id}/qr`,"POST",{})).json();
+    const result=await f.call("resolve","POST",{payload:qr.payload});assert.equal(result.status,200);
+    const review=await result.json();
+    assert.equal(review.id,order.id);assert.equal(review.mxnAmount,"100.25");assert.equal(review.merchantName,"Café del Parque");assert.equal(review.mode,"USDC");assert.equal(review.fundingEnabled,false);
+    for(const privateField of ["address","owner","destination","payer","escrowId","idempotencyKey","requestHash"])assert.equal(privateField in review,false);
+    const stored=await f.runtime.service.order({address:f.key.publicKey(),network:"testnet"},order.id);assert.equal(stored.state,"open");assert.equal(stored.payer,null);
+    for(const payload of [qr.payload+"x","https://untrusted.test/qr",`copby:collection:00000000-0000-4000-8000-000000000000`])assert.equal((await f.call("resolve","POST",{payload})).status,404);
+    await f.runtime.service.repository.closeUnfunded(order.id,0,"cancelled",Date.now());
+    assert.equal((await f.call("resolve","POST",{payload:qr.payload})).status,409);
+    assert.equal((await f.call(`orders/${order.id}/accept`,"POST",{})).status,503);
+  }finally{f.close();}
+});
 
 test("collection API derives ownership from cryptographic wallet proof and blocks forged fields", async () => {
   const f=fixture();

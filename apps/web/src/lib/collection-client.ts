@@ -58,6 +58,10 @@ export class CollectionClient {
   refreshBank(){return this.request<CollectionBankView>("bank-account/refresh",{});}
   orders(){return this.request<{items:CollectionOrderView[]}>("orders");}
   order(id:string){return this.request<CollectionOrderView>("orders/"+encodeURIComponent(id));}
+  resolve(payload:string){
+    if(!payload.trim()||new TextEncoder().encode(payload).length>8192)return Promise.reject(new CollectionClientError("INVALID_COLLECTION_QR","Escanea o pega el código completo del cobro de COP By."));
+    return this.request<CollectionOrderView>("resolve",{payload});
+  }
   createOrder(input:CollectionOrderInput,key:string){return this.request<CollectionOrderView>("orders",input,key);}
   qr(id:string){return this.request<CollectionQrView|null>(`orders/${encodeURIComponent(id)}/qr`);}
   issueQr(id:string){return this.request<CollectionQrView>(`orders/${encodeURIComponent(id)}/qr`,{});}

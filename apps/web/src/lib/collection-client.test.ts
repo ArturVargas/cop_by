@@ -5,6 +5,23 @@ const address="GANTUVPE7JSXMMZHEOHWAWBJY5BIKDW2KYYI2ELBWBRC2TL7THMT6Z5I";
 const input={mxnAmount:"100.00",concept:"Café",merchantVersion:0,expiresInMinutes:15};
 const key="11111111-1111-4111-8111-111111111111";
 
+test("collection resolution posts only a bounded exact QR payload with the scoped session",async()=>{
+  const original=global.fetch;const payload="copby:collection:80ff7472-4d9e-4693-a6a4-abd41bc923af";let resolutions=0;
+  global.fetch=async(url,init)=>{
+    if(String(url).endsWith("/session"))return Response.json({address,network:"testnet",csrf:"collection-csrf",expiresAt:Date.now()+900000});
+    assert.equal(String(url),"/api/collections/resolve");assert.equal(init?.method,"POST");
+    assert.equal(new Headers(init?.headers).get("x-collections-csrf"),"collection-csrf");
+    assert.deepEqual(JSON.parse(String(init?.body)),{payload});resolutions++;
+    return Response.json({id:"80ff7472-4d9e-4693-a6a4-abd41bc923af",fundingEnabled:false});
+  };
+  try{
+    const client=new CollectionClient();await client.restore(address,"testnet");
+    assert.equal((await client.resolve(payload)).fundingEnabled,false);
+    for(const value of [""," ","x".repeat(8193),"é".repeat(4097)])await assert.rejects(()=>client.resolve(value),{code:"INVALID_COLLECTION_QR"});
+    assert.equal(resolutions,1);client.dispose();
+  }finally{global.fetch=original;}
+});
+
 test("collection access never signs on restore and reuses its own scoped session with CSRF",async()=>{
   const original=global.fetch;let signedIn=false,proofs=0,created=0;
   global.fetch=async(url,init)=>{
