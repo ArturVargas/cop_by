@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Account, Asset, Networks, Operation, TransactionBuilder, Keypair, Address, nativeToScVal, xdr } from "@stellar/stellar-sdk";
-import { probeConfig, validateProbeEnvelope, verifyProbeSignature, probeAction, verifyProbeRelease, type ProbeRun } from "./escrow-probe";
+import { probeConfig, validateProbeEnvelope, validateProbeEscrow, probeRoles, PROBE_SAC, verifyProbeSignature, probeAction, verifyProbeRelease, type ProbeRun } from "./escrow-probe";
 
 const payer=Keypair.random(), operator=Keypair.random(), treasury=Keypair.random();
 const issuer="GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
@@ -10,6 +10,13 @@ const contract="CBZGKFKOXSO4NZSQUYOKXCQVX2GZ3V33LZUOSE22B2BLMURUQINWKD47";
 const env={NODE_ENV:"development",NEXT_PUBLIC_CAVOS_NETWORK:"testnet",ESCROW_TESTNET_ENABLED:"true",ESCROW_TESTNET_PAYER:payer.publicKey(),ESCROW_TESTNET_OPERATOR:operator.publicKey(),TRUSTLESS_WORK_TESTNET_API_KEY:"private-key",TRUSTLESS_WORK_TESTNET_TREASURY:treasury.publicKey(),ESCROW_TESTNET_WASM_HASH:"a".repeat(64)};
 const config=()=>probeConfig(env,"http://localhost:3000");
 const run=():ProbeRun=>({id:"test-run",payer:payer.publicKey(),operator:operator.publicKey(),contractId:contract,version:0,steps:[],createdAt:Date.now()});
+test("a newly prepared escrow accepts pending and rejects completed, approved or evidenced milestones",()=>{
+ const r=run();
+ const value={amount:10_000_000n,platform_fee:0,trustline:{address:PROBE_SAC},engagement_id:`copby-wallet-test-${r.id}`,title:"COP By real wallet test",description:"Testnet only. No bank payment.",receiver_memo:0,roles:probeRoles(r),flags:{disputed:false,released:false,resolved:false},milestones:[{description:"Wallet signing qualification; no CoDi payment",approved:false,status:"pending",evidence:""}]};
+ validateProbeEscrow(value,r,true);
+ for(const change of [{status:"completed"},{status:""},{approved:true},{evidence:"unreviewed evidence"}])assert.throws(()=>validateProbeEscrow({...value,milestones:[{...value.milestones[0],...change}]},r,true));
+ for(const flag of ["disputed","released","resolved"])assert.throws(()=>validateProbeEscrow({...value,flags:{...value.flags,[flag]:true}},r,true));
+});
 function tx(op:ReturnType<typeof Operation.changeTrust>, source=operator.publicKey()) {
  return new TransactionBuilder(new Account(source,"100"),{fee:"1000",networkPassphrase:Networks.TESTNET}).addOperation(op).setTimeout(300).build();
 }

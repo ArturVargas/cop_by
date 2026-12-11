@@ -26,6 +26,8 @@ The current Cavos prerequisites include an authorized Circle trustline and a pos
 
 ## Interrupted steps
 
+The December 10 real-wallet deployment attempt exposed two integration mismatches: the provider requires `roles.platformAddress` in its REST request (the contract role remains `platform`), and its initial milestone status is `pending`. Both are now covered by regressions. The corrected request returned HTTP 201, and the unsigned envelope passed independent RPC simulation and the pinned role/asset/contract checks. No deployment signature or broadcast was performed during diagnosis. The user's Freighter trustline is confirmed; the failed deployment draft remains recoverable in the same run using **Recuperar borrador sin firma**, then **Preparar este paso**.
+
 - Signature and submission are separate. A signature must be stored server-side before any broadcast.
 - Submitted actions are bound to the displayed run, action and inner hash. A stale tab cannot submit a later step. Resend uses the same signed envelope/sequence, never a new debit instruction.
 - The relayer's outer hash is stored as an **unverified candidate** until a canonical fee-bump envelope matches the stored inner transaction. Failed transactions are included in bounded Horizon recovery reads. An unconfirmed candidate is not shown as a verified transaction link.

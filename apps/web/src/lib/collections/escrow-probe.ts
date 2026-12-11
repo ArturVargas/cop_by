@@ -28,7 +28,7 @@ export function validateProbeEscrow(value:any,run:ProbeRun,initial=false){
  if(Object.keys(value.roles??{}).length!==6||Object.entries(probeRoles(run)).some(([name,address])=>value.roles[name]!==address))probeFail("Los roles del escrow cambiaron.");
  if(value.milestones?.length!==1||value.milestones[0].description!=="Wallet signing qualification; no CoDi payment")probeFail("La condición del escrow cambió.");
  if(value.flags?.disputed!==false||value.flags?.released!==false||value.flags?.resolved!==false)probeFail("El escrow no está disponible para este paso.");
- if(initial&&(value.milestones[0].approved!==false||value.milestones[0].status!==""||value.milestones[0].evidence!==""))probeFail("El escrow no tiene el estado inicial esperado.");
+ if(initial&&(value.milestones[0].approved!==false||value.milestones[0].status!=="pending"||value.milestones[0].evidence!==""))probeFail("El escrow no tiene el estado inicial esperado.");
 }
 export function validateProbeEnvelope(xdr:string,action:ProbeAction,run:ProbeRun,config:ProbeConfig,expectedAuth:string[]=[]){
  if(xdr.length>12000)probeFail("La transacción supera el límite de esta prueba local.");
