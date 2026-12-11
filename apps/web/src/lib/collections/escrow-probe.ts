@@ -1,4 +1,5 @@
 import { Address, Asset, Keypair, Networks, StrKey, Transaction, TransactionBuilder, scValToNative, xdr } from "@stellar/stellar-sdk";
+import { escrowTerms, type CollectionEscrowTerms } from "./escrow-terms";
 import { RampError } from "../ramp/errors";
 export const PROBE_ISSUER="GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
 export const PROBE_ASSET=new Asset("USDC",PROBE_ISSUER);
@@ -7,7 +8,7 @@ export const PROBE_FACTORY="CDHBR6AFWLSLZGAQSXGYRBUEMZHV4AYHH7EAXVOU5VKOV3P5LSER
 export const PROBE_ACTIONS=["trustline","deploy","fund","complete","approve","release"] as const;
 export type ProbeAction=typeof PROBE_ACTIONS[number];
 export type ProbeStep={action:ProbeAction;state:"preparing"|"prepared"|"signed"|"submitted"|"confirmed"|"failed";unsignedXdr?:string;signedXdr?:string;hash?:string;relayHash?:string;candidateHash?:string;auth?:string[];error?:string;ledger?:number};
-export type ProbeRun={id:string;payer:string;operator:string;contractId:string|null;version:number;steps:ProbeStep[];createdAt:number;treasury?:string|null;temporaryTreasury?:boolean;wasmHash?:string|null;factoryWasmHash?:string|null};
+export type ProbeRun={collection?:CollectionEscrowTerms;id:string;payer:string;operator:string;contractId:string|null;version:number;steps:ProbeStep[];createdAt:number;treasury?:string|null;temporaryTreasury?:boolean;wasmHash?:string|null;factoryWasmHash?:string|null};
 export type ProbeConfig={payer:string;operator:string;apiKey:string;treasury:string|null;temporaryTreasury?:boolean;wasmHash:string|null;factoryWasmHash?:string|null};
 export type ProbeIntent={runId:string;action:ProbeAction;hash:string|null};
 export type ProbeAccount={id:string;sequence?:string;thresholds:{low_threshold:number;med_threshold:number;high_threshold:number};signers:{key:string;type:string;weight:number}[];balances?:{asset_type:string;asset_code?:string;asset_issuer?:string;balance:string;is_authorized?:boolean}[]};
@@ -24,11 +25,12 @@ export function probeConfig(env:Record<string,string|undefined>,origin:string):P
 }
 export function probeAction(run:ProbeRun):ProbeAction|null{return PROBE_ACTIONS.find(action=>!run.steps.some(step=>step.action===action&&step.state==="confirmed"))??null;}
 export function probeSigner(action:ProbeAction,run:Pick<ProbeRun,"payer"|"operator">){return action==="fund"?run.payer:run.operator;}
-export function probeRoles(run:Pick<ProbeRun,"payer"|"operator">){return {approver:run.operator,service_provider:run.operator,release_signer:run.operator,receiver:run.operator,platform:run.payer,dispute_resolver:run.payer};}
+export function probeRoles(run:Pick<ProbeRun,"payer"|"operator"|"collection">){return {approver:run.operator,service_provider:run.operator,release_signer:run.operator,receiver:run.collection?.receiver??run.operator,platform:run.payer,dispute_resolver:run.payer};}
 export function validateProbeEscrow(value:any,run:ProbeRun,initial=false){
- if(!value||BigInt(value.amount)!==10_000_000n||value.platform_fee!==0||value.trustline?.address!==PROBE_SAC||value.engagement_id!==`copby-wallet-test-${run.id}`||value.title!=="COP By real wallet test"||value.description!=="Testnet only. No bank payment."||value.receiver_memo!==0)probeFail("El escrow no coincide con la prueba de 1 USDC de Circle.");
+ const terms=escrowTerms(run);
+ if(!value||BigInt(value.amount)!==terms.amount||value.platform_fee!==0||value.trustline?.address!==PROBE_SAC||value.engagement_id!==terms.engagementId||value.title!==terms.title||value.description!==terms.description||value.receiver_memo!==0)probeFail("El escrow no coincide con la prueba de 1 USDC de Circle.");
  if(Object.keys(value.roles??{}).length!==6||Object.entries(probeRoles(run)).some(([name,address])=>value.roles[name]!==address))probeFail("Los roles del escrow cambiaron.");
- if(value.milestones?.length!==1||value.milestones[0].description!=="Wallet signing qualification; no CoDi payment")probeFail("La condición del escrow cambió.");
+ if(value.milestones?.length!==1||value.milestones[0].description!==terms.milestone)probeFail("La condición del escrow cambió.");
  if(value.flags?.disputed!==false||value.flags?.released!==false||value.flags?.resolved!==false)probeFail("El escrow no está disponible para este paso.");
  if(initial&&(value.milestones[0].approved!==false||value.milestones[0].status!=="pending"||value.milestones[0].evidence!==""))probeFail("El escrow no tiene el estado inicial esperado.");
 }
@@ -51,9 +53,9 @@ export function validateProbeEnvelope(xdr:string,action:ProbeAction,run:ProbeRun
  }
  if(!run.contractId||target!==run.contractId)probeFail("La transacción llama a otro contrato.");
  if(action==="fund"){
-  if(!config.treasury||method!=="fund_escrow"||args.length!==3||args[0]!==run.payer||BigInt(args[2])!==10_000_000n)probeFail("No se puede depositar sin validar el monto y la cuenta del protocolo.");
+  if(!config.treasury||method!=="fund_escrow"||args.length!==3||args[0]!==run.payer||BigInt(args[2])!==escrowTerms(run).amount)probeFail("No se puede depositar sin validar el monto y la cuenta del protocolo.");
   validateProbeEscrow(args[1],run,true);
- }else if(action==="complete"){if(method!=="change_milestone_status")probeFail("Método incorrecto.");same(args,[0,"completed","Testnet wallet test only; no bank receipt",run.operator]);}
+ }else if(action==="complete"){if(method!=="change_milestone_status")probeFail("Método incorrecto.");same(args,[0,"completed",escrowTerms(run).evidence,run.operator]);}
  else if(action==="approve"){if(method!=="approve_milestone")probeFail("Método incorrecto.");same(args,[0,run.operator]);}
  else if(action==="release"){if(!config.treasury||method!=="release_funds")probeFail("Falta verificar la cuenta oficial del protocolo.");same(args,[run.operator,config.treasury]);}
  return tx;
@@ -71,13 +73,15 @@ export function verifyProbeSignature(signedXdr:string,storedXdr:string,account:P
 }
 export function verifyProbeRelease(events:xdr.ContractEvent[],run:ProbeRun,config:ProbeConfig){
  if(!run.contractId||!config.treasury)probeFail("Falta identificar el contrato o la cuenta del protocolo.");
- const totals=new Map<string,bigint>();
+ const totals=new Map<string,bigint>(),terms=escrowTerms(run),receiver=run.collection?.receiver??run.operator;
  for(const event of events){
   const id=event.contractId();if(!id||Address.fromScAddress(xdr.ScAddress.scAddressTypeContract(id)).toString()!==PROBE_SAC||event.type().name!=="contract"||event.body().switch()!==0)continue;
   const body=event.body().v0(),topics=body.topics().map(scValToNative);if(topics[0]!=="transfer"||topics[1]!==run.contractId)continue;
   const value=scValToNative(body.data()),amount=typeof value==="bigint"?value:value?.amount;
-  if(typeof topics[2]!=="string"||typeof amount!=="bigint"||amount<=0n||![run.operator,config.treasury].includes(topics[2]))probeFail("La liberación incluye una transferencia no esperada.");
+  if(typeof topics[2]!=="string"||typeof amount!=="bigint"||amount<=0n||![receiver,config.treasury].includes(topics[2]))probeFail("La liberación incluye una transferencia no esperada.");
   totals.set(topics[2],(totals.get(topics[2])??0n)+amount);
  }
- if(totals.get(run.operator)!==9_970_000n||totals.get(config.treasury)!==30_000n)probeFail("Falta confirmar el neto del receptor y la comisión real del protocolo.");
+ const expected=new Map<string,bigint>();
+ for(const [address,units] of [[receiver,terms.net],[config.treasury,terms.fee]] as const)if(units>0n)expected.set(address,(expected.get(address)??0n)+units);
+ if(totals.size!==expected.size||[...expected].some(([address,units])=>totals.get(address)!==units))probeFail("Falta confirmar el neto del receptor y la comisión real del protocolo.");
 }

@@ -1,10 +1,12 @@
 import { Address, FeeBumpTransaction, Networks, Operation, Transaction, TransactionBuilder, rpc, nativeToScVal, scValToNative, xdr } from "@stellar/stellar-sdk";
+import { escrowTerms } from "./escrow-terms";
+import { unitsToAmount } from "../ramp/domain";
 import { EscrowProbeRepository } from "./escrow-probe-repository";
 import { readBytes } from "../ramp/body";
 import { PROBE_ASSET, PROBE_ISSUER, PROBE_SAC, PROBE_FACTORY, probeAction, probeFail, probeRoles, probeSigner, validateProbeEnvelope, validateProbeEscrow, verifyProbeSignature, verifyProbeRelease, type ProbeAccount, type ProbeAction, type ProbeConfig, type ProbeRun, type ProbeIntent } from "./escrow-probe";
 
 const API="https://dev.api.trustlesswork.com",HORIZON="https://horizon-testnet.stellar.org",RPC="https://soroban-testnet.stellar.org";
-type ProbeIO={account:(address:string)=>Promise<ProbeAccount>;prepare:(action:ProbeAction,run:ProbeRun)=>Promise<string>;transaction:(hash:string)=>Promise<any>;submit:(xdr:string,classic:boolean)=>Promise<any>;escrow:(run:ProbeRun)=>Promise<any>;balance:(run:ProbeRun)=>Promise<bigint>;history:(source:string,hash:string)=>Promise<string|null>;executable:(id:string)=>Promise<string>;auth:(unsignedXdr:string)=>Promise<string[]>;closedAt:()=>Promise<number>};
+export type ProbeIO={account:(address:string)=>Promise<ProbeAccount>;prepare:(action:ProbeAction,run:ProbeRun)=>Promise<string>;transaction:(hash:string)=>Promise<any>;submit:(xdr:string,classic:boolean)=>Promise<any>;escrow:(run:ProbeRun)=>Promise<any>;balance:(run:ProbeRun)=>Promise<bigint>;history:(source:string,hash:string)=>Promise<string|null>;executable:(id:string)=>Promise<string>;auth:(unsignedXdr:string)=>Promise<string[]>;closedAt:()=>Promise<number>};
 function parsed(xdr:string){return TransactionBuilder.fromXDR(xdr,Networks.TESTNET);}
 function expires(xdr:string){const tx=parsed(xdr);return tx instanceof Transaction?Number(tx.timeBounds?.maxTime??0)*1000:0;}
 function trustline(account:ProbeAccount){return account.balances?.find(b=>b.asset_code==="USDC"&&b.asset_issuer===PROBE_ISSUER&&b.is_authorized===true);}
@@ -24,20 +26,21 @@ export function liveIO(config:ProbeConfig):ProbeIO{
  return {
   account:address=>json(HORIZON+"/accounts/"+address),
   prepare:async(action,run)=>{
+   const terms=escrowTerms(run);
    if(action==="trustline"){
     const account=await server.getAccount(run.operator);return new TransactionBuilder(account,{fee:"1000",networkPassphrase:Networks.TESTNET}).addOperation(Operation.changeTrust({asset:PROBE_ASSET,limit:"100"})).setTimeout(300).build().toXDR();
    }
    if(config.temporaryTreasury&&action!=="deploy"){
     if(!run.contractId||!config.treasury)probeFail("Falta configurar el escrow y el receptor temporal de comisión.");
     const signer=action==="fund"?run.payer:run.operator;
-    const calls={fund:{method:"fund_escrow",args:async()=>[Address.fromString(run.payer).toScVal(),await simulate(run,run.contractId!,"get_escrow",[]),nativeToScVal(10_000_000n,{type:"i128"})]},complete:{method:"change_milestone_status",args:async()=>[nativeToScVal(0,{type:"u32"}),nativeToScVal("completed"),nativeToScVal("Testnet wallet test only; no bank receipt"),Address.fromString(run.operator).toScVal()]},approve:{method:"approve_milestone",args:async()=>[nativeToScVal(0,{type:"u32"}),Address.fromString(run.operator).toScVal()]},release:{method:"release_funds",args:async()=>[Address.fromString(run.operator).toScVal(),Address.fromString(config.treasury!).toScVal()]}};
+    const calls={fund:{method:"fund_escrow",args:async()=>[Address.fromString(run.payer).toScVal(),await simulate(run,run.contractId!,"get_escrow",[]),nativeToScVal(terms.amount,{type:"i128"})]},complete:{method:"change_milestone_status",args:async()=>[nativeToScVal(0,{type:"u32"}),nativeToScVal("completed"),nativeToScVal(terms.evidence),Address.fromString(run.operator).toScVal()]},approve:{method:"approve_milestone",args:async()=>[nativeToScVal(0,{type:"u32"}),Address.fromString(run.operator).toScVal()]},release:{method:"release_funds",args:async()=>[Address.fromString(run.operator).toScVal(),Address.fromString(config.treasury!).toScVal()]}};
     const call=calls[action],account=await server.getAccount(signer);
     const tx=new TransactionBuilder(account,{fee:"10000",networkPassphrase:Networks.TESTNET}).addOperation(Operation.invokeContractFunction({contract:run.contractId,function:call.method,args:await call.args()})).setTimeout(300).build();
     return (await server.prepareTransaction(tx)).toXDR();
    }
    const roles=probeRoles(run),endpoint:Record<string,string>={deploy:"/deployer/single-release",fund:"/escrow/single-release/fund-escrow",complete:"/escrow/single-release/change-milestone-status",approve:"/escrow/single-release/approve-milestone",release:"/escrow/single-release/release-funds"};
-   const body:Record<string,unknown>=action==="deploy"?{signer:run.operator,engagementId:`copby-wallet-test-${run.id}`,title:"COP By real wallet test",description:"Testnet only. No bank payment.",roles:{approver:roles.approver,serviceProvider:roles.service_provider,releaseSigner:roles.release_signer,receiver:roles.receiver,platformAddress:roles.platform,disputeResolver:roles.dispute_resolver},amount:1,platformFee:0,milestones:[{description:"Wallet signing qualification; no CoDi payment"}],trustline:{address:PROBE_ISSUER,symbol:"USDC"}}:
-    action==="fund"?{contractId:run.contractId,signer:run.payer,amount:1}:action==="complete"?{contractId:run.contractId,milestoneIndex:"0",newStatus:"completed",newEvidence:"Testnet wallet test only; no bank receipt",serviceProvider:run.operator}:action==="approve"?{contractId:run.contractId,milestoneIndex:"0",approver:run.operator}:{contractId:run.contractId,releaseSigner:run.operator};
+   const body:Record<string,unknown>=action==="deploy"?{signer:run.operator,engagementId:terms.engagementId,title:terms.title,description:terms.description,roles:{approver:roles.approver,serviceProvider:roles.service_provider,releaseSigner:roles.release_signer,receiver:roles.receiver,platformAddress:roles.platform,disputeResolver:roles.dispute_resolver},amount:Number(unitsToAmount(terms.amount,7)),platformFee:0,milestones:[{description:terms.milestone}],trustline:{address:PROBE_ISSUER,symbol:"USDC"}}:
+    action==="fund"?{contractId:run.contractId,signer:run.payer,amount:Number(unitsToAmount(terms.amount,7))}:action==="complete"?{contractId:run.contractId,milestoneIndex:"0",newStatus:"completed",newEvidence:terms.evidence,serviceProvider:run.operator}:action==="approve"?{contractId:run.contractId,milestoneIndex:"0",approver:run.operator}:{contractId:run.contractId,releaseSigner:run.operator};
    const result=await request(endpoint[action],body);if(typeof result.unsignedTransaction!=="string"||result.unsignedTransaction.length>12000)probeFail("El proveedor no devolvió una transacción válida para el límite de esta prueba.");return result.unsignedTransaction;
   },
   transaction:hash=>server.getTransaction(hash),
@@ -63,13 +66,13 @@ export function liveIO(config:ProbeConfig):ProbeIO{
 }
 export class EscrowProbeService {
  private readonly io:ProbeIO;
- constructor(private readonly repo:EscrowProbeRepository,private readonly config:ProbeConfig,io?:ProbeIO){this.io=io??liveIO(config);}
+ constructor(private readonly repo:Pick<EscrowProbeRepository,"open"|"save">,private readonly config:ProbeConfig,io?:ProbeIO){this.io=io??liveIO(config);}
  private async run(address:string){
   if(address!==this.config.payer)probeFail("Entra con la cuenta Cavos autorizada para esta prueba.","ESCROW_PROBE_WRONG_PAYER",403);
   const run=await this.repo.open(this.config);
   if(run.operator!==this.config.operator||run.wasmHash!==this.config.wasmHash||(run.factoryWasmHash??null)!==(this.config.factoryWasmHash??null)||run.treasury&&(run.treasury!==this.config.treasury||!!run.temporaryTreasury!==!!this.config.temporaryTreasury))probeFail("La configuración cambió. Conserva la prueba original y revisa sus transacciones.");return run;
  }
- private view(run:ProbeRun){return {run,action:probeAction(run),issuer:PROBE_ISSUER,assetContract:PROBE_SAC,network:"testnet",amount:"1.0000000",protocolTreasury:this.config.treasury,temporaryTreasury:!!this.config.temporaryTreasury,blockers:[...(!this.config.wasmHash||!this.config.factoryWasmHash?["Falta fijar el código del factory y del escrow de Testnet."]:[]),...(!this.config.treasury?["Falta confirmar la cuenta oficial de comisión de Trustless Work. El depósito permanece bloqueado."]:[])],collectionFundingEnabled:false};}
+ private view(run:ProbeRun){return {run,action:probeAction(run),issuer:PROBE_ISSUER,assetContract:PROBE_SAC,network:"testnet",amount:unitsToAmount(escrowTerms(run).amount,7),protocolTreasury:this.config.treasury,temporaryTreasury:!!this.config.temporaryTreasury,blockers:[...(!this.config.wasmHash||!this.config.factoryWasmHash?["Falta fijar el código del factory y del escrow de Testnet."]:[]),...(!this.config.treasury?["Falta confirmar la cuenta oficial de comisión de Trustless Work. El depósito permanece bloqueado."]:[])],collectionFundingEnabled:false};}
  private async verifyCode(run:ProbeRun){
   if(run.contractId&&await this.io.executable(run.contractId)!==this.config.wasmHash)probeFail("El código del escrow no coincide con la versión revisada.","ESCROW_PROBE_CODE_CHANGED");
   if(!this.config.factoryWasmHash)probeFail("Falta fijar el código del factory de Testnet.","ESCROW_PROBE_CODE_REQUIRED");
@@ -95,10 +98,10 @@ export class EscrowProbeService {
   if(action!=="trustline"&&!this.config.wasmHash)probeFail("Falta fijar el código de Testnet antes de crear el escrow.");
   if(action==="fund"||action==="release"){
    if(!this.config.treasury)probeFail("Falta verificar la cuenta oficial del protocolo antes de depositar.","ESCROW_PROBE_TREASURY_REQUIRED");
-   const [payer,operator,treasury]=await Promise.all([this.io.account(run.payer),this.io.account(run.operator),this.io.account(this.config.treasury)]);
-   if(!trustline(payer)||!trustline(operator)||!trustline(treasury)||Number(trustline(payer)!.balance)<(action==="fund"?1:0))probeFail("Revisa las trustlines y el saldo Circle USDC de las cuentas de la prueba.");
+   const [payer,operator,treasury,receiver]=await Promise.all([this.io.account(run.payer),this.io.account(run.operator),this.io.account(this.config.treasury),this.io.account(run.collection?.receiver??run.operator)]);
+   if(!trustline(payer)||!trustline(operator)||!trustline(treasury)||!trustline(receiver)||Number(trustline(payer)!.balance)<(action==="fund"?Number(unitsToAmount(escrowTerms(run).amount,7)):0))probeFail("Revisa las trustlines y el saldo Circle USDC de las cuentas de la prueba.");
    validateProbeEscrow(await this.io.escrow(run),run,action==="fund");
-   const balance=await this.io.balance(run);if(balance!==(action==="fund"?0n:10_000_000n))probeFail("El saldo del escrow no coincide con este paso. No envíes otro depósito.");
+   const balance=await this.io.balance(run);if(balance!==(action==="fund"?0n:escrowTerms(run).amount))probeFail("El saldo del escrow no coincide con este paso. No envíes otro depósito.");
    run={...run,treasury:this.config.treasury,temporaryTreasury:!!this.config.temporaryTreasury};
   }
   run=await this.repo.save({...run,steps:[...run.steps,{action,state:"preparing"}]});
@@ -155,7 +158,7 @@ export class EscrowProbeService {
    const value=scValToNative(result.returnValue),id=typeof value==="string"?value:Array.isArray(value)?value[0]:null;
    if(typeof id!=="string"||!id.startsWith("C"))probeFail("Conserva el hash: falta recuperar el contrato creado.");run.contractId=id;await this.verifyCode(run);validateProbeEscrow(await this.io.escrow(run),run,true);
   }else if(action==="fund"){
-   validateProbeEscrow(await this.io.escrow(run),run,true);if(await this.io.balance(run)!==10_000_000n)probeFail("La transacción existe, pero el depósito necesita revisión.");
+   validateProbeEscrow(await this.io.escrow(run),run,true);if(await this.io.balance(run)!==escrowTerms(run).amount)probeFail("La transacción existe, pero el depósito necesita revisión.");
   }else if(action==="complete"||action==="approve"){
    const escrow=await this.io.escrow(run);validateProbeEscrow(escrow,run);
    if(action==="complete"&&escrow.milestones[0].status!=="completed"||action==="approve"&&escrow.milestones[0].approved!==true)probeFail("La condición aún no está confirmada en el contrato.");

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Account, Asset, Networks, Operation, TransactionBuilder, Keypair, Address, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import { probeConfig, validateProbeEnvelope, validateProbeEscrow, probeRoles, PROBE_SAC, verifyProbeSignature, probeAction, verifyProbeRelease, type ProbeRun } from "./escrow-probe";
+import { escrowTerms, grossCollection } from "./escrow-terms";
 
 const payer=Keypair.random(), operator=Keypair.random(), treasury=Keypair.random();
 const issuer="GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
@@ -18,6 +19,16 @@ test("temporary fee recipients require explicit local Testnet configuration and 
  assert.equal(probeConfig(env,"http://localhost:3000").temporaryTreasury,false);
 });
 const run=():ProbeRun=>({id:"test-run",payer:payer.publicKey(),operator:operator.publicKey(),contractId:contract,version:0,steps:[],createdAt:Date.now()});
+test("collection escrow verification binds the QR amount and merchant receiver independently from operator",()=>{
+ const r=run(),charge=grossCollection(10_000_000n);
+ r.collection={orderId:"collection-a",mode:"USDC",receiver:payer.publicKey(),netUnits:"10000000",grossUnits:String(charge.gross),feeUnits:String(charge.fee)};
+ const terms=escrowTerms(r);
+ const value={amount:charge.gross,platform_fee:0,trustline:{address:PROBE_SAC},engagement_id:terms.engagementId,title:terms.title,description:terms.description,receiver_memo:0,roles:probeRoles(r),flags:{disputed:false,released:false,resolved:false},milestones:[{description:terms.milestone,approved:false,status:"pending",evidence:""}]};
+ validateProbeEscrow(value,r,true);
+ assert.throws(()=>validateProbeEscrow({...value,amount:charge.gross-1n},r,true));
+ assert.throws(()=>validateProbeEscrow({...value,roles:{...value.roles,receiver:operator.publicKey()}},r,true));
+ assert.throws(()=>validateProbeEscrow({...value,engagement_id:"another-QR"},r,true));
+});
 test("a newly prepared escrow accepts pending and rejects completed, approved or evidenced milestones",()=>{
  const r=run();
  const value={amount:10_000_000n,platform_fee:0,trustline:{address:PROBE_SAC},engagement_id:`copby-wallet-test-${r.id}`,title:"COP By real wallet test",description:"Testnet only. No bank payment.",receiver_memo:0,roles:probeRoles(r),flags:{disputed:false,released:false,resolved:false},milestones:[{description:"Wallet signing qualification; no CoDi payment",approved:false,status:"pending",evidence:""}]};
