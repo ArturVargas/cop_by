@@ -22,4 +22,5 @@ export async function collectionPaymentPersistenceContract(db:RampDatabase){
  await assert.rejects(db.prepare("DELETE FROM collection_payment_audit WHERE payment_id=?1").bind(p.id).run());
  const list=await repo.list(p.payer);assert.ok(list.some(value=>value.id===p.id));
  assert.ok((await repo.list()).some(value=>value.id===p.id));
+ const page=await repo.page();assert.ok(page.items.some(value=>value.id===p.id));assert.ok(page.cursor);assert.equal((await repo.page(page.cursor)).items.length,0);
 }

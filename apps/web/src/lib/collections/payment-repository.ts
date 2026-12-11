@@ -29,6 +29,11 @@ export class CollectionPaymentRepository{
  async byOrder(id:string){const row=await this.db.prepare("SELECT * FROM collection_payments WHERE order_id=?1").bind(id).first();return row?this.decode(row):null;}
  async read(id:string){const row=await this.db.prepare("SELECT * FROM collection_payments WHERE id=?1").bind(id).first();return row?this.decode(row):null;}
  async list(address?:string){const rows=await this.db.prepare(address?"SELECT * FROM collection_payments WHERE payer=?1 OR merchant_owner=?2 ORDER BY updated_at DESC LIMIT 100":"SELECT * FROM collection_payments ORDER BY updated_at DESC LIMIT 100").bind(...(address?[address,`wallet_testnet_${address}`]:[])).all();return rows.results.map(r=>this.decode(r));}
+ async page(before?:{at:number;id:string}){
+  const rows=(await this.db.prepare(`SELECT * FROM collection_payments ${before?"WHERE updated_at<?1 OR (updated_at=?1 AND id<?2)":""} ORDER BY updated_at DESC,id DESC LIMIT 100`).bind(...(before?[before.at,before.id]:[])).all()).results;
+  const last=rows.at(-1);
+  return{items:rows.map(row=>this.decode(row)),cursor:last?{at:Number(last.updated_at),id:String(last.id)}:undefined};
+ }
  private orderData(p:CollectionPayment,order:CollectionOrder,now:number){return this.codec.encrypt({...order,state:paymentState(p),payer:p.payer,escrowId:p.run.contractId,version:order.version+1,actor:p.payer,updatedAt:now},`collection-order:${order.owner}`,order.id);}
  async insert(p:CollectionPayment,order:CollectionOrder){
   const now=Date.now();

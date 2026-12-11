@@ -57,7 +57,15 @@ export class CollectionPayments{
   if(!created){const concurrent=await this.repository.byOrder(order.id);if(concurrent?.payer===identity.address)return this.view(identity.address,concurrent);fail("Este cobro ya está reservado.","COLLECTION_ALREADY_RESERVED");}
   return this.view(identity.address,created);
  }
- async list(address:string){return Promise.all((await this.repository.list()).filter(p=>this.isOperator(address,p)||p.payer===address||p.order.owner===`wallet_testnet_${address}`).map(p=>this.view(address,p)));}
+ async list(address:string){
+  const own:CollectionPayment[]=[];let cursor:{at:number;id:string}|undefined;
+  do{
+   const page=await this.repository.page(cursor);
+   own.push(...page.items.filter(p=>this.isOperator(address,p)||p.payer===address||p.order.owner===`wallet_testnet_${address}`));
+   if(page.items.length<100)break;cursor=page.cursor;
+  }while(own.length<100&&cursor);
+  return Promise.all(own.slice(0,100).map(p=>this.view(address,p)));
+ }
  async status(address:string,id:string){return this.view(address,await this.get(address,id));}
  async quote(address:string,id:string,version:number,operatorFeeBps:number){
   const p=await this.get(address,id);this.operator(address,p);this.version(p,version);
@@ -73,6 +81,7 @@ export class CollectionPayments{
   const p=await this.get(address,id);this.version(p,version);
   if(address!==p.payer)fail("Solo el pagador puede aceptar el total.","PAYER_REQUIRED",403);
   if(p.acceptedAt!==null)return this.view(address,p);
+  if(p.order.mode==="MXN"&&(!Number.isInteger(p.quote?.operatorFeeBps)||p.quote!.operatorFeeBps!<200||p.quote!.operatorFeeBps!>600))fail("Pide al operador una cotización nueva con comisión entre 2 % y 6 %.","OPERATOR_REQUOTE_REQUIRED");
   if(!p.quote||p.quote.id!==quoteId||p.quote.expiresAt<=this.now()||p.order.expiresAt<=this.now()+30000)fail("La cotización venció. Pide al operador que la actualice.","QUOTE_EXPIRED");
   await this.bank(p);
   const receiver=p.order.mode==="MXN"?p.operator:p.order.destination.kind==="stellar"?p.order.destination.address:fail("Destino del cobro inválido.");

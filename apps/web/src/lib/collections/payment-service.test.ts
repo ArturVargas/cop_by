@@ -24,7 +24,7 @@ async function fixture(mode:"USDC"|"MXN"="USDC",amount="100"){
  const qr={resolve:async()=>orders.order(order.id),refreshBank:async()=>orders.bank(order.owner)};
  const io={account:async(id:string)=>({id,balances:[{asset_type:"credit_alphanum4",asset_code:"USDC",asset_issuer:PROBE_ISSUER,is_authorized:true,balance:"50"}],thresholds:{},signers:[]})};
  const payments=new CollectionPayments(repo,orders,qr as any,config,async()=>parseMarketReference({"usd-coin":{mxn:20,last_updated_at:Math.floor(now/1000)}},now),()=>now,io as any);
- return{...f,orders,repo,payments,order,payer,merchant,admin,operator,io,advance:(ms:number)=>{now+=ms;}};
+ return{...f,setup,orders,repo,payments,order,payer,merchant,admin,operator,io,advance:(ms:number)=>{now+=ms;}};
 }
 test("collection payments cannot be enabled outside the explicit local temporary Testnet path",()=>{
  const payer=Keypair.random().publicKey(),operator=Keypair.random().publicKey();
@@ -134,5 +134,26 @@ test("historical accepted Freighter quotes recover unchanged after enabling a ne
   const recovered=await f.payments.act(f.admin,raw.id,"refresh",{});
   assert.equal(recovered.operator,f.operator);assert.equal(recovered.operatorSigning,"freighter");assert.equal(recovered.operatorAccount,f.admin);assert.equal(recovered.acceptedAt,accepted.acceptedAt);
   assert.equal(JSON.stringify((await f.repo.read(raw.id))!.quote),before);
+ }finally{f.close();}
+});
+
+test("funded payment remains recoverable after more than 100 unrelated newer payments",async()=>{
+ const f=await fixture();try{
+  const old=await f.payments.request({address:f.payer,network:"testnet"},"code");
+  const quoted=await f.payments.quote(f.admin,old.id,old.version,0);await f.payments.accept(f.payer,old.id,quoted.version,quoted.quote!.id);
+  const funded=(await f.repo.read(old.id))!;await f.repo.save({...funded,run:{...funded.run,steps:[...funded.run.steps,{action:"deploy",state:"confirmed"},{action:"fund",state:"confirmed"}]}},funded.version);
+  for(let i=0;i<101;i++){
+   const order=await f.setup.createOrder(f.merchant,`unrelated-payment-${i}`,{mxnAmount:"1",concept:"Other",expiresInMinutes:15,merchantVersion:0});
+   await f.repo.insert(newPayment(order,Keypair.random().publicKey(),f.operator,f.admin,"a".repeat(64),"b".repeat(64)),order);
+  }
+  const recovered=await f.payments.list(f.payer);assert.equal(recovered.length,1);assert.equal(recovered[0].id,old.id);
+ }finally{f.close();}
+});
+test("an unaccepted historical MXN fixed fee requires a new percentage quote",async()=>{
+ const f=await fixture("MXN");try{
+  const p=await f.payments.request({address:f.payer,network:"testnet"},"code");await f.payments.quote(f.admin,p.id,p.version,200);
+  let raw=(await f.repo.read(p.id))!,quote={...raw.quote!,bankFeeUnits:"100000000"};delete quote.operatorFeeBps;
+  raw=await f.repo.save({...raw,quote},raw.version);
+  await assert.rejects(f.payments.accept(f.payer,p.id,raw.version,quote.id),{code:"OPERATOR_REQUOTE_REQUIRED"});assert.equal((await f.repo.read(p.id))!.acceptedAt,null);
  }finally{f.close();}
 });
