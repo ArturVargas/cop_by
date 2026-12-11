@@ -1,3 +1,4 @@
+import {StrKey} from "@stellar/stellar-sdk";
 import {randomUUID} from "node:crypto";
 import {amountToUnits,unitsToAmount} from "../ramp/domain";
 import {RampError} from "../ramp/errors";
@@ -10,12 +11,14 @@ import type {CollectionPayment,CollectionPaymentView} from "./payment-types";
 import type {CollectionIdentity} from "./types";
 import type {D1CollectionRepository} from "./repository";
 import type {CollectionQrService} from "./qr";
-export type PaymentConfig=ProbeConfig&{operatorAccount:string;wasmHash:string;factoryWasmHash:string;temporaryTreasury:true;treasury:string};
+export type PaymentConfig=ProbeConfig&{operatorAccount:string;operatorSigning?:"cavos"|"freighter";wasmHash:string;factoryWasmHash:string;temporaryTreasury:true;treasury:string};
 function fail(message:string,code="COLLECTION_PAYMENT_INVALID",status=409):never{throw new RampError(code,message,status);}
 export function collectionPaymentConfig(env:Record<string,string|undefined>,origin:string):PaymentConfig{
  const config=probeConfig(env,origin);
  if(env.COLLECTION_PAYMENTS_TESTNET_ENABLED!=="true"||!config.temporaryTreasury||!config.treasury||!config.wasmHash||!config.factoryWasmHash)fail("El pago con QR todavía no está habilitado en esta prueba.","COLLECTION_PAYMENTS_DISABLED",503);
- return {...config,operatorAccount:config.payer} as PaymentConfig;
+ const operator=env.COLLECTION_OPERATOR_CAVOS_WALLET;
+ if(operator&&(!StrKey.isValidEd25519PublicKey(operator)||operator===config.payer||operator===config.treasury))fail("Configura una cuenta Cavos independiente para el operador.","INVALID_OPERATOR_ACCOUNT",503);
+ return {...config,operator:operator??config.operator,operatorAccount:operator??config.payer,operatorSigning:operator?"cavos":"freighter"} as PaymentConfig;
 }
 let cachedReference:MarketReference|null=null;
 export async function collectionMarketReference(key?:string){
@@ -25,17 +28,19 @@ export async function collectionMarketReference(key?:string){
  try{cachedReference=parseMarketReference(await response.json(),Date.now());return {...cachedReference};}catch{fail("La tasa no está actualizada. Reintenta más tarde.","RATE_UNAVAILABLE",503);}
 }
 export class CollectionPayments{
- private readonly io:ProbeIO;
- constructor(readonly repository:CollectionPaymentRepository,private readonly orders:D1CollectionRepository,private readonly qr:CollectionQrService,readonly config:PaymentConfig,private readonly rate:()=>Promise<MarketReference>,private readonly now=Date.now,io?:ProbeIO){this.io=io??liveIO(config);}
- isOperator(address:string){return address===this.config.operatorAccount;}
+ private readonly io?:ProbeIO;
+ constructor(readonly repository:CollectionPaymentRepository,private readonly orders:D1CollectionRepository,private readonly qr:CollectionQrService,readonly config:PaymentConfig,private readonly rate:()=>Promise<MarketReference>,private readonly now=Date.now,io?:ProbeIO){this.io=io;}
+ private operatorAccount(p:CollectionPayment){return p.operatorAccount??p.quote?.operator??this.config.payer;}
+ isOperator(address:string,p?:CollectionPayment){return address===(p?this.operatorAccount(p):this.config.operatorAccount);}
+ private paymentConfig(p:CollectionPayment):ProbeConfig{return {...this.config,payer:p.payer,operator:p.operator,treasury:p.treasury,temporaryTreasury:p.temporaryTreasury,wasmHash:p.run.wasmHash!,factoryWasmHash:p.run.factoryWasmHash!,operatorSponsored:p.operatorSigning==="cavos"};}
  private async get(address:string,id:string){
   const p=await this.repository.read(id);
-  if(!p||!this.isOperator(address)&&p.payer!==address&&p.order.owner!==`wallet_testnet_${address}`)fail("No encontramos este pago.","PAYMENT_NOT_FOUND",404);
-  if(p.operator!==this.config.operator||p.treasury!==this.config.treasury||!p.temporaryTreasury||p.run.wasmHash!==this.config.wasmHash||p.run.factoryWasmHash!==this.config.factoryWasmHash)fail("La configuración del pago cambió. Conserva su referencia.");
+  if(!p||!this.isOperator(address,p)&&p.payer!==address&&p.order.owner!==`wallet_testnet_${address}`)fail("No encontramos este pago.","PAYMENT_NOT_FOUND",404);
+  if(p.run.operator!==p.operator||p.run.payer!==p.payer||p.run.treasury!==p.treasury||!p.temporaryTreasury||!p.run.wasmHash||!p.run.factoryWasmHash)fail("La configuración guardada del pago es inconsistente. Conserva su referencia.");
   return p;
  }
  private version(p:CollectionPayment,version:number){if(!Number.isSafeInteger(version)||p.version!==version)fail("El pago cambió. Actualízalo antes de continuar.","PAYMENT_CONFLICT");}
- private operator(address:string){if(!this.isOperator(address))fail("Esta acción corresponde al operador.","OPERATOR_REQUIRED",403);}
+ private operator(address:string,p:CollectionPayment){if(!this.isOperator(address,p))fail("Esta acción corresponde al operador.","OPERATOR_REQUIRED",403);}
  private async bank(p:CollectionPayment){
   if(p.order.mode!=="MXN")return;
   const merchant=await this.orders.merchant(p.order.owner);if(!merchant)fail("No encontramos el comercio.");
@@ -45,15 +50,17 @@ export class CollectionPayments{
  async request(identity:CollectionIdentity,payload:string){
   const order=await this.qr.resolve(identity,payload),existing=await this.repository.byOrder(order.id);
   if(existing){if(existing.payer!==identity.address)fail("Otra persona ya está pagando este cobro.","COLLECTION_ALREADY_RESERVED");return this.view(identity.address,existing);}
+  if(this.config.operatorSigning==="cavos"&&identity.address===this.config.operatorAccount)fail("Usa la cuenta del pagador; el operador debe ser otra persona.","DISTINCT_PAYER_REQUIRED",403);
   const p=newPayment(order,identity.address,this.config.operator,this.config.treasury,this.config.wasmHash,this.config.factoryWasmHash);
+  p.operatorAccount=this.config.operatorAccount;p.operatorSigning=this.config.operatorSigning??"freighter";
   const created=await this.repository.insert(p,order);
   if(!created){const concurrent=await this.repository.byOrder(order.id);if(concurrent?.payer===identity.address)return this.view(identity.address,concurrent);fail("Este cobro ya está reservado.","COLLECTION_ALREADY_RESERVED");}
   return this.view(identity.address,created);
  }
- async list(address:string){return Promise.all((await this.repository.list(this.isOperator(address)?undefined:address)).map(p=>this.view(address,p)));}
+ async list(address:string){return Promise.all((await this.repository.list()).filter(p=>this.isOperator(address,p)||p.payer===address||p.order.owner===`wallet_testnet_${address}`).map(p=>this.view(address,p)));}
  async status(address:string,id:string){return this.view(address,await this.get(address,id));}
  async quote(address:string,id:string,version:number,operatorFeeBps:number){
-  this.operator(address);const p=await this.get(address,id);this.version(p,version);
+  const p=await this.get(address,id);this.operator(address,p);this.version(p,version);
   if(p.acceptedAt!==null||p.run.steps.length||p.order.expiresAt<=this.now())fail("La cotización ya fue aceptada o el cobro venció.");
   if(!Number.isInteger(operatorFeeBps)||(p.order.mode==="MXN"?(operatorFeeBps<200||operatorFeeBps>600):operatorFeeBps!==0))fail("La comisión del operador debe estar entre 2 % y 6 %. Para recepción USDC debe ser cero.","INVALID_OPERATOR_FEE",400);
   await this.bank(p);
@@ -69,7 +76,7 @@ export class CollectionPayments{
   if(!p.quote||p.quote.id!==quoteId||p.quote.expiresAt<=this.now()||p.order.expiresAt<=this.now()+30000)fail("La cotización venció. Pide al operador que la actualice.","QUOTE_EXPIRED");
   await this.bank(p);
   const receiver=p.order.mode==="MXN"?p.operator:p.order.destination.kind==="stellar"?p.order.destination.address:fail("Destino del cobro inválido.");
-  const accounts=await Promise.all([...new Set([p.payer,p.operator,p.treasury,receiver])].map(a=>this.io.account(a)));
+  const accounts=await Promise.all([...new Set([p.payer,p.operator,p.treasury,receiver])].map(a=>(this.io??liveIO(this.paymentConfig(p))).account(a)));
   if(accounts.some(a=>!a.balances?.some(b=>b.asset_code==="USDC"&&b.asset_issuer===PROBE_ISSUER&&b.is_authorized)))fail("Las cuentas deben estar habilitadas para recibir USDC de Circle en Testnet.","USDC_TRUSTLINE_REQUIRED");
   const collection={orderId:p.order.id,mode:p.order.mode,receiver,netUnits:p.quote.netUnits,grossUnits:p.quote.grossUnits,feeUnits:p.quote.protocolFeeUnits,fundingDeadline:p.order.expiresAt};
   const acceptedAt=this.now();
@@ -77,14 +84,14 @@ export class CollectionPayments{
   return this.view(address,await this.repository.save({...p,acceptedAt,run:{...p.run,collection,steps:[{action:"trustline",state:"confirmed"}]}},p.version));
  }
  async confirmMxn(address:string,id:string,version:number,reference:string){
-  this.operator(address);const p=await this.get(address,id);this.version(p,version);
+  const p=await this.get(address,id);this.operator(address,p);this.version(p,version);
   if(p.order.mode!=="MXN"||!p.run.steps.some(s=>s.action==="fund"&&s.state==="confirmed")||p.manualConfirmation||!['complete'].includes(probeAction(p.run)??''))fail("Confirma los pesos solo después del depósito confirmado y antes de liberar.");
   if(typeof reference!=="string"||reference.trim().length<4||reference.length>120||/[\u0000-\u001f]/.test(reference))fail("Escribe una referencia o nota del pago de 4 a 120 caracteres.");
   return this.view(address,await this.repository.save({...p,manualConfirmation:{actor:address,at:this.now(),reference:reference.trim()}},p.version));
  }
  private engine(p:CollectionPayment){
   const repo={open:async()=>{const current=(await this.repository.read(p.id))!;return current.run;},save:async(run:ProbeRun)=>{const current=(await this.repository.read(p.id))!;if(current.version!==run.version)fail("Otro paso está en curso.","PAYMENT_CONFLICT");return(await this.repository.save({...current,run},current.version)).run;}};
-  return new EscrowProbeService(repo,{...this.config,payer:p.payer},this.io);
+  return new EscrowProbeService(repo,this.paymentConfig(p),this.io);
  }
  async act(address:string,id:string,method:"prepare"|"sign"|"submit"|"retry"|"refresh",body:{version?:number;action?:string;signedXdr?:string;intent?:ProbeIntent;relayHash?:string}){
   const p=await this.get(address,id),action=probeAction(p.run);
@@ -92,7 +99,7 @@ export class CollectionPayments{
    this.version(p,body.version!);
    if(!p.acceptedAt||!action||body.action!==action)fail("Actualiza el paso antes de continuar.","PAYMENT_CONFLICT");
    if(action==="fund"){if(address!==p.payer)fail("El depósito debe autorizarlo el pagador.","PAYER_REQUIRED",403);if(p.order.expiresAt<=this.now())fail("El plazo para depositar venció. Consulta el mismo pago.","FUNDING_EXPIRED");}
-   else this.operator(address);
+   else this.operator(address,p);
    if(p.order.mode==="MXN"&&["complete","approve","release"].includes(action)&&!p.manualConfirmation)fail("Confirma primero que el comercio recibió el importe completo en MXN.","MXN_CONFIRMATION_REQUIRED");
   }
   const engine=this.engine(p);
@@ -105,7 +112,7 @@ export class CollectionPayments{
  }
  private async view(address:string,p:CollectionPayment):Promise<CollectionPaymentView>{
   const q=p.quote,action=p.acceptedAt?probeAction(p.run):null;
-  const canAct=!!action&&(action==="fund"?address===p.payer:this.isOperator(address))&&!(p.order.mode==="MXN"&&["complete","approve","release"].includes(action)&&!p.manualConfirmation);
-  return{id:p.id,orderId:p.order.id,merchantName:p.order.merchantName,mode:p.order.mode,mxnAmount:unitsToAmount(BigInt(p.order.mxnCents),2),concept:p.order.concept,state:paymentState(p),version:p.version,payer:p.payer,operator:p.operator,receiver:p.run.collection?.receiver??null,treasury:p.treasury,temporaryTreasury:true,quote:q&&{...q,principalUsdc:unitsToAmount(BigInt(q.principalUnits),7),bankFeeUsdc:unitsToAmount(BigInt(q.bankFeeUnits),7),netUsdc:unitsToAmount(BigInt(q.netUnits),7),protocolFeeUsdc:unitsToAmount(BigInt(q.protocolFeeUnits),7),grossUsdc:unitsToAmount(BigInt(q.grossUnits),7)},acceptedAt:p.acceptedAt,completedAt:p.completedAt??null,fundingDeadline:p.order.expiresAt,manualConfirmation:p.manualConfirmation&&{at:p.manualConfirmation.at,reference:p.manualConfirmation.reference},contractId:p.run.contractId,action,canAct,step:canAct?p.run.steps.find(s=>s.action===action)??null:null,transactions:p.run.steps.map(s=>({action:s.action,state:s.state,hash:s.relayHash??null})),...(this.isOperator(address)&&p.order.mode==="MXN"?{bankQrPayload:(await this.orders.qr(p.order.id))?.payload??undefined}:{})};
+  const canAct=!!action&&(action==="fund"?address===p.payer:this.isOperator(address,p))&&!(p.order.mode==="MXN"&&["complete","approve","release"].includes(action)&&!p.manualConfirmation);
+  return{operatorAccount:this.operatorAccount(p),operatorSigning:p.operatorSigning??"freighter",id:p.id,orderId:p.order.id,merchantName:p.order.merchantName,mode:p.order.mode,mxnAmount:unitsToAmount(BigInt(p.order.mxnCents),2),concept:p.order.concept,state:paymentState(p),version:p.version,payer:p.payer,operator:p.operator,receiver:p.run.collection?.receiver??null,treasury:p.treasury,temporaryTreasury:true,quote:q&&{...q,principalUsdc:unitsToAmount(BigInt(q.principalUnits),7),bankFeeUsdc:unitsToAmount(BigInt(q.bankFeeUnits),7),netUsdc:unitsToAmount(BigInt(q.netUnits),7),protocolFeeUsdc:unitsToAmount(BigInt(q.protocolFeeUnits),7),grossUsdc:unitsToAmount(BigInt(q.grossUnits),7)},acceptedAt:p.acceptedAt,completedAt:p.completedAt??null,fundingDeadline:p.order.expiresAt,manualConfirmation:p.manualConfirmation&&{at:p.manualConfirmation.at,reference:p.manualConfirmation.reference},contractId:p.run.contractId,action,canAct,step:canAct?p.run.steps.find(s=>s.action===action)??null:null,transactions:p.run.steps.map(s=>({action:s.action,state:s.state,hash:s.relayHash??null})),...(this.isOperator(address,p)&&p.order.mode==="MXN"?{bankQrPayload:(await this.orders.qr(p.order.id))?.payload??undefined}:{})};
  }
 }

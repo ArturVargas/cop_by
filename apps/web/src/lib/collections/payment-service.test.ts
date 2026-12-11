@@ -6,7 +6,7 @@ import {RampCodec} from "../ramp/codec";
 import {collectionSqlite} from "./sqlite.fixture";
 import {D1CollectionRepository} from "./repository";
 import {CollectionService} from "./service";
-import {CollectionPaymentRepository} from "./payment-repository";
+import {newPayment,CollectionPaymentRepository} from "./payment-repository";
 import {CollectionPayments,collectionPaymentConfig,type PaymentConfig} from "./payment-service";
 import {parseMarketReference} from "./pricing";
 import {PROBE_ISSUER} from "./escrow-probe";
@@ -101,5 +101,38 @@ test("operator fee floors at seven USDC decimals without changing principal",asy
  const f=await fixture("MXN","100.01");try{
   const p=await f.payments.request({address:f.payer,network:"testnet"},"code"),q=await f.payments.quote(f.admin,p.id,p.version,201);
   assert.equal(q.quote!.principalUsdc,"5.0005");assert.equal(q.quote!.bankFeeUsdc,"0.10051");assert.equal(q.quote!.netUsdc,"5.10101");
+ }finally{f.close();}
+});
+
+test("operator access and signing are frozen per payment across config changes",async()=>{
+ const f=await fixture();try{
+  const p=await f.payments.request({address:f.payer,network:"testnet"},"code");
+  assert.equal(p.operatorAccount,f.admin);assert.equal(p.operatorSigning,"freighter");
+  f.payments.config.operator=Keypair.random().publicKey();f.payments.config.operatorAccount=Keypair.random().publicKey();
+  assert.equal((await f.payments.status(f.admin,p.id)).operator,f.operator);
+  assert.equal((await f.payments.list(f.admin)).length,1);
+  const quoted=await f.payments.quote(f.admin,p.id,p.version,0);assert.equal(quoted.quote!.principalUsdc,"5");
+  await assert.rejects(f.payments.quote(f.payments.config.operatorAccount,p.id,quoted.version,0),{code:"PAYMENT_NOT_FOUND"});
+  const stored=(await f.repo.read(p.id))!;await assert.rejects(f.repo.save({...stored,operatorSigning:"cavos"},stored.version),{code:"PAYMENT_CONFLICT"});
+ }finally{f.close();}
+});
+test("Cavos operator config uses a distinct authorized account without replacing the legacy payer",()=>{
+ const payer=Keypair.random().publicKey(),legacy=Keypair.random().publicKey(),operator=Keypair.random().publicKey();
+ const env={NODE_ENV:"development",NEXT_PUBLIC_CAVOS_NETWORK:"testnet",ESCROW_TESTNET_ENABLED:"true",COLLECTION_PAYMENTS_TESTNET_ENABLED:"true",ESCROW_TESTNET_PAYER:payer,ESCROW_TESTNET_OPERATOR:legacy,COLLECTION_OPERATOR_CAVOS_WALLET:operator,ESCROW_TESTNET_TEMPORARY_FEE_RECIPIENT:payer,ESCROW_TESTNET_WASM_HASH:"a".repeat(64),ESCROW_TESTNET_FACTORY_WASM_HASH:"b".repeat(64),TRUSTLESS_WORK_TESTNET_API_KEY:"fixture"};
+ const config=collectionPaymentConfig(env,"http://localhost:3000");assert.equal(config.operator,operator);assert.equal(config.operatorAccount,operator);assert.equal(config.payer,payer);assert.equal(config.operatorSigning,"cavos");
+ assert.throws(()=>collectionPaymentConfig({...env,COLLECTION_OPERATOR_CAVOS_WALLET:payer},"http://localhost:3000"));
+});
+
+test("historical accepted Freighter quotes recover unchanged after enabling a new Cavos operator",async()=>{
+ const f=await fixture();try{
+  const legacy=newPayment(f.order,f.payer,f.operator,f.admin,"a".repeat(64),"b".repeat(64));
+  const stored=await f.repo.insert(legacy,f.order);let q=await f.payments.quote(f.admin,legacy.id,stored!.version,0);
+  let raw=(await f.repo.read(legacy.id))!;const quote={...raw.quote!};delete quote.operatorFeeBps;
+  raw=await f.repo.save({...raw,quote},raw.version);
+  const accepted=await f.payments.accept(f.payer,raw.id,raw.version,quote.id),before=JSON.stringify((await f.repo.read(raw.id))!.quote);
+  f.payments.config.operatorAccount=Keypair.random().publicKey();f.payments.config.operator=f.payments.config.operatorAccount;f.payments.config.operatorSigning="cavos";f.payments.config.treasury=Keypair.random().publicKey();
+  const recovered=await f.payments.act(f.admin,raw.id,"refresh",{});
+  assert.equal(recovered.operator,f.operator);assert.equal(recovered.operatorSigning,"freighter");assert.equal(recovered.operatorAccount,f.admin);assert.equal(recovered.acceptedAt,accepted.acceptedAt);
+  assert.equal(JSON.stringify((await f.repo.read(raw.id))!.quote),before);
  }finally{f.close();}
 });

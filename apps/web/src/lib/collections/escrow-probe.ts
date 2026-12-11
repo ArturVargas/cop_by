@@ -9,7 +9,7 @@ export const PROBE_ACTIONS=["trustline","deploy","fund","complete","approve","re
 export type ProbeAction=typeof PROBE_ACTIONS[number];
 export type ProbeStep={action:ProbeAction;state:"preparing"|"prepared"|"signed"|"submitted"|"confirmed"|"failed";unsignedXdr?:string;signedXdr?:string;hash?:string;relayHash?:string;candidateHash?:string;auth?:string[];error?:string;ledger?:number};
 export type ProbeRun={collection?:CollectionEscrowTerms;id:string;payer:string;operator:string;contractId:string|null;version:number;steps:ProbeStep[];createdAt:number;treasury?:string|null;temporaryTreasury?:boolean;wasmHash?:string|null;factoryWasmHash?:string|null};
-export type ProbeConfig={payer:string;operator:string;apiKey:string;treasury:string|null;temporaryTreasury?:boolean;wasmHash:string|null;factoryWasmHash?:string|null};
+export type ProbeConfig={operatorSponsored?:boolean;payer:string;operator:string;apiKey:string;treasury:string|null;temporaryTreasury?:boolean;wasmHash:string|null;factoryWasmHash?:string|null};
 export type ProbeIntent={runId:string;action:ProbeAction;hash:string|null};
 export type ProbeAccount={id:string;sequence?:string;thresholds:{low_threshold:number;med_threshold:number;high_threshold:number};signers:{key:string;type:string;weight:number}[];balances?:{asset_type:string;asset_code?:string;asset_issuer?:string;balance:string;is_authorized?:boolean}[]};
 export function probeFail(message:string,code="ESCROW_PROBE_INVALID",status=409):never{throw new RampError(code,message,status);}

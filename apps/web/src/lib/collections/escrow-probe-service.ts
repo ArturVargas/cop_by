@@ -132,7 +132,7 @@ export class EscrowProbeService {
   if(action!=="trustline")await this.verifyCode(run);
   if(expires(step.signedXdr)<=Date.now())probeFail("La transacción venció. Consulta su resultado; no prepares otro depósito.");
   if(step.state!=="submitted"){step.state="submitted";run=await this.repo.save(run);}
-  if(action!=="fund"){
+  if(action!=="fund"&&!this.config.operatorSponsored){
    // Persist before any broadcast. An unknown response is reconciled, never re-prepared.
    const result=await this.io.submit(step.signedXdr,action==="trustline");
    if(result.status==="ERROR")probeFail("Stellar rechazó el envío. Conserva su hash y consulta el resultado.","ESCROW_PROBE_CHAIN_REJECTED");

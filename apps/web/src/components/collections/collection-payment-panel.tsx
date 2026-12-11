@@ -55,8 +55,25 @@ export function CollectionPaymentPanel({payment:p,client,walletAddress,wallet,op
   const current=await client.paymentAction(p.id,"refresh",{});check();update(current);
   if(current.step?.state!=="submitted"||!current.step.signedXdr||!current.action)return current;
   await client.paymentAction(p.id,"submit",{version:current.version,action:current.action,runId:current.id,hash:current.step.hash});check();
-  const relayHash=current.action==="fund"?await relayCavosProbe(signingWallet,current.step.signedXdr,current.payer,check):undefined;
+  const relayHash=current.action==="fund"||current.operatorSigning==="cavos"?await relayCavosProbe(signingWallet,current.step.signedXdr,current.action==="fund"?current.payer:current.operator,check):undefined;
   return client.paymentAction(p.id,"refresh",relayHash?{relayHash}:{});
+ });
+ const cavosAction=p.action==="fund"||p.operatorSigning==="cavos";
+ const actionLabel=p.action==="fund"?`Pagar ${p.quote?.grossUsdc} USDC`:({deploy:"Crear garantía del pago",complete:"Autorizar confirmación del pago",approve:"Autorizar liberación",release:"Liberar USDC al destinatario",trustline:"Habilitar dólares digitales"}[p.action??"trustline"]);
+ const authorize=()=>perform("Revisa y confirma en Cavos…",async()=>{
+  let current=latest.current;
+  const call=(method:"prepare"|"sign"|"submit",extra:Record<string,unknown>={})=>client.paymentAction(current.id,method,{version:current.version,action:current.action,...extra});
+  if(!current.step){current=await call("prepare");update(current);}
+  if(current.step?.state==="prepared"){
+   const signer=current.action==="fund"?current.payer:current.operator;
+   const signed=await signCavosProbe(signingWallet,current.step.unsignedXdr!,signer,check);check();
+   current=await call("sign",{signedXdr:signed});update(current);
+  }
+  if(current.step?.state!=="signed"||!current.step.signedXdr)throw Error("Consulta el mismo envío antes de continuar.");
+  const signed=current.step.signedXdr,signer=current.action==="fund"?current.payer:current.operator;
+  current=await call("submit",{runId:current.id,hash:current.step.hash});update(current);
+  const relayHash=await relayCavosProbe(signingWallet,signed,signer,check);check();
+  return client.paymentAction(current.id,"refresh",{relayHash});
  });
  const done=p.state==="paid",funded=p.transactions.some(s=>s.action==="fund"&&s.state==="confirmed"),fundingExpired=p.fundingDeadline<=now&&!funded;
  return <section aria-label="Pago del cobro" className="space-y-5 rounded-lg border border-wallet-border bg-wallet-card p-4 text-wallet-ink">
@@ -88,10 +105,13 @@ export function CollectionPaymentPanel({payment:p,client,walletAddress,wallet,op
   </form>}
   {fundingExpired&&<p role="status" className="text-sm text-wallet-negative">El plazo para un nuevo depósito venció. Conserva este pago y consulta cualquier envío ya firmado.</p>}
   {p.canAct&&!done&&<div className="space-y-3">
+   {cavosAction&&(!p.step||p.step.state==="prepared"||p.step.state==="signed")&&!fundingExpired&&<><p className="text-sm leading-6 text-wallet-muted">{p.action==="fund"?"Cavos te pedirá autorizar este importe. Después enviaremos tu pago y mostraremos su estado.":"Revisa esta acción en Cavos. La app prepara y envía únicamente la transacción que autorices."}</p><Button type="button" className={primary} disabled={!!busy} onClick={()=>void authorize()}>{p.step?.state==="signed"?"Enviar autorización guardada":actionLabel}</Button></>}
+   {!cavosAction&&<>
    {p.action!=="fund"&&<><p className="font-semibold">{{deploy:"Crear escrow del cobro",complete:"Registrar condición de liquidación",approve:"Aprobar liberación",release:"Liberar fondos",trustline:"Habilitar USDC"}[p.action!]}</p><Button type="button" variant="outline" disabled={!!busy} className="min-h-12 w-full" onClick={()=>void perform("Conectando Freighter…",async()=>{await connectProbeFreighter(await import("@stellar/freighter-api"),p.operator);check();setConnected(true);return p;})}>{connected?"Comprobar cuenta Freighter":"Conectar Freighter"}</Button></>}
    {!p.step&&!fundingExpired&&<Button type="button" className={primary} disabled={!!busy} onClick={()=>void perform("Preparando el mismo paso…",()=>act("prepare"))}>{p.action==="fund"?`Preparar depósito de ${p.quote!.grossUsdc} USDC`:"Preparar este paso"}</Button>}
    {p.step?.state==="prepared"&&<Button type="button" className={primary} disabled={!!busy||p.action!=="fund"&&!connected||p.action==="fund"&&fundingExpired} onClick={()=>void sign()}>{p.action==="fund"?`Firmar ${p.quote!.grossUsdc} USDC con Cavos`:"Firmar con Freighter"}</Button>}
    {p.step?.state==="signed"&&<Button type="button" className={primary} disabled={!!busy||p.action==="fund"&&fundingExpired} onClick={()=>void submit()}>Enviar firma guardada</Button>}
+   </>}
    {p.step?.state==="submitted"&&<><p role="status" className="text-sm leading-6">Enviado, pendiente de confirmación. Se consultará el mismo envío; no prepares otro depósito.</p><Button type="button" variant="outline" className="min-h-12 w-full" disabled={!!busy} onClick={()=>void resend()}>Recuperar el mismo envío</Button></>}
    {p.step&&!p.step.signedXdr&&(p.step.state==="failed"||p.step.state==="preparing"||p.step.state==="prepared"&&error)&&<Button type="button" variant="outline" className="min-h-12 w-full" disabled={!!busy} onClick={()=>void perform("Recuperando borrador sin firma…",()=>act("retry",intent))}>Recuperar borrador sin firma</Button>}
   </div>}

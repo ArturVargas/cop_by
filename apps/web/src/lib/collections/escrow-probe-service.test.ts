@@ -159,3 +159,16 @@ test("a saved pending fee-bump candidate reconciles success or failure after rel
   }finally{fixture.close();}
  }
 });
+
+test("Cavos operator submission persists before relay without a direct RPC broadcast",async()=>{
+ const f=collectionSqlite();try{
+  const repo=new EscrowProbeRepository(f.db,new RampCodec(Buffer.alloc(32,15).toString("base64")));
+  const c={...config,operatorSponsored:true};
+  const draft=new TransactionBuilder(new Account(operator.publicKey(),"1"),{fee:"1000",networkPassphrase:Networks.TESTNET}).addOperation(Operation.changeTrust({asset:new Asset("USDC",PROBE_ISSUER),limit:"100"})).setTimeout(300).build();draft.sign(operator);
+  const run=await repo.open(c);await repo.save({...run,steps:[{action:"trustline",state:"signed",hash:draft.hash().toString("hex"),signedXdr:draft.toXDR()}]});let direct=0;
+  const service=new EscrowProbeService(repo,c,{submit:async()=>{direct++;return{status:"PENDING"};}} as any);
+  const intent={runId:run.id,action:"trustline" as const,hash:draft.hash().toString("hex")};
+  await service.submit(payer.publicKey(),intent);await service.submit(payer.publicKey(),intent);
+  assert.equal(direct,0);assert.equal((await service.status(payer.publicKey())).run.steps[0].state,"submitted");
+ }finally{f.close();}
+});
