@@ -8,29 +8,41 @@ Cada QR registrado tiene un pago persistente, un pagador reservado y como máxim
 
 - **USDC:** el escrow entrega al comercio el equivalente completo cotizado, en su wallet.
 - **MXN:** el operador paga por fuera de la app, verifica la recepción completa en la cuenta del comercio y registra su confirmación. Solo después puede firmar la condición, aprobación y liberación; los USDC compensan al operador.
-- La cotización muestra compra, costo bancario declarado por el operador cuando aplica, comisión del escrow, comisión COP By de cero y total del pagador. La comisión del contrato se suma al total con aritmética entera para conservar el neto. El gas patrocinado no se factura otra vez.
+- La cotización muestra compra, comisión del operador de 2 % a 6 % cuando hay recepción MXN, comisión del escrow, comisión COP By de cero y total del pagador. La comisión del contrato se suma al total con aritmética entera para conservar el neto. El gas patrocinado no se factura otra vez.
 - La tasa USDC/MXN se consulta en CoinGecko. El operador publica y compromete la cotización; el pagador debe aceptarla antes de su vencimiento. Al aceptarla, los importes quedan fijados hasta el plazo de depósito del cobro, sin sustituir su escrow ni cambiar el destinatario.
 
 Sigue usándose la comisión temporal autorizada: cuenta Cavos `…MT6Z5I`. La dirección oficial y las operaciones por la API de Trustless Work continúan sin calificar. Los borradores de despliegue se obtienen del proveedor; las operaciones posteriores se preparan directamente para el contrato de Testnet con firma explícita. Esto no habilita mainnet.
 
-## Cómo probar
+## Rutas y cuentas separadas — 11 de diciembre de 2026
 
-1. Entra con la cuenta Cavos de Testnet utilizada en la prueba anterior. Freighter debe estar en Testnet, cuenta `…ZK2PVY`.
-2. En **Cobrar**, elige cómo recibirá el comercio y crea un cobro nuevo. El modo MXN requiere la cuenta CoDi del comercio registrada y ACTIVE en Pey. Guarda o copia el QR.
-3. En **Gastar → Un cobro con QR**, escanea o pega el código, revisa el comercio/monto y pulsa **Solicitar cotización para pagar**. Esto reserva el cobro; no envía fondos.
-4. Abre [Operar cobros de prueba](http://localhost:3000/collections/operator), también accesible desde el inicio para la cuenta Cavos autorizada. Abre la operación, selecciona el cobro y publica su cotización. Para MXN escribe el costo bancario declarado en USDC; escribe `0` si no existe.
-5. Vuelve al pago del QR y pulsa **Aceptar total de … USDC**. Si la cotización venció, el operador la actualiza antes de aceptar. Aceptar tampoco mueve fondos.
-6. En la operación del cobro, conecta Freighter y crea su escrow: **Preparar este paso → Firmar con Freighter → Enviar firma guardada**.
-7. En el pago del QR, prepara el depósito, revisa el total exacto, firma con Cavos y envía la firma guardada. Su relayer patrocina la comisión XLM. El depósito se muestra separado de la liquidación.
-8. Para **MXN**, realiza el pago bancario fuera de COP By usando el QR bancario del comercio disponible para el operador. Comprueba la recepción completa; registra referencia/nota y marca la confirmación explícita. La app no envía pesos ni valida un CEP. Pey usa su API pública de producción: los pagos desde una app bancaria utilizan pesos reales aunque el escrow use USDC de Testnet.
-9. En ambos modos, Freighter firma por separado la condición, aprobación y liberación. El cobro solo pasa a **Pago completado** al verificar la transacción, el saldo cero del contrato y las transferencias exactas.
-10. El comprobante queda en el pago y en Cobrar. Se puede compartir o descargar como imagen completa.
+- Cuenta personal: `http://localhost:3000/`. Recibir, Enviar y Gastar; sin enlaces a pruebas ni al operador.
+- Comercio: `http://localhost:3000/collections/merchant`. «Tengo un comercio» abre el alta; después, Cobrar aparece al restaurar el perfil autenticado. El alta guardada representa el consentimiento, sin roles elegidos por el navegador.
+- Pagador: `http://localhost:3000/collections/pay`, accesible desde Gastar → Un cobro con QR.
+- Operador: `http://localhost:3000/collections/operator`, con su cuenta Cavos autorizada. No aparece en el inicio.
+
+Usa perfiles de navegador diferentes para cada persona. Varias pestañas dentro de un perfil comparten la sesión Cavos y no representan cuentas independientes. Cada ruta muestra la cuenta que actúa. El login puede regresar a una de estas rutas internas permitidas durante diez minutos; no admite dominios externos.
+
+## Cómo probar un cobro nuevo en MXN
+
+1. **Comercio:** entra en Mi comercio con su cuenta invitada a Testnet, habilita el comercio y elige **MXN en mi cuenta**.
+2. Si la cuenta ya está activa en Pey, usa **Ya tengo una cuenta en Pey**. Escribe su `bankAccountId` de 26 caracteres y los datos bancarios del titular para verificarlos contra Pey. No uses una CLABE, UUID de otro recurso ni id de tienda como identificador. Si el dashboard no lo muestra, solicítalo a Pey: su API pública no lista cuentas. No registres de nuevo una cuenta activa.
+3. Espera **Cuenta CoDi activa**. La app muestra el formulario de cobro después de conectar y activar la cuenta. Genera un cobro **nuevo**, en MXN, y copia su QR; cambiar la preferencia no modifica cobros anteriores.
+4. **Pagador:** abre Pagar un cobro, escanea o pega el QR, revisa los datos y pulsa **Solicitar cotización para pagar**. Todavía no envía dinero.
+5. **Operador:** abre su ruta, pulsa **Abrir operación de cobros**, selecciona el pendiente y elige una comisión de **2 % a 6 %**; publica la cotización. El servidor consulta la tasa, calcula el equivalente y la comisión. No hay un costo fijo libre adicional. El protocolo del escrow se cobra aparte y COP By cobra cero.
+6. **Pagador:** revisa el importe del comercio, porcentaje, costo del escrow y total. Pulsa **Aceptar total de … USDC** antes de que venza la cotización. Si venció, el operador actualiza primero. Una cotización MXN antigua sin porcentaje nuevo debe volver a cotizarse antes de aceptar.
+7. **Operador:** pulsa **Crear garantía del pago** y confirma en Cavos. La app prepara, conserva la firma, envía el mismo sobre y verifica su resultado.
+8. **Pagador:** pulsa **Pagar … USDC** y confirma en Cavos. El relayer patrocina XLM. Espera **Depósito confirmado · pago en pesos pendiente**; eso todavía no significa que el banco recibió pesos.
+9. **Operador:** abre **Ver QR bancario del comercio**, paga desde su app bancaria y comprueba que el comercio recibió los MXN completos. Registra referencia y marca la confirmación explícita. **El banco usa pesos reales aunque el escrow use USDC de Testnet.** La app no envía pesos ni valida un CEP.
+10. **Operador:** autoriza las acciones que se presenten para confirmar la condición, aprobar y liberar. Cada transacción conserva su autorización explícita en Cavos; no se simula que varias firmas sean una. El contrato compensa en USDC a su cuenta.
+11. **Ambos:** el pago pasa a **Pago completado** solo después de verificar liberación, saldo cero y transferencias exactas. El comprobante queda en el pago y en Cobrar, con compartir y descargar.
+
+Para recepción USDC del comercio se conserva el recorrido sin pago bancario ni comisión de liquidación del operador. Los escrows anteriores conservan Freighter y sus importes/destinos originales; no se reasignan a la nueva cuenta Cavos.
 
 ## Recuperación
 
 Los pagos se recuperan desde D1, sin guardar importes, firmas ni estados de pago en el navegador. En Gastar está **Recuperar mis pagos de cobros**, que autentica de nuevo aunque la sesión anterior o el QR hayan vencido.
 
-Si una respuesta se pierde entre guardar el envío y llamar al relayer, **Recuperar el mismo envío** consulta Stellar y, cuando hace falta, reenvía exactamente la firma guardada. No prepara otro depósito. Los borradores sin firma tienen recuperación con control de secuencia y caducidad. Los envíos fallidos/ambiguos conservan el pago para revisión; no prometen una devolución automática.
+Si una respuesta se pierde entre guardar el envío y llamar al relayer, **Recuperar el mismo envío** consulta Stellar y, cuando hace falta, reenvía exactamente la firma guardada. No prepara otro depósito. La recuperación recorre páginas de candidatos antes de limitar los resultados del usuario; cien pagos ajenos nuevos no ocultan su pago. Los borradores sin firma tienen recuperación con control de secuencia y caducidad. Los envíos fallidos/ambiguos conservan el pago para revisión; no prometen una devolución automática.
 
 ## Configuración local
 
@@ -38,14 +50,27 @@ Además de los valores existentes de Cavos, D1 y escrow:
 
 ```dotenv
 COLLECTION_PAYMENTS_TESTNET_ENABLED=true
+COLLECTION_OPERATOR_CAVOS_WALLET=<dirección G de la cuenta Cavos del operador>
 ESCROW_TESTNET_TEMPORARY_FEE_RECIPIENT=<cuenta G autorizada para la comisión temporal>
 ```
 
-La cuenta Cavos del operador es `ESCROW_TESTNET_PAYER`; sus transacciones las firma `ESCROW_TESTNET_OPERATOR`. El flag no funciona en producción, mainnet ni otro origen. `PEY_COLLECTIONS_ENABLED=true` y la clave existente habilitan el alta/consulta/QR cuando el usuario lo solicita; no habilitan transferencias bancarias automáticas. Las claves permanecen en `.env.local` ignorado.
+Para pagos nuevos, `COLLECTION_OPERATOR_CAVOS_WALLET` identifica tanto el acceso como la firma Cavos del operador y debe estar en `COLLECTIONS_PILOT_WALLETS`. La configuración original `ESCROW_TESTNET_PAYER` y `ESCROW_TESTNET_OPERATOR` se conserva para recuperar pagos Freighter anteriores. La identidad y el método de firma quedan fijados por pago. El flag no funciona en producción, mainnet ni otro origen. `PEY_COLLECTIONS_ENABLED=true` y la clave existente habilitan el alta/consulta/QR cuando el usuario lo solicita; no habilitan transferencias bancarias automáticas. Las claves permanecen en `.env.local` ignorado.
 
 La migración `0009_collection_payments.sql` se aplicó únicamente con `--local --env staging`. Se conservaron los datos del escrow anterior. CoinGecko respondió con una referencia pública vigente sin clave; no hay una tasa fija o de ejemplo en el flujo real.
 
-## Verificación realizada
+## Verificación del rediseño — 11 de diciembre de 2026
+
+- 63 pruebas de colecciones + 60 Stellar/cliente/SSR. Rango 200–600 puntos básicos, redondeo a siete decimales, rechazo del campo libre antiguo y cotizaciones heredadas sin aceptar. Los hashes de cotizaciones ya aceptadas no se modifican.
+- Recuperación tras 101 pagos ajenos, identidad/método de firma inmutables y compatibilidad de pagos Freighter al cambiar el operador actual.
+- D1/workerd: páginas de recuperación y vínculo único de cuenta Pey existente, sin otra solicitud de alta ni exposición de datos bancarios por id.
+- 22 escenarios de interfaz: inicio sin herramientas de prueba, Cobrar solo con perfil autenticado, alta nueva y cuenta Pey existente, lectura/cámara y recuperación.
+- Recorridos completos USDC y MXN con API real y Stellar/Pey simulados: Cavos del operador distinto del pagador, cancelación de firma, pérdida de respuesta de despliegue y depósito, recarga, mismo sobre recuperado y comprobante. También pasó la compatibilidad Freighter.
+- Permiso de dispositivo Cavos, porcentaje conservado al reabrir la cotización y cambio de 6 % a 2 % confirmado antes de aceptar.
+- Capturas móvil/escritorio revisadas, anchos 1440/390/320, tipos y compilación OpenNext/Cloudflare. Siguen los avisos conocidos de dependencias (`duplicate-case`, `equals-negative-zero`).
+
+La dirección Cavos del nuevo operador fue autorizada solo en `.env.local`, ignorado por Git. Esta verificación no firmó acciones reales ni ejecutó pagos bancarios; la calificación física de Cavos para el operador y la prueba MXN con la cuenta Pey vinculada siguen siendo manuales.
+
+## Verificación anterior
 
 - 52 pruebas de colecciones y 60 Stellar/cliente/SSR: permisos, cotización vencida durante consultas y confirmación MXN posterior al depósito.
 - SQLite y D1/workerd: reserva concurrente, proyección atómica al cobro, versiones, cifrado y auditoría sin borrados.

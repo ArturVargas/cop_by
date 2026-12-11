@@ -1,6 +1,6 @@
 # Cobros QR: separar personas y simplificar la operación
 
-Estado: propuesta para revisión. Branch `feat/codi`. Solo local y Stellar Testnet; sin despliegue.
+Estado: aprobado por el usuario el 11 de diciembre de 2026; implementado y verificado localmente. Branch `feat/codi`. Solo local y Stellar Testnet; sin despliegue.
 
 ## Intención y decisiones del usuario
 
