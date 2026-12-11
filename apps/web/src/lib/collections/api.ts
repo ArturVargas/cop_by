@@ -5,7 +5,7 @@ import { asRampError, RampError } from "../ramp/errors";
 import { unitsToAmount } from "../ramp/domain";
 import { createCollectionRuntime, type CollectionRuntime } from "./runtime";
 import type { CollectionOrder, Merchant, CollectionBank, CollectionQr } from "./types";
-import { PROBE_ACTIONS, type ProbeIntent } from "./escrow-probe";
+import { PROBE_ACTIONS, probeConfig, type ProbeIntent } from "./escrow-probe";
 
 type Options = { env?: Record<string,string|undefined>; runtime?: () => CollectionRuntime | Promise<CollectionRuntime> };
 const COOKIE = "copby_collections";
@@ -45,7 +45,11 @@ export async function handleCollectionRequest(request: Request, path: string[], 
     }
     const network=env.NEXT_PUBLIC_CAVOS_NETWORK;
     const enabled=env.COLLECTIONS_ENABLED==="true" && network==="testnet";
-    if (route==="capabilities" && request.method==="GET") return response({ enabled, network:network ?? null, fundingEnabled:false, reason:!enabled ? "COLLECTIONS_DISABLED" : "FUNDING_NOT_QUALIFIED" });
+    if (route==="capabilities" && request.method==="GET") {
+      let escrowProbeEnabled=false;
+      if(enabled) { try { probeConfig(env,url.origin); escrowProbeEnabled=true; } catch {} }
+      return response({ enabled, network:network ?? null, fundingEnabled:false, escrowProbeEnabled, reason:!enabled ? "COLLECTIONS_DISABLED" : "FUNDING_NOT_QUALIFIED" });
+    }
     if (!enabled) fail("COLLECTIONS_DISABLED","Los cobros están disponibles solo en el piloto de testnet.",503);
     const invites=(env.COLLECTIONS_PILOT_WALLETS ?? "").split(",").map(value=>value.trim()).filter(Boolean);
     if (!invites.length || invites.some(address=>!StrKey.isValidEd25519PublicKey(address))) fail("COLLECTIONS_NOT_CONFIGURED","Falta configurar los comercios del piloto.",503);

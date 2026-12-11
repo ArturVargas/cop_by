@@ -11,6 +11,19 @@ import { CollectionQrService } from "./qr";
 import { PeyClient } from "./pey/client";
 
 const origin = "https://copby.test";
+test("escrow shortcut is advertised only for a configured local Testnet probe without opening a runtime",async()=>{
+  const local="http://localhost:3000";
+  const env:Record<string,string|undefined>={NODE_ENV:"development",RAMP_WEB_ORIGIN:local,COLLECTIONS_ENABLED:"true",NEXT_PUBLIC_CAVOS_NETWORK:"testnet",ESCROW_TESTNET_ENABLED:"true",ESCROW_TESTNET_PAYER:Keypair.random().publicKey(),ESCROW_TESTNET_OPERATOR:Keypair.random().publicKey(),TRUSTLESS_WORK_TESTNET_API_KEY:"fixture-not-a-real-key"};
+  for(const change of [{},{NODE_ENV:"production"},{NEXT_PUBLIC_CAVOS_NETWORK:"mainnet"},{ESCROW_TESTNET_ENABLED:"false"},{COLLECTIONS_ENABLED:"false"},{TRUSTLESS_WORK_TESTNET_API_KEY:undefined},{RAMP_WEB_ORIGIN:origin}]){
+    const config={...env,...change};
+    const result=await handleCollectionRequest(new Request(config.RAMP_WEB_ORIGIN+"/api/collections/capabilities"),["capabilities"],{env:config,runtime:()=>{throw Error("Capability must not initialize a provider or database");}});
+    assert.equal(result.status,200);
+    const value=await result.json();
+    assert.equal(value.escrowProbeEnabled,Object.keys(change).length===0);
+    assert.equal(value.fundingEnabled,false);
+    assert.equal(JSON.stringify(value).includes(env.TRUSTLESS_WORK_TESTNET_API_KEY!),false);
+  }
+});
 function fixture() {
   const sqlite = collectionSqlite(), key = Keypair.random();
   const codec = new RampCodec(Buffer.alloc(32, 19).toString("base64"));

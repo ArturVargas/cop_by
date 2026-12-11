@@ -46,6 +46,7 @@ try{
  browser=await chromium.launch({headless:true,executablePath:"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"});
  const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[];page.on("pageerror",e=>errors.push(e.message));page.setDefaultTimeout(10000);
  await page.goto(origin);assert.deepEqual(counts,{signatures:0,submissions:0,relays:0,prepares:0,reads:0});
+ assert.equal(await page.getByRole("button",{name:"Conectar Freighter",exact:true}).isVisible(),true,"Freighter must be visible before loading the probe");
  await page.getByRole("button",{name:"Abrir prueba con Cavos",exact:true}).click();await page.getByRole("heading",{name:"Habilitar USDC en Freighter",exact:true}).waitFor();
  await page.getByRole("button",{name:"Preparar este paso",exact:true}).click();const sign=page.getByRole("button",{name:"Firmar con Freighter",exact:true});assert.equal(await sign.isDisabled(),true);
  await page.getByRole("button",{name:"Conectar Freighter",exact:true}).click();

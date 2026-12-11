@@ -53,13 +53,14 @@ export function StellarHome() {
   const [copyStatus, setCopyStatus] = useState<"idle" | "ok" | "fail">("idle");
   const [refreshing, setRefreshing] = useState(false);
   const [tab, setTab] = useState<HomeTab>("enviar");
-  const [collectionAccess, setCollectionAccess] = useState<{ address: string | null; enabled: boolean }>({ address: null, enabled: false });
+  const [collectionAccess, setCollectionAccess] = useState<{ address: string | null; enabled: boolean; escrowProbeEnabled: boolean }>({ address: null, enabled: false, escrowProbeEnabled: false });
   const collectEnabled = collectionAccess.address === address && collectionAccess.enabled;
+  const escrowProbeEnabled = collectEnabled && collectionAccess.escrowProbeEnabled;
 
   useEffect(() => {
     if (!address || status !== "ready") return;
     const client = new CollectionClient(); let active = true;
-    void client.capability().then(value => { if (active) setCollectionAccess({ address, enabled: value.enabled && value.network === CAVOS_NETWORK }); }).catch(() => { if (active) setCollectionAccess({ address, enabled: false }); });
+    void client.capability().then(value => { if (active) setCollectionAccess({ address, enabled: value.enabled && value.network === CAVOS_NETWORK, escrowProbeEnabled: value.escrowProbeEnabled === true }); }).catch(() => { if (active) setCollectionAccess({ address, enabled: false, escrowProbeEnabled: false }); });
     return () => { active = false; client.dispose(); };
   }, [address, status]);
   useEffect(() => { if (!collectEnabled && tab === "cobrar") setTab("enviar"); }, [collectEnabled, tab]);
@@ -288,6 +289,14 @@ export function StellarHome() {
               Historial de transacciones
             </Link>
           </Button>
+        )}
+        {status === "ready" && escrowProbeEnabled && (
+          <div className="mt-4">
+            <Button asChild variant="outline" className="min-h-11 w-full whitespace-normal">
+              <Link href="/escrow-testnet">Abrir prueba de escrow</Link>
+            </Button>
+            <p className="mt-2 text-center text-xs text-wallet-muted">Prueba local con Cavos y Freighter · Stellar Testnet</p>
+          </div>
         )}
       </section>
 

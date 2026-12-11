@@ -13,9 +13,9 @@ The ignored `.env.local` selects the already authorized Cavos payer and the user
 ## What the user does to sign
 
 1. Select **Testnet** in Freighter and the operator account ending `ZK2PVY`.
-2. Open the local test screen. Sign in with the existing Cavos Testnet account ending `MT6Z5I`. Cavos's approved login callback returns to `/`; if that happens, reopen `/escrow-testnet` after login.
+2. Open the local test screen. Sign in with the existing Cavos Testnet account ending `MT6Z5I`. Cavos's approved login callback returns to `/`; use **Abrir prueba de escrow** below the transaction-history button to return. This shortcut appears only when the local Testnet probe is configured; it is separate from **Cobrar**.
 3. Click **Abrir prueba con Cavos**. This restores the collection session or asks for an off-chain access proof; it does not transfer tokens.
-4. Click **Conectar Freighter** and approve the site connection. The selected address and network must match the screen. Nothing is signed automatically on connection.
+4. Click **Conectar Freighter** and approve the site connection. This button is visible as soon as the authorized Cavos account is ready, even before the probe loads. The selected address and network must match the screen. Nothing is signed automatically on connection.
 5. For **Habilitar USDC en Freighter**, click **Preparar este paso**, then **Firmar con Freighter**, and approve the transaction in the extension. It opens the Circle-USDC Testnet trustline with a 100 USDC limit, using Freighter's Testnet XLM reserve/fee. It does not send USDC.
 6. Click **Enviar firma guardada**, then **Consultar este envío** if confirmation is pending. Reopening the same page and opening the same test recovers its stored action. An already active authorized trustline is detected instead of submitting another change.
 7. The next step is **Crear el escrow**, also signed with Freighter. Review the fixed roles and Testnet contract before signing and sending. A changed factory or escrow executable fails closed.
