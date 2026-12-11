@@ -1,5 +1,8 @@
 "use client";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import type {CollectionPaymentView} from "@/lib/collections/payment-types";
+import {CollectionPaymentReceipt} from "./collection-payment-receipt";
+import {paymentLabel} from "./collection-payment-panel";
 import { Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CollectionClient, CollectionClientError, clearCollectionIntent, readCollectionIntent, saveCollectionIntent, type CollectionProfile, type CollectionBankView, type CollectionOrderView, type CollectionQrView, type CollectionIntent } from "@/lib/collection-client";
@@ -18,6 +21,7 @@ const bankLabel=(bank:CollectionBankView)=>bank.state==="unknown"||bank.state===
 const orderLabel=(order:CollectionOrderView,now:number)=>order.expiresAt<=now&&["open","draft"].includes(order.state)?"Vencido":({open:"Abierto",draft:"En preparación",reserved:"Reservado",paid:"Completado",cancelled:"Cancelado",expired:"Vencido",refunded:"Devuelto"} as Record<string,string>)[order.state]??"En seguimiento";
 
 export function MerchantCollectionFlow({wallet,network}:{wallet:RampSigningWallet;network:RampNetwork}) {
+  const [paymentDetail,setPaymentDetail]=useState<CollectionPaymentView|null>(null);
   const id=useId(),scope=`${network}:${wallet.address}`;
   const [access,setAccess]=useState<"loading"|"disabled"|"locked"|"ready"|"error">("loading");
   const [profile,setProfile]=useState<CollectionProfile|null>(null),[bank,setBank]=useState<CollectionBankView|null>(null),[orders,setOrders]=useState<CollectionOrderView[]>([]);
@@ -64,17 +68,18 @@ export function MerchantCollectionFlow({wallet,network}:{wallet:RampSigningWalle
     if(order.mode==="MXN"){const fresh=await c.refreshBank();guard();if(currentOrder.current!==order.id)return;setBank(fresh);}
     const [latest,code]=await Promise.all([c.order(order.id),c.qr(order.id)]);guard();if(currentOrder.current!==order.id)return;
     setSelected(latest);setQr(code);setOrders(list=>list.map(value=>value.id===latest.id?latest:value));
+    const cap=await c.capability();guard();if(cap.collectionPaymentsEnabled){const payments=await c.payments();guard();if(currentOrder.current===order.id)setPaymentDetail(payments.items.find(p=>p.orderId===order.id)??null);}
     } catch(value) { if(currentOrder.current===order.id)setQr(null);throw value; }
   };
   useEffect(()=>{
     if(!selected||access!=="ready")return;
     const c=client.current,guard=activeGuard.current,order=selected;if(!c)return;let canceled=false,inFlight=false;
-    const timer=setInterval(()=>{if(canceled||inFlight||lock.current||document.visibilityState!=="visible"||order.expiresAt<=Date.now())return;inFlight=true;
+    const timer=setInterval(()=>{if(canceled||inFlight||lock.current||document.visibilityState!=="visible"||order.expiresAt<=Date.now()&&["open","draft"].includes(order.state))return;inFlight=true;
       void refreshSelected(c,order,()=>{guard();if(canceled)throw new Error("closed view");}).catch(value=>{if(!canceled){setQr(null);lockChangedSession(value);setNotice("No pudimos actualizar el QR. Consulta su estado antes de compartirlo.");}}).finally(()=>{inFlight=false;});
     },45_000);return()=>{canceled=true;clearInterval(timer);};
   },[selected?.id,access]);
   const choose=async(c:CollectionClient,order:CollectionOrderView,guard:()=>void,issue=false)=>{
-    currentOrder.current=order.id;setSelected(order);setQr(null);setQrLoading(true);setFocus(value=>value+1);
+    currentOrder.current=order.id;setSelected(order);setPaymentDetail(null);setQr(null);setQrLoading(true);setFocus(value=>value+1);
     try{
       if(issue){const value=await c.issueQr(order.id);guard();if(currentOrder.current===order.id)setQr(value);}
       else await refreshSelected(c,order,guard);
@@ -154,12 +159,13 @@ export function MerchantCollectionFlow({wallet,network}:{wallet:RampSigningWalle
         <p className="mt-3 break-words text-3xl font-bold tabular-nums">{formatCollectionMxn(selected.mxnAmount)} <span className="text-base font-semibold">MXN</span></p>
         <p className="mt-1 break-words text-sm text-wallet-muted">{selected.concept}</p><p className="mt-3 text-xs text-wallet-muted">Referencia</p><p className="mt-1 select-all break-all font-mono text-xs text-wallet-ink">{selected.id}</p>
         <dl className="mt-4 space-y-2 text-sm"><div className="flex flex-wrap justify-between gap-2"><dt className="text-wallet-muted">Recepción de este cobro</dt><dd className="font-semibold">{selected.mode==="MXN"?"MXN en tu cuenta":"USDC en tu wallet"}</dd></div><div className="flex flex-wrap justify-between gap-2"><dt className="text-wallet-muted">Estado</dt><dd>{orderLabel(selected,now)}</dd></div></dl>
-        {showQr?<><div className="mt-5"><CollectionQrImage payload={qr!.payload!} amount={formatCollectionMxn(selected.mxnAmount)}/></div><p className="mt-3 text-center text-sm text-wallet-muted">Vence a las {new Date(selected.expiresAt).toLocaleTimeString("es-MX",{hour:"2-digit",minute:"2-digit"})}</p><Button type="button" variant="outline" className="mt-4 min-h-12 w-full" disabled={!!busy} onClick={()=>void perform("Copiando…",async(_,guard)=>{if(!navigator.clipboard?.writeText)throw new Error("No pudimos copiar el QR. Puedes escanearlo desde esta pantalla.");await navigator.clipboard.writeText(qr!.payload!);guard();setNotice("Código del cobro copiado.");})}><Copy aria-hidden="true" className="mr-2 h-4 w-4"/>Copiar código</Button></>:<p className="mt-5 text-sm leading-6 text-wallet-muted">{expired?"Genera un nuevo cobro si necesitas otra vigencia.":qrLoading?"Preparando el QR del cobro…":qr?.state==="unknown"||qr?.state==="creating"?"La generación del QR está por confirmar. Actualiza su estado; no se creará otro código.":"Consulta el estado del QR antes de compartir este cobro."}</p>}
+        {paymentDetail&&<div className="mt-5"><p role="status" className="mb-3 text-sm font-semibold">{paymentLabel(paymentDetail)}</p>{paymentDetail.state==="paid"&&<CollectionPaymentReceipt payment={paymentDetail}/>}</div>}
+        {showQr?<><div className="mt-5"><CollectionQrImage payload={qr!.payload!} amount={formatCollectionMxn(selected.mxnAmount)}/></div><p className="mt-3 text-center text-sm text-wallet-muted">Vence a las {new Date(selected.expiresAt).toLocaleTimeString("es-MX",{hour:"2-digit",minute:"2-digit"})}</p><Button type="button" variant="outline" className="mt-4 min-h-12 w-full" disabled={!!busy} onClick={()=>void perform("Copiando…",async(_,guard)=>{if(!navigator.clipboard?.writeText)throw new Error("No pudimos copiar el QR. Puedes escanearlo desde esta pantalla.");await navigator.clipboard.writeText(qr!.payload!);guard();setNotice("Código del cobro copiado.");})}><Copy aria-hidden="true" className="mr-2 h-4 w-4"/>Copiar código</Button></>:<p className="mt-5 text-sm leading-6 text-wallet-muted">{selected.state==="paid"?"El cobro quedó completado. Su comprobante se conserva en este registro.":!["open","reserved"].includes(selected.state)?"El pago está en seguimiento. Conserva este cobro para consultar su resultado.":expired?"Genera un nuevo cobro si necesitas otra vigencia.":qrLoading?"Preparando el QR del cobro…":qr?.state==="unknown"||qr?.state==="creating"?"La generación del QR está por confirmar. Actualiza su estado; no se creará otro código.":"Consulta el estado del QR antes de compartir este cobro."}</p>}
         {!expired&&<Button type="button" variant="outline" className="mt-3 min-h-12 w-full" disabled={!!busy||qrLoading} onClick={()=>void perform("Actualizando cobro…",async(c,guard)=>{await refreshSelected(c,selected,guard);})}>Actualizar estado del QR</Button>}
         {!closed&&!qr&&!qrLoading&&<Button type="button" variant="outline" className="mt-3 min-h-12 w-full" disabled={!!busy} onClick={()=>void perform("Preparando QR…",(c,guard)=>choose(c,selected,guard,true))}>Generar QR de este cobro</Button>}
         <Button type="button" className={`mt-3 ${primary}`} disabled={!!busy} onClick={()=>{currentOrder.current=null;setSelected(null);setQr(null);setError("");setNotice("");setFocus(value=>value+1);}}>Volver a cobrar</Button>
       </section>:<form className={surface} aria-labelledby={`${id}-order`} onSubmit={orderSubmit}>
-        <h2 ref={heading} tabIndex={-1} id={`${id}-order`} className="text-xl font-bold">Cobrar en pesos</h2><p className="mt-2 text-sm leading-6 text-wallet-muted">Indica el precio en MXN.{profile.defaultMode==="MXN"?" Recibirás el importe completo en tu cuenta; los costos externos se mostrarán al pagador.":" La app calculará el equivalente en USDC al habilitar el pago."}</p>
+        <h2 ref={heading} tabIndex={-1} id={`${id}-order`} className="text-xl font-bold">Cobrar en pesos</h2><p className="mt-2 text-sm leading-6 text-wallet-muted">Indica el precio en MXN.{profile.defaultMode==="MXN"?" Recibirás el importe completo en tu cuenta; los costos externos se mostrarán al pagador.":" La app cotiza el equivalente en USDC y muestra los costos al pagador."}</p>
         <label htmlFor={`${id}-amount`} className="mt-5 block text-sm font-semibold">Monto en MXN</label><input id={`${id}-amount`} name="mxnAmount" required inputMode="decimal" maxLength={17} className={field} value={amount} onChange={event=>{event.target.setCustomValidity("");setAmount(event.target.value);}}/>
         <label htmlFor={`${id}-concept`} className="mt-4 block text-sm font-semibold">Concepto</label><input id={`${id}-concept`} name="concept" required pattern=".*\S.*" maxLength={profile.defaultMode==="MXN"?40:100} className={field} value={concept} onChange={event=>setConcept(event.target.value)}/>
         <p className="mt-3 text-sm text-wallet-muted">Vigencia: 15 minutos. Recibirás {profile.defaultMode==="MXN"?"MXN en tu cuenta":"USDC en tu wallet"}.</p>
