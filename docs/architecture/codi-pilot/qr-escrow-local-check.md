@@ -55,4 +55,18 @@ La migración `0009_collection_payments.sql` se aplicó únicamente con `--local
 - Borradores reales sin firmar de ambos modos obtenidos de Trustless Work y verificados mediante simulación RPC independiente con montos variables. No se firmaron ni publicaron contratos durante esa comprobación.
 - Tipos y compilación Cloudflare/OpenNext. Permanecen avisos conocidos de dependencias sobre casos duplicados y comparación con `-0`.
 
-Pendiente: repetir el recorrido integrado con las firmas manuales del usuario, confirmar la dirección oficial y calificar el indexado/API del proveedor. La prueba previa independiente sí confirmó depósito, patrocinio, liberación y distribución en Testnet; no sustituye la nueva prueba por cada QR.
+## Validación real del QR USDC — 10 de diciembre de 2026
+
+El usuario completó el flujo integrado con firmas reales de Cavos y Freighter. La revisión posterior de D1, los sobres canónicos, los eventos del token y el contrato confirmó:
+
+- Cobro: **100 MXN**, modo **USDC**; orden `a4ea682b-9eb5-407c-974e-cb95c607f8a6` y pago `ee361d00-7e5c-41cf-8312-9b02954c40ea`.
+- Estado del pago y del cobro: `paid`. Escrow `CAPTFAHSAWME5VVWQAM5DN43RBCS54GVU5EUQA3H7WOOLKN5BXXMMHBI`, liberado y con saldo **0 USDC**.
+- Tasa aceptada: **20.07379445 MXN por USDC**.
+- Depósito bruto: **4.9966091 USDC**; neto del comercio: **4.9816193 USDC**; comisión temporal: **0.0149898 USDC**. Costo bancario y comisión propia: cero en este modo.
+- [Depósito confirmado](https://stellar.expert/explorer/testnet/tx/a878d6a039dc466fee33557259499c2adce8fed1520798cd3f85f21071eaedfa); la cuenta del relayer pagó **0.0255596 XLM**, sin cobrar XLM a la cuenta Cavos del pagador.
+- [Liberación confirmada](https://stellar.expert/explorer/testnet/tx/7c6aea0e406e1f5ba6dc9827efcf091308e261351165613941c651a020e746e1); se comprobaron las transferencias exactas al destinatario y al receptor temporal de comisión.
+- **30 versiones de auditoría**; las firmas quedaron persistidas antes de los envíos.
+
+El comercio y el receptor temporal de comisión usaron la misma wallet Cavos en esta prueba. La evidencia acredita este recorrido USDC; una prueba con otro comercio/wallet amplía la validación de participantes.
+
+Pendiente: probar el modo MXN con recepción bancaria confirmada manualmente, confirmar la dirección oficial de comisión y calificar el indexado/API del proveedor. La liquidación bancaria no se deduce de los eventos de Stellar. No hubo deploy durante esta revisión.
