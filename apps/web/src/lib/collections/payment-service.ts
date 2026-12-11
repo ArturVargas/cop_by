@@ -52,14 +52,14 @@ export class CollectionPayments{
  }
  async list(address:string){return Promise.all((await this.repository.list(this.isOperator(address)?undefined:address)).map(p=>this.view(address,p)));}
  async status(address:string,id:string){return this.view(address,await this.get(address,id));}
- async quote(address:string,id:string,version:number,bankFeeUsdc:string){
+ async quote(address:string,id:string,version:number,operatorFeeBps:number){
   this.operator(address);const p=await this.get(address,id);this.version(p,version);
   if(p.acceptedAt!==null||p.run.steps.length||p.order.expiresAt<=this.now())fail("La cotización ya fue aceptada o el cobro venció.");
-  const bankFee=amountToUnits(bankFeeUsdc,7);if(bankFee>100_000_000n||p.order.mode==="USDC"&&bankFee!==0n)fail("Revisa el costo bancario. Solo aplica al pago en MXN.");
+  if(!Number.isInteger(operatorFeeBps)||(p.order.mode==="MXN"?(operatorFeeBps<200||operatorFeeBps>600):operatorFeeBps!==0))fail("La comisión del operador debe estar entre 2 % y 6 %. Para recepción USDC debe ser cero.","INVALID_OPERATOR_FEE",400);
   await this.bank(p);
   const rate=await this.rate(),preview=previewCollection({mxnAmount:unitsToAmount(BigInt(p.order.mxnCents),2),rate,feesUsdc:[]},this.now());
-  const principal=amountToUnits(preview.merchantUsdc,7),charge=grossCollection(principal+bankFee);
-  const quote={id:randomUUID(),rate,principalUnits:String(principal),bankFeeUnits:String(bankFee),netUnits:String(charge.net),protocolFeeUnits:String(charge.fee),grossUnits:String(charge.gross),expiresAt:Math.min(rate.expiresAt,p.order.expiresAt),operator:address,publishedAt:this.now()};
+  const principal=amountToUnits(preview.merchantUsdc,7),bankFee=principal*BigInt(operatorFeeBps)/10000n,charge=grossCollection(principal+bankFee);
+  const quote={id:randomUUID(),rate,operatorFeeBps,principalUnits:String(principal),bankFeeUnits:String(bankFee),netUnits:String(charge.net),protocolFeeUnits:String(charge.fee),grossUnits:String(charge.gross),expiresAt:Math.min(rate.expiresAt,p.order.expiresAt),operator:address,publishedAt:this.now()};
   return this.view(address,await this.repository.save({...p,quote},p.version));
  }
  async accept(address:string,id:string,version:number,quoteId:string){

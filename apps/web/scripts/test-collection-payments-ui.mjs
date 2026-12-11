@@ -38,7 +38,7 @@ try{
  const step=async()=>{await button("Preparar este paso").click();await button("Firmar con Freighter").click();await button("Enviar firma guardada").click();};
  for(const mode of ["USDC","MXN"]){
   await page.goto(origin+"/payer");await page.getByLabel("Código del cobro",{exact:true}).fill(fixture.seeded[mode].payload);await button("Revisar cobro").click();await button("Solicitar cotización para pagar").click();await page.getByRole("heading",{name:"Esperando cotización",exact:true}).waitFor();
-  await open(mode,true);if(mode==="MXN")await page.getByLabel("Costo bancario en USDC (obligatorio)",{exact:true}).fill("0.1");await button("Publicar cotización").click();await page.getByText("5 USDC",{exact:true}).waitFor();
+  await open(mode,true);await button("Publicar cotización").click();await page.getByText("5 USDC",{exact:true}).waitFor();
   await open(mode);await page.getByRole("button",{name:/^Aceptar total de/}).click();await page.getByRole("heading",{name:"Preparando el escrow",exact:true}).waitFor();
   await open(mode,true);await button("Conectar Freighter").click();await step();await page.getByRole("heading",{name:"Listo para depositar",exact:true}).waitFor();
   await open(mode);await page.getByRole("button",{name:/^Preparar depósito de/}).click();await page.getByRole("button",{name:/^Firmar .* con Cavos$/}).click();

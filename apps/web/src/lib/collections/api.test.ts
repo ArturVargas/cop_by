@@ -28,7 +28,8 @@ test("payment API derives terms from the registered QR, requires versions and re
   assert.equal((await f.call("payments","POST",{payload:qr.payload,grossUsdc:"0.01"})).status,400);
   assert.equal((await f.call("payments","POST",{payload:"copby:collection:unknown"})).status,404);
   const p=await(await f.call("payments","POST",{payload:qr.payload})).json();assert.equal(p.orderId,order.id);assert.equal(p.state,"reserved");
-  const quoted=await(await f.call(`payments/${p.id}/quote`,"POST",{version:p.version,bankFeeUsdc:"0"})).json();assert.equal(quoted.quote.principalUsdc,"5");
+  assert.equal((await f.call(`payments/${p.id}/quote`,"POST",{version:p.version,bankFeeUsdc:"10"})).status,400);
+  const quoted=await(await f.call(`payments/${p.id}/quote`,"POST",{version:p.version,operatorFeeBps:0})).json();assert.equal(quoted.quote.principalUsdc,"5");
   const accepted=await(await f.call(`payments/${p.id}/accept`,"POST",{version:quoted.version,quoteId:quoted.quote.id})).json();assert.equal(accepted.action,"deploy");
   assert.equal((await f.call(`payments/${p.id}/prepare`,"POST",{version:quoted.version,action:"deploy"})).status,409);
   assert.equal((await f.call(`payments/${p.id}/sign`,"POST",{version:accepted.version,action:"deploy",signedXdr:"fake",receiver:config.operator})).status,400);

@@ -16,7 +16,7 @@ export function CollectionPaymentPanel({payment:p,client,walletAddress,wallet,op
  const latest=useRef(p);if(p.version>=latest.current.version)latest.current=p;
  const signingWallet=wallet as RampSigningWallet&Parameters<typeof signCavosProbe>[0];
  const id=useId(),lock=useRef(false),alive=useRef(true),heading=useRef<HTMLHeadingElement>(null);
- const [busy,setBusy]=useState(""),[error,setError]=useState(""),[notice,setNotice]=useState(""),[connected,setConnected]=useState(false),[bankFee,setBankFee]=useState(""),[reference,setReference]=useState(""),[now,setNow]=useState(Date.now);
+ const [busy,setBusy]=useState(""),[error,setError]=useState(""),[notice,setNotice]=useState(""),[connected,setConnected]=useState(false),[operatorPercent,setOperatorPercent]=useState("2"),[reference,setReference]=useState(""),[now,setNow]=useState(Date.now);
  useEffect(()=>{alive.current=true;heading.current?.focus();return()=>{alive.current=false;};},[p.id]);
  useEffect(()=>{heading.current?.focus();},[p.id,p.state,p.action,!!p.quote,!!p.acceptedAt]);
  useEffect(()=>{const t=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(t);},[]);
@@ -38,7 +38,7 @@ export function CollectionPaymentPanel({payment:p,client,walletAddress,wallet,op
  },[p.id,p.state,client,walletAddress]);
  const act=(method:"prepare"|"sign"|"submit"|"retry",extra:Record<string,unknown>={})=>client.paymentAction(p.id,method,{version:p.version,action:p.action,...extra});
  const intent={runId:p.id,hash:p.step?.hash??null};
- const quoteSubmit=(e:FormEvent<HTMLFormElement>)=>{e.preventDefault();void perform("Publicando cotización…",()=>client.quotePayment(p.id,p.version,p.mode==="MXN"?bankFee.trim().replace(",","."):"0"));};
+ const quoteSubmit=(e:FormEvent<HTMLFormElement>)=>{e.preventDefault();void perform("Publicando cotización…",()=>client.quotePayment(p.id,p.version,p.mode==="MXN"?Number(operatorPercent)*100:0));};
  const confirmSubmit=(e:FormEvent<HTMLFormElement>)=>{e.preventDefault();void perform("Guardando confirmación de pesos…",()=>client.confirmPaymentMxn(p.id,p.version,reference));};
  const sign=()=>perform(p.action==="fund"?"Confirma la firma en Cavos…":"Confirma la firma en Freighter…",async()=>{
   if(!p.step?.unsignedXdr)throw Error("Prepara el mismo paso antes de firmarlo.");
@@ -67,7 +67,7 @@ export function CollectionPaymentPanel({payment:p,client,walletAddress,wallet,op
   <p role="status" className={busy||notice?"text-sm text-wallet-muted":"sr-only"}>{busy||notice}</p>
   {p.quote&&<dl className="space-y-3 border-y border-wallet-border py-4 text-sm">
    <div className="flex justify-between gap-3"><dt>Compra</dt><dd className="tabular-nums">{p.quote.principalUsdc} USDC</dd></div>
-   {p.mode==="MXN"&&<div className="flex justify-between gap-3"><dt>Costo bancario declarado</dt><dd>{p.quote.bankFeeUsdc} USDC</dd></div>}
+   {p.mode==="MXN"&&<div className="flex justify-between gap-3"><dt>{p.quote.operatorFeeBps===undefined?"Costo bancario histórico":`Comisión del operador (${p.quote.operatorFeeBps/100} %)`}</dt><dd>{p.quote.bankFeeUsdc} USDC</dd></div>}
    <div className="flex justify-between gap-3"><dt>Comisión del escrow</dt><dd>{p.quote.protocolFeeUsdc} USDC</dd></div>
    <div className="flex justify-between gap-3"><dt>Comisión COP By</dt><dd>0 USDC</dd></div>
    <div className="flex justify-between gap-3 text-base font-bold"><dt>Total del pagador</dt><dd className="tabular-nums">{p.quote.grossUsdc} USDC</dd></div>
@@ -75,7 +75,7 @@ export function CollectionPaymentPanel({payment:p,client,walletAddress,wallet,op
   </dl>}
   {!p.acceptedAt&&operator&&!fundingExpired&&<form aria-labelledby={`${id}-quote`} onSubmit={quoteSubmit}>
    <h3 id={`${id}-quote`} className="font-semibold">Cotización del operador</h3><p className="mt-2 text-sm text-wallet-muted">Publicar fija tu compromiso de liquidación al total que el pagador acepte.</p>
-   {p.mode==="MXN"&&<><label htmlFor={`${id}-fee`} className="mt-4 block text-sm font-semibold">Costo bancario en USDC (obligatorio)</label><input id={`${id}-fee`} name="bankFeeUsdc" required inputMode="decimal" maxLength={18} value={bankFee} onChange={e=>setBankFee(e.target.value)} className={field}/><p className="mt-2 text-sm text-wallet-muted">Escribe 0 si no hay costo. Este importe se suma al total del pagador.</p></>}
+   {p.mode==="MXN"&&<fieldset className="mt-4"><legend className="text-sm font-semibold">Tu comisión (obligatoria)</legend><div className="mt-2 flex flex-wrap gap-4">{[2,3,4,5,6].map(percent=><label key={percent} className="flex min-h-12 items-center gap-2"><input type="radio" name="operatorPercent" value={percent} checked={operatorPercent===String(percent)} onChange={e=>setOperatorPercent(e.target.value)} className="h-5 w-5 accent-wallet-brand"/><span>{percent} %</span></label>)}</div><p className="mt-2 text-sm text-wallet-muted">Se calcula sobre el importe del cobro. El comercio recibe sus pesos completos; el costo del escrow se muestra aparte.</p></fieldset>}
    <Button type="submit" disabled={!!busy} className={`mt-4 ${primary}`}>{p.quote?"Actualizar cotización":"Publicar cotización"}</Button>
   </form>}
   {!p.acceptedAt&&p.quote&&walletAddress===p.payer&&!fundingExpired&&<div><p className="text-sm text-wallet-muted">{p.quote.expiresAt<=now?"La cotización venció. El operador debe actualizarla.":`Acepta antes de ${new Date(p.quote.expiresAt).toLocaleTimeString("es-MX")}. Al aceptar, el total se conserva hasta el plazo de depósito del cobro.`}</p><Button type="button" disabled={!!busy||p.quote.expiresAt<=now} className={`mt-3 ${primary}`} onClick={()=>void perform("Aceptando el total…",()=>client.acceptPayment(p.id,p.version,p.quote!.id))}>Aceptar total de {p.quote.grossUsdc} USDC</Button><p className="mt-2 text-sm text-wallet-muted">Aceptar no envía fondos. Después prepararás y firmarás el depósito.</p></div>}
