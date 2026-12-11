@@ -53,14 +53,14 @@ export function StellarHome() {
   const [copyStatus, setCopyStatus] = useState<"idle" | "ok" | "fail">("idle");
   const [refreshing, setRefreshing] = useState(false);
   const [tab, setTab] = useState<HomeTab>("enviar");
-  const [collectionAccess, setCollectionAccess] = useState<{ address: string | null; enabled: boolean; escrowProbeEnabled: boolean }>({ address: null, enabled: false, escrowProbeEnabled: false });
+  const [collectionAccess, setCollectionAccess] = useState<{ address: string | null; enabled: boolean; escrowProbeEnabled: boolean; operatorAddress:string|null }>({ address: null, enabled: false, escrowProbeEnabled: false, operatorAddress:null });
   const collectEnabled = collectionAccess.address === address && collectionAccess.enabled;
   const escrowProbeEnabled = collectEnabled && collectionAccess.escrowProbeEnabled;
 
   useEffect(() => {
     if (!address || status !== "ready") return;
     const client = new CollectionClient(); let active = true;
-    void client.capability().then(value => { if (active) setCollectionAccess({ address, enabled: value.enabled && value.network === CAVOS_NETWORK, escrowProbeEnabled: value.escrowProbeEnabled === true }); }).catch(() => { if (active) setCollectionAccess({ address, enabled: false, escrowProbeEnabled: false }); });
+    void client.capability().then(value => { if (active) setCollectionAccess({ address, enabled: value.enabled && value.network === CAVOS_NETWORK, escrowProbeEnabled: value.escrowProbeEnabled === true,operatorAddress:value.collectionPaymentsEnabled?value.collectionOperatorAddress??null:null }); }).catch(() => { if (active) setCollectionAccess({ address, enabled: false, escrowProbeEnabled: false, operatorAddress:null }); });
     return () => { active = false; client.dispose(); };
   }, [address, status]);
   useEffect(() => { if (!collectEnabled && tab === "cobrar") setTab("enviar"); }, [collectEnabled, tab]);
@@ -299,6 +299,8 @@ export function StellarHome() {
           </div>
         )}
       </section>
+
+      {status==="ready"&&collectionAccess.address===address&&collectionAccess.operatorAddress===address&&<Button asChild variant="outline" className="mb-4 min-h-12 w-full whitespace-normal"><Link href="/collections/operator">Operar cobros de prueba</Link></Button>}
 
       <HomeTabs active={tab} onChange={setTab} id={tabsBaseId} collectEnabled={collectEnabled} />
 
