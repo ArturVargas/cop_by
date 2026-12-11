@@ -2,6 +2,8 @@
 
 import { lazy, Suspense, useEffect, useId, useState } from "react";
 import Link from "next/link";
+import {useRouter} from "next/navigation";
+import {takeCollectionReturn} from "@/lib/collections/auth-return";
 import { Check, Copy, History } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -13,7 +15,6 @@ import {
 const StellarReceivePanel = lazy(() => import("@/components/stellar-receive").then((module) => ({ default: module.StellarReceivePanel })));
 const StellarSpendPanel = lazy(() => import("@/components/stellar-spend").then((module) => ({ default: module.StellarSpendPanel })));
 const SendUsdcPanel = lazy(() => import("@/components/send-usdc-panel").then((module) => ({ default: module.SendUsdcPanel })));
-const StellarCollectPanel = lazy(() => import("@/components/stellar-collect").then((module) => ({ default: module.StellarCollectPanel })));
 import { CollectionClient } from "@/lib/collection-client";
 import { formatUsdcAmount } from "@/lib/format-usdc";
 import { useStellarWallet } from "@/hooks/use-stellar-wallet";
@@ -31,6 +32,7 @@ function formatUsdc(balance: string | null) {
 }
 
 export function StellarHome() {
+  const router=useRouter();
   const {
     configured,
     status,
@@ -53,17 +55,20 @@ export function StellarHome() {
   const [copyStatus, setCopyStatus] = useState<"idle" | "ok" | "fail">("idle");
   const [refreshing, setRefreshing] = useState(false);
   const [tab, setTab] = useState<HomeTab>("enviar");
-  const [collectionAccess, setCollectionAccess] = useState<{ address: string | null; enabled: boolean; escrowProbeEnabled: boolean; operatorAddress:string|null }>({ address: null, enabled: false, escrowProbeEnabled: false, operatorAddress:null });
-  const collectEnabled = collectionAccess.address === address && collectionAccess.enabled;
-  const escrowProbeEnabled = collectEnabled && collectionAccess.escrowProbeEnabled;
-
-  useEffect(() => {
-    if (!address || status !== "ready") return;
-    const client = new CollectionClient(); let active = true;
-    void client.capability().then(value => { if (active) setCollectionAccess({ address, enabled: value.enabled && value.network === CAVOS_NETWORK, escrowProbeEnabled: value.escrowProbeEnabled === true,operatorAddress:value.collectionPaymentsEnabled?value.collectionOperatorAddress??null:null }); }).catch(() => { if (active) setCollectionAccess({ address, enabled: false, escrowProbeEnabled: false, operatorAddress:null }); });
-    return () => { active = false; client.dispose(); };
-  }, [address, status]);
-  useEffect(() => { if (!collectEnabled && tab === "cobrar") setTab("enviar"); }, [collectEnabled, tab]);
+  const [collectionAccess,setCollectionAccess]=useState<{address:string|null;enabled:boolean;merchant:boolean}>({address:null,enabled:false,merchant:false});
+  const collectionsEnabled=collectionAccess.address===address&&collectionAccess.enabled;
+  const collectEnabled=collectionsEnabled&&collectionAccess.merchant;
+  useEffect(()=>{
+    if(!address||status!=="ready")return;
+    const client=new CollectionClient();let active=true;
+    void client.capability().then(async value=>{
+      const enabled=value.enabled&&value.network===CAVOS_NETWORK;
+      const merchant=enabled&&await client.restore(address,CAVOS_NETWORK)?!!await client.merchant():false;
+      if(active)setCollectionAccess({address,enabled,merchant});
+    }).catch(()=>{if(active)setCollectionAccess({address,enabled:false,merchant:false});});
+    return()=>{active=false;client.dispose();};
+  },[address,status]);
+  useEffect(()=>{if(address&&(status==="ready"||status==="undeployed")){const path=takeCollectionReturn(sessionStorage);if(path)router.replace(path);}},[address,status,router]);
 
   useEffect(() => { setCopyStatus("idle"); }, [address]);
 
@@ -290,17 +295,9 @@ export function StellarHome() {
             </Link>
           </Button>
         )}
-        {status === "ready" && escrowProbeEnabled && (
-          <div className="mt-4">
-            <Button asChild variant="outline" className="min-h-11 w-full whitespace-normal">
-              <Link href="/escrow-testnet">Abrir prueba de escrow</Link>
-            </Button>
-            <p className="mt-2 text-center text-xs text-wallet-muted">Prueba local con Cavos y Freighter · Stellar Testnet</p>
-          </div>
-        )}
       </section>
 
-      {status==="ready"&&collectionAccess.address===address&&collectionAccess.operatorAddress===address&&<Button asChild variant="outline" className="mb-4 min-h-12 w-full whitespace-normal"><Link href="/collections/operator">Operar cobros de prueba</Link></Button>}
+      {status==="ready"&&collectionsEnabled&&!collectEnabled&&<Button asChild variant="outline" className="mb-4 min-h-12 w-full"><Link href="/collections/merchant">Tengo un comercio</Link></Button>}
 
       <HomeTabs active={tab} onChange={setTab} id={tabsBaseId} collectEnabled={collectEnabled} />
 
@@ -313,11 +310,9 @@ export function StellarHome() {
       </HomeTabPanel>
 
       <HomeTabPanel tab="gastar" active={tab} baseId={tabsBaseId}>
-        <Suspense fallback={<p className="text-sm text-wallet-muted" role="status">Cargando pagos bancarios…</p>}><StellarSpendPanel key={address} collectionsEnabled={collectEnabled} /></Suspense>
+        <Suspense fallback={<p className="text-sm text-wallet-muted" role="status">Cargando pagos bancarios…</p>}><StellarSpendPanel key={address} collectionsEnabled={collectionsEnabled} /></Suspense>
       </HomeTabPanel>
-      {collectEnabled && <HomeTabPanel tab="cobrar" active={tab} baseId={tabsBaseId}>
-        <Suspense fallback={<p className="text-sm text-wallet-muted" role="status">Cargando tu comercio…</p>}><StellarCollectPanel key={address} /></Suspense>
-      </HomeTabPanel>}
+
     </div>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useId, useRef, type ReactNode } from "react";
 
 export type HomeTab = "recibir" | "enviar" | "gastar" | "cobrar";
@@ -32,7 +33,7 @@ export function HomeTabs({
   const reactId = useId().replace(/:/g, "");
   const baseId = idProp ?? `home-tabs-${reactId}`;
   const listRef = useRef<HTMLDivElement>(null);
-  const tabs = collectEnabled ? [...TABS, { id: "cobrar" as const, label: "Cobrar" }] : TABS;
+  const tabs = TABS;
 
   const selectIndex = (index: number) => {
     const next = tabs[(index + tabs.length) % tabs.length];
@@ -45,11 +46,12 @@ export function HomeTabs({
   };
 
   return (
+    <div className={`grid ${collectEnabled ? "grid-cols-[3fr_1fr]" : "grid-cols-1"} gap-1 rounded-[8px] border border-wallet-border bg-wallet-card p-1`}>
     <div
       ref={listRef}
       role="tablist"
-      aria-label="Acciones"
-      className={`grid ${collectEnabled ? "grid-cols-4" : "grid-cols-3"} gap-1 rounded-[8px] border border-wallet-border bg-wallet-card p-1`}
+      aria-label="Acciones de mi cuenta"
+      className="grid grid-cols-3 gap-1"
       onKeyDown={(event) => {
         if (event.key === "ArrowRight") {
           event.preventDefault();
@@ -88,6 +90,8 @@ export function HomeTabs({
           </button>
         );
       })}
+    </div>
+      {collectEnabled&&<Link href="/collections/merchant" className="flex min-h-11 items-center justify-center rounded-[6px] text-sm font-semibold text-wallet-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-wallet-brand">Cobrar</Link>}
     </div>
   );
 }

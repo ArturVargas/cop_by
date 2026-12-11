@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { isValidClabe,normalizeClabe,SPEI_MONTHLY_LIMIT,type SpeiQuota } from "@/lib/spei";
 import { parsePixInput } from "@/lib/pix-code";
 import type { StellarReceiptData } from "./shareable-receipt";
@@ -14,7 +15,7 @@ import { walletSigningGuard } from "@/lib/wallet-signing-guard";
 import { submitRampFunding,type FundingProgress } from "@/lib/submit-ramp-funding";
 import { formatTucopAmount,tucopAmountError,type TucopPayLimits } from "@/lib/tucop-pay-limits";
 type Wallet=NonNullable<ReturnType<typeof useStellarWallet>["wallet"]>;
-const PayerCollectionFlow=lazy(()=>import("./collections/payer-collection-flow").then(module=>({default:module.PayerCollectionFlow})));
+
 const fieldClass="mt-1 min-h-12 w-full rounded-[8px] border border-wallet-muted bg-wallet-card px-3 text-base text-wallet-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wallet-brand";
 type Saved={id:string};
 export function BankPaymentFlow({wallet,onBalance}:{wallet:Wallet;onBalance:()=>Promise<unknown>}){
@@ -148,16 +149,9 @@ export function BankPaymentFlow({wallet,onBalance}:{wallet:Wallet;onBalance:()=>
 function documentHidden(){return typeof window!=="undefined"&&window.document.visibilityState==="hidden";}
 export function StellarSpendPanel({collectionsEnabled=false}:{collectionsEnabled?:boolean}){
  const {wallet,status,trustlineReady,refreshUsdcBalance}=useStellarWallet();
- const [mode,setMode]=useState<"bank"|"collection">("bank"),id=useId();
  if(!wallet||status!=="ready")return <p className="text-sm text-wallet-muted">Prepara tu cuenta USDC para consultar pagos bancarios.</p>;
- const collection=collectionsEnabled&&mode==="collection";
  return <div className="space-y-5">
-  {collectionsEnabled&&<fieldset className="border-b border-wallet-border pb-4 text-wallet-ink"><legend className="text-sm font-semibold">Qué quieres pagar</legend><div className="mt-2 flex flex-wrap gap-x-5 gap-y-1">
-   <label className="flex min-h-12 items-center gap-2"><input type="radio" name={`${id}-mode`} checked={!collection} onChange={()=>setMode("bank")} className="h-5 w-5 accent-wallet-brand"/>A una cuenta bancaria</label>
-   <label className="flex min-h-12 items-center gap-2"><input type="radio" name={`${id}-mode`} checked={collection} onChange={()=>setMode("collection")} className="h-5 w-5 accent-wallet-brand"/>Un cobro con QR</label>
-  </div></fieldset>}
-  {/* Keep bank progress mounted when reviewing a collection; switching must not discard an existing payment. */}
-  <div hidden={collection}>{trustlineReady?<BankPaymentFlow key={`${CAVOS_NETWORK}:${wallet.address}`} wallet={wallet} onBalance={refreshUsdcBalance}/>:<p className="text-sm text-wallet-muted">Prepara tu cuenta USDC para consultar pagos bancarios.</p>}</div>
-  {collection&&<Suspense fallback={<p role="status" className="text-sm text-wallet-muted">Cargando lectura del cobro…</p>}><PayerCollectionFlow key={`${CAVOS_NETWORK}:${wallet.address}`} wallet={wallet} network={CAVOS_NETWORK}/></Suspense>}
+  {collectionsEnabled&&<Button asChild variant="outline" className="min-h-12 w-full"><Link href="/collections/pay">Un cobro con QR</Link></Button>}
+  {trustlineReady?<BankPaymentFlow key={`${CAVOS_NETWORK}:${wallet.address}`} wallet={wallet} onBalance={refreshUsdcBalance}/>:<p className="text-sm text-wallet-muted">Prepara tu cuenta USDC para consultar pagos bancarios.</p>}
  </div>;
 }
