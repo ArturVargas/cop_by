@@ -161,3 +161,18 @@ test("MXN order preflight rejects amounts and lifetimes that cannot produce a us
     assert.equal((await service.orders(owner)).length,0);
   }finally{fixture.close();}
 });
+
+test("existing Pey account links only after canonical identity checks, without registering again",async()=>{
+ const f=collectionSqlite(),codec=new RampCodec(Buffer.alloc(32,24).toString("base64")),repo=new D1CollectionRepository(f.db,codec),service=new CollectionService(repo,codec);
+ let posts=0;
+ const pey=new PeyClient({enabled:true,apiKey:"test",fetch:async(url,init)=>{if(init?.method!=="GET")posts++;return Response.json({...bank,id:providerId,codiStatus:"ACTIVE"});}}),qr=new CollectionQrService(repo,service,codec,pey);
+ const alice={address:Keypair.random().publicKey(),network:"testnet" as const},bob={address:Keypair.random().publicKey(),network:"testnet" as const};
+ try{
+  await service.createMerchant(alice,{name:"Existing shop",defaultMode:"MXN"});await service.createMerchant(bob,{name:"Other shop",defaultMode:"MXN"});
+  await assert.rejects(qr.linkBank(alice,providerId,{...bank,name:"Wrong holder"}),{code:"PEY_BANK_MISMATCH"});assert.equal(await repo.bank(`wallet_testnet_${alice.address}`),null);
+  const linked=await qr.linkBank(alice,providerId,bank);assert.equal(linked.state,"registered");assert.equal(linked.codiStatus,"ACTIVE");assert.equal(linked.providerId,providerId);assert.equal(posts,0);
+  assert.equal((await qr.linkBank(alice,providerId,bank)).id,linked.id);
+  await assert.rejects(qr.linkBank(bob,providerId,bank),{code:"BANK_ACCOUNT_LOCKED"});assert.equal(await repo.bank(`wallet_testnet_${bob.address}`),null);
+  const order=await service.createOrder(alice,"linked-bank-order",{mxnAmount:"100",concept:"Venta",merchantVersion:0,expiresInMinutes:15});assert.equal(order.destination.kind,"codi");
+ }finally{f.close();}
+});

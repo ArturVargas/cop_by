@@ -84,6 +84,11 @@ export class D1CollectionRepository {
     return !!await this.db.prepare(`UPDATE collection_bank_accounts SET provider_id=?1,codi_status=?2,checked_at=?3,state=?4,version=?5,encrypted_data=?6,updated_at=?7 WHERE id=?8 AND owner_id=?9 AND version=?10 RETURNING id`)
       .bind(value.providerId,value.codiStatus,value.checkedAt,value.state,value.version,this.codec.encrypt(value,`collection-bank:${value.owner}`,value.id),value.updatedAt,value.id,value.owner,expected).first();
   }
+  async insertLinkedBank(value: CollectionBank) {
+    return !!await this.db.prepare(`INSERT INTO collection_bank_accounts(id,merchant_id,owner_id,request_hash,provider_id,codi_status,checked_at,state,version,encrypted_data,updated_at)
+      VALUES(?1,?2,?3,?4,?5,?6,?7,'registered',0,?8,?9) ON CONFLICT DO NOTHING RETURNING id`)
+      .bind(value.id,value.merchantId,value.owner,value.requestHash,value.providerId,value.codiStatus,value.checkedAt,this.codec.encrypt(value,`collection-bank:${value.owner}`,value.id),value.updatedAt).first();
+  }
   private qrRow(row: Row): CollectionQr {
     const value=this.codec.decrypt<CollectionQr>(String(row.encrypted_data),`collection-qr:${row.owner_id}`,String(row.id));
     if(value.id!==row.id||value.orderId!==row.order_id||value.owner!==row.owner_id||value.state!==row.state||value.digest!==row.digest||value.providerId!==row.provider_id||value.version!==row.version||value.updatedAt!==row.updated_at)throw Error("Collection QR integrity mismatch");

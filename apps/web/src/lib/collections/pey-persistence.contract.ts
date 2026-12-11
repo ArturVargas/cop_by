@@ -15,7 +15,7 @@ export async function peyPersistenceContract(db: RampDatabase) {
   let registers=0,creates=0;
   const pey=new PeyClient({enabled:true,apiKey:"synthetic-key",fetch:async(url)=>{
     if(String(url).endsWith("/bank-account")){registers++;return Response.json({id,codiStatus:"PENDING"});}
-    if(String(url).includes("bank-account/"))return Response.json({...bank,id,codiStatus:"ACTIVE"});
+    if(String(url).includes("bank-account/"))return Response.json({...bank,id:String(url).split("/").at(-1),codiStatus:"ACTIVE"});
     creates++;return Response.json({id:"D1-QR-1",qrString:'{"TYP":1,"IDC":"D1-QR-1"}'},{status:201});
   }});
   const qr=new CollectionQrService(repo,service,codec,pey);
@@ -24,6 +24,9 @@ export async function peyPersistenceContract(db: RampDatabase) {
   const accounts=await Promise.all(Array.from({length:6},()=>qr.registerBank(owner,bank)));
   assert.equal(registers,1);assert.equal(new Set(accounts.map(a=>a.id)).size,1);
   await qr.refreshBank(owner);
+  const second={address:Keypair.random().publicKey(),network:"testnet" as const};await service.createMerchant(second,{name:"Existing bank shop",defaultMode:"MXN"});
+  await assert.rejects(qr.linkBank(second,id,bank),{code:"BANK_ACCOUNT_LOCKED"});
+  const linked=await qr.linkBank(second,"01JBAVWE4NS5TGXHWGMX3KH23Q",bank);assert.equal(linked.codiStatus,"ACTIVE");assert.equal(registers,1);
   const order=await service.createOrder(owner,"d1-codi-order",{mxnAmount:"100",concept:"D1 sale",merchantVersion:0,expiresInMinutes:15});
   await Promise.all(Array.from({length:6},()=>qr.issue(owner,order.id)));
   const ready=await qr.issue(owner,order.id);assert.equal(creates,1);assert.equal(ready.state,"ready");

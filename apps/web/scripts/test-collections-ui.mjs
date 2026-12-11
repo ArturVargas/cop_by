@@ -74,8 +74,10 @@ try{
   await page.reload();await page.getByRole("heading",{name:"Cobrar en pesos"}).waitFor();await button("Ver cobro de 100.25 MXN").click();await page.getByRole("img",{name:/QR del cobro/}).waitFor();checked.push("reload and reopen persisted QR");
   await button("Volver a cobrar").click();await button("Editar comercio").click();await page.getByLabel("MXN en mi cuenta").check();await button("Guardar cambios").click();
   assert.equal((await service.order({address:keys[0].publicKey(),network:"testnet"},first)).mode,"USDC");checked.push("default change preserves old order");
+  const existingBank=process.env.COLLECTION_BANK_SETUP==="existing";
+  if(existingBank){await page.getByLabel("Identificador de cuenta bancaria en Pey",{exact:true}).fill("01JBAVWE4NS5TGXHWGMX3KH23Q");await shot("mobile-link-existing");await shot("desktop-link-existing",1440);}else await page.getByLabel("Registrar una cuenta nueva",{exact:true}).check();
   await page.getByLabel("Titular de la cuenta").fill(bank.name);await page.getByLabel("CLABE").fill(bank.clabe);await page.getByLabel("Alias de la cuenta").fill(bank.alias);await page.getByLabel("Empresa").check();
-  await button("Registrar cuenta CoDi").click();await page.getByText("Registro pendiente",{exact:true}).waitFor();await shot("mobile-bank-pending");
+  await button(existingBank?"Vincular mi cuenta Pey":"Registrar cuenta CoDi").click();assert.equal(controls.bankPosts,existingBank?0:1);await page.getByText("Registro pendiente",{exact:true}).waitFor();await shot("mobile-bank-pending");
   controls.bankStatus="ACTIVE";await button("Actualizar cuenta CoDi").click();await page.getByText("Cuenta CoDi activa",{exact:true}).waitFor();checked.push("owned bank registration and canonical ACTIVE refresh");
   await page.getByLabel("Monto en MXN").fill("100");await page.getByLabel("Concepto").fill("Compra CoDi");controls.dropQr=true;
   await button("Generar QR").click();await button("Actualizar estado del QR").waitFor();await button("Actualizar estado del QR").click();await page.getByRole("img",{name:/QR del cobro/}).waitFor();assert.equal(controls.qrPosts,1);checked.push("unknown QR response resumes read without second Pey creation");

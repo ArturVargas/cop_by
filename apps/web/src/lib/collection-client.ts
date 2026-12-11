@@ -69,6 +69,7 @@ export class CollectionClient {
   saveMerchant(input:{name:string;defaultMode:SettlementMode},previous:CollectionProfile|null){return this.request<CollectionProfile>("merchant",previous?{...input,id:previous.id,version:previous.version}:input,undefined,previous?"PATCH":"POST");}
   bank(){return this.request<CollectionBankView|null>("bank-account");}
   registerBank(input:BankInput){return this.request<CollectionBankView>("bank-account",input);}
+  linkBank(providerId:string,input:BankInput){return this.request<CollectionBankView>("bank-account/link",{providerId,...input});}
   refreshBank(){return this.request<CollectionBankView>("bank-account/refresh",{});}
   orders(){return this.request<{items:CollectionOrderView[]}>("orders");}
   order(id:string){return this.request<CollectionOrderView>("orders/"+encodeURIComponent(id));}

@@ -123,6 +123,12 @@ export async function handleCollectionRequest(request: Request, path: string[], 
     const identity={ address:session.address, network:session.network }, service=runtime.service;
     if (route==="bank-account" && request.method==="GET") return response(bankView(await runtime.qr.bank(identity)));
     if (route==="bank-account" && request.method==="POST") return response(bankView(await runtime.qr.registerBank(identity,await json(request))),201);
+    if (route==="bank-account/link" && request.method==="POST") {
+      const body=await json(request);only(body,["providerId","alias","name","clabe","entity","taxId"]);
+      if(typeof body.providerId!=="string")fail("INVALID_BANK_ACCOUNT","Indica el identificador de la cuenta bancaria de Pey.");
+      const {providerId,...input}=body;
+      return response(bankView(await runtime.qr.linkBank(identity,providerId,input)),201);
+    }
     if (route==="bank-account/refresh" && request.method==="POST") {
       only(await json(request),[]);
       return response(bankView(await runtime.qr.refreshBank(identity)));

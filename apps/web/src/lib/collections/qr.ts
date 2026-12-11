@@ -9,6 +9,19 @@ import type { CollectionBank, CollectionIdentity, CollectionQr, CollectionOrder 
 export class CollectionQrService {
   constructor(private readonly repository:D1CollectionRepository,private readonly service:CollectionService,private readonly codec:RampCodec,private readonly pey:PeyClient,private readonly now=Date.now) {}
   bank(identity: CollectionIdentity) { return this.repository.bank(collectionOwner(identity)); }
+  async linkBank(identity:CollectionIdentity,providerId:string,body:unknown):Promise<CollectionBank>{
+    this.pey.assertConfigured();
+    const input=parseBankInput(body),owner=collectionOwner(identity),merchant=await this.service.merchant(identity);
+    if(!merchant)throw new RampError("MERCHANT_NOT_FOUND","Crea tu comercio antes de vincular su cuenta.",404);
+    const canonical=await this.pey.bank(providerId);
+    if(canonical.clabe!==input.clabe||canonical.name!==input.name||canonical.entity!==input.entity||input.taxId&&canonical.taxId!==input.taxId)throw new RampError("PEY_BANK_MISMATCH","Los datos no coinciden con la cuenta de Pey. Revisa el identificador, titular y CLABE.",422);
+    const requestHash=this.codec.fingerprintParts("collection-bank-link-v1",[providerId,input]);
+    const value:CollectionBank={id:randomUUID(),owner,merchantId:merchant.id,input,requestHash,providerId,codiStatus:canonical.codiStatus,checkedAt:this.now(),state:"registered",version:0,updatedAt:this.now()};
+    if(await this.repository.insertLinkedBank(value))return value;
+    const old=await this.bank(identity);
+    if(old?.requestHash===requestHash&&old.providerId===providerId)return this.refreshBank(identity);
+    throw new RampError("BANK_ACCOUNT_LOCKED","No pudimos vincular esta cuenta al comercio. Revisa la asociación existente con soporte.",409);
+  }
   async registerBank(identity: CollectionIdentity, body: unknown): Promise<CollectionBank> {
     this.pey.assertConfigured();
     const input=parseBankInput(body), owner=collectionOwner(identity), merchant=await this.service.merchant(identity);
