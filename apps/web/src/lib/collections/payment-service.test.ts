@@ -15,7 +15,7 @@ async function fixture(mode:"USDC"|"MXN"="USDC"){
  const merchant={address:Keypair.random().publicKey(),network:"testnet" as const},payer=Keypair.random().publicKey(),operator=Keypair.random().publicKey(),admin=Keypair.random().publicKey();
  const profile=await setup.createMerchant(merchant,{name:"Tienda",defaultMode:mode});
  if(mode==="MXN"){
-  const bank={id:randomUUID(),merchantId:profile.id,owner:`wallet_testnet_${merchant.address}`,requestHash:"test-bank",input:{alias:"Caja",name:"Merchant",clabe:"012180001234567895",entity:"PERSON" as const},providerId:null,codiStatus:null,checkedAt:null,state:"registering" as const,version:0,updatedAt:Date.now()};
+  const bank={id:randomUUID(),merchantId:profile.id,owner:`wallet_testnet_${merchant.address}`,requestHash:"test-bank",input:{alias:"Caja",name:"Merchant",clabe:"032180000118359719",entity:"PERSON" as const},providerId:null,codiStatus:null,checkedAt:null,state:"registering" as const,version:0,updatedAt:Date.now()};
   await orders.insertBank(bank);await orders.saveBank({...bank,providerId:"01ARZ3NDEKTSV4RRFFQ69G5FAV",state:"registered",codiStatus:"ACTIVE",checkedAt:Date.now(),version:1},0);
  }
  const order=await setup.createOrder(merchant,"service-payment-test",{mxnAmount:"100",concept:"Venta",expiresInMinutes:15,merchantVersion:0});
