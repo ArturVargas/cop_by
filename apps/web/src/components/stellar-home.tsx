@@ -297,7 +297,7 @@ export function StellarHome() {
         )}
       </section>
 
-      {status==="ready"&&collectionsEnabled&&!collectEnabled&&<Button asChild variant="outline" className="mb-4 min-h-12 w-full"><Link href="/collections/merchant">Tengo un comercio</Link></Button>}
+      {status==="ready"&&collectionsEnabled&&!collectEnabled&&<Button asChild variant="outline" className="mb-4 min-h-12 w-full whitespace-normal text-center"><Link href="/collections/merchant">Quiero cobrar con COP By en mi negocio</Link></Button>}
 
       <HomeTabs active={tab} onChange={setTab} id={tabsBaseId} collectEnabled={collectEnabled} />
 

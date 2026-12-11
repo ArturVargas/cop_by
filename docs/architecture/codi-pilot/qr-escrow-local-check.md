@@ -16,7 +16,7 @@ Sigue usándose la comisión temporal autorizada: cuenta Cavos `…MT6Z5I`. La d
 ## Rutas y cuentas separadas — 11 de diciembre de 2026
 
 - Cuenta personal: `http://localhost:3000/`. Recibir, Enviar y Gastar; sin enlaces a pruebas ni al operador.
-- Comercio: `http://localhost:3000/collections/merchant`. «Tengo un comercio» abre el alta; después, Cobrar aparece al restaurar el perfil autenticado. El alta guardada representa el consentimiento, sin roles elegidos por el navegador.
+- Comercio: `http://localhost:3000/collections/merchant`. «Quiero cobrar con COP By en mi negocio» abre el alta; después, Cobrar aparece al restaurar el perfil autenticado. El alta guardada representa el consentimiento, sin roles elegidos por el navegador.
 - Pagador: `http://localhost:3000/collections/pay`, accesible desde Gastar → Un cobro con QR.
 - Operador: `http://localhost:3000/collections/operator`, con su cuenta Cavos autorizada. No aparece en el inicio.
 
