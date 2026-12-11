@@ -9,8 +9,32 @@ import { handleCollectionRequest } from "./api";
 import { collectionSqlite } from "./sqlite.fixture";
 import { CollectionQrService } from "./qr";
 import { PeyClient } from "./pey/client";
+import {CollectionPaymentRepository} from "./payment-repository";
+import {CollectionPayments} from "./payment-service";
+import {parseMarketReference} from "./pricing";
+import {PROBE_ISSUER} from "./escrow-probe";
 
 const origin = "https://copby.test";
+test("payment API derives terms from the registered QR, requires versions and refuses caller totals",async()=>{
+ const f=fixture();try{
+  const codec=new RampCodec(Buffer.alloc(32,19).toString("base64")),repository=new D1CollectionRepository(f.db,codec);
+  const config={payer:f.key.publicKey(),operator:Keypair.random().publicKey(),operatorAccount:f.key.publicKey(),treasury:f.key.publicKey(),temporaryTreasury:true as const,apiKey:"fixture",wasmHash:"a".repeat(64),factoryWasmHash:"b".repeat(64)};
+  const io={account:async(id:string)=>({id,balances:[{asset_type:"credit_alphanum4",asset_code:"USDC",asset_issuer:PROBE_ISSUER,is_authorized:true,balance:"100"}]})};
+  const payments=new CollectionPayments(new CollectionPaymentRepository(f.db,codec,repository),repository,f.runtime.qr,config,async()=>parseMarketReference({"usd-coin":{mxn:20,last_updated_at:Math.floor(Date.now()/1000)}},Date.now()),Date.now,io as any);
+  Object.assign(f.runtime,{payments:()=>payments});await f.login();
+  await f.call("merchant","POST",{name:"Tienda QR",defaultMode:"USDC"});
+  const created=await f.call("orders","POST",{mxnAmount:"100",concept:"Venta",expiresInMinutes:15,merchantVersion:0},{"idempotency-key":"api-payment-test"}),order=await created.json();
+  const qr=await(await f.call(`orders/${order.id}/qr`,"POST",{})).json();
+  assert.equal((await f.call("payments","POST",{payload:qr.payload,grossUsdc:"0.01"})).status,400);
+  assert.equal((await f.call("payments","POST",{payload:"copby:collection:unknown"})).status,404);
+  const p=await(await f.call("payments","POST",{payload:qr.payload})).json();assert.equal(p.orderId,order.id);assert.equal(p.state,"reserved");
+  const quoted=await(await f.call(`payments/${p.id}/quote`,"POST",{version:p.version,bankFeeUsdc:"0"})).json();assert.equal(quoted.quote.principalUsdc,"5");
+  const accepted=await(await f.call(`payments/${p.id}/accept`,"POST",{version:quoted.version,quoteId:quoted.quote.id})).json();assert.equal(accepted.action,"deploy");
+  assert.equal((await f.call(`payments/${p.id}/prepare`,"POST",{version:quoted.version,action:"deploy"})).status,409);
+  assert.equal((await f.call(`payments/${p.id}/sign`,"POST",{version:accepted.version,action:"deploy",signedXdr:"fake",receiver:config.operator})).status,400);
+  const stored=await(await f.call(`orders/${order.id}`)).json();assert.equal(stored.state,"reserved");assert.equal(stored.fundingEnabled,false);
+ }finally{f.close();}
+});
 test("escrow shortcut is advertised only for a configured local Testnet probe without opening a runtime",async()=>{
   const local="http://localhost:3000";
   const env:Record<string,string|undefined>={NODE_ENV:"development",RAMP_WEB_ORIGIN:local,COLLECTIONS_ENABLED:"true",NEXT_PUBLIC_CAVOS_NETWORK:"testnet",ESCROW_TESTNET_ENABLED:"true",ESCROW_TESTNET_PAYER:Keypair.random().publicKey(),ESCROW_TESTNET_OPERATOR:Keypair.random().publicKey(),TRUSTLESS_WORK_TESTNET_API_KEY:"fixture-not-a-real-key"};

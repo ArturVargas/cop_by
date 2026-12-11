@@ -5,6 +5,7 @@ import { asRampError, RampError } from "../ramp/errors";
 import { unitsToAmount } from "../ramp/domain";
 import { createCollectionRuntime, type CollectionRuntime } from "./runtime";
 import type { CollectionOrder, Merchant, CollectionBank, CollectionQr } from "./types";
+import { collectionPaymentConfig } from "./payment-service";
 import { PROBE_ACTIONS, probeConfig, type ProbeIntent } from "./escrow-probe";
 
 type Options = { env?: Record<string,string|undefined>; runtime?: () => CollectionRuntime | Promise<CollectionRuntime> };
@@ -46,9 +47,10 @@ export async function handleCollectionRequest(request: Request, path: string[], 
     const network=env.NEXT_PUBLIC_CAVOS_NETWORK;
     const enabled=env.COLLECTIONS_ENABLED==="true" && network==="testnet";
     if (route==="capabilities" && request.method==="GET") {
-      let escrowProbeEnabled=false;
+      let escrowProbeEnabled=false,collectionPaymentsEnabled=false,collectionOperatorAddress:string|null=null;
       if(enabled) { try { probeConfig(env,url.origin); escrowProbeEnabled=true; } catch {} }
-      return response({ enabled, network:network ?? null, fundingEnabled:false, escrowProbeEnabled, reason:!enabled ? "COLLECTIONS_DISABLED" : "FUNDING_NOT_QUALIFIED" });
+      if(enabled) { try { const c=collectionPaymentConfig(env,url.origin); collectionPaymentsEnabled=true;collectionOperatorAddress=c.operatorAccount; } catch {} }
+      return response({ enabled, network:network ?? null, fundingEnabled:false, escrowProbeEnabled,collectionPaymentsEnabled,collectionOperatorAddress, reason:!enabled ? "COLLECTIONS_DISABLED" : "FUNDING_NOT_QUALIFIED" });
     }
     if (!enabled) fail("COLLECTIONS_DISABLED","Los cobros están disponibles solo en el piloto de testnet.",503);
     const invites=(env.COLLECTIONS_PILOT_WALLETS ?? "").split(",").map(value=>value.trim()).filter(Boolean);
@@ -80,6 +82,29 @@ export async function handleCollectionRequest(request: Request, path: string[], 
       if (!timingSafeEqual(digest(request.headers.get("x-collections-csrf") ?? ""),digest(session.csrf))) fail("INVALID_CSRF","Confirma el acceso a cobros de nuevo.",403);
     }
     if (route==="session" && request.method==="GET") return response({ address:session.address, network:session.network, csrf:session.csrf, expiresAt:session.expiresAt });
+    if(path[0]==="payments"){
+      if(!runtime.payments)fail("COLLECTION_PAYMENTS_DISABLED","El pago con QR todavía no está habilitado.",503);
+      const payments=runtime.payments(),actor=session.address;
+      if(path.length===1&&request.method==="GET")return response({items:await payments.list(actor)});
+      if(path.length===1&&request.method==="POST"){const body=await json(request);only(body,["payload"]);if(typeof body.payload!=="string")fail("INVALID_REQUEST","Escanea un QR registrado.");return response(await payments.request({address:actor,network:"testnet"},body.payload));}
+      if(path.length>=2&&!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(path[1]))fail("NOT_FOUND","Pago no encontrado.",404);
+      if(path.length===2&&request.method==="GET")return response(await payments.status(actor,path[1]));
+      if(path.length===3&&request.method==="POST"){
+        const body=await json(request),method=path[2];
+        if(method==="quote"){only(body,["version","bankFeeUsdc"]);if(typeof body.version!=="number"||typeof body.bankFeeUsdc!=="string")fail("INVALID_REQUEST","Revisa la cotización.");return response(await payments.quote(actor,path[1],body.version,body.bankFeeUsdc));}
+        if(method==="accept"){only(body,["version","quoteId"]);if(typeof body.version!=="number"||typeof body.quoteId!=="string")fail("INVALID_REQUEST","Revisa el total antes de aceptar.");return response(await payments.accept(actor,path[1],body.version,body.quoteId));}
+        if(method==="confirm-mxn"){only(body,["version","reference"]);if(typeof body.version!=="number"||typeof body.reference!=="string")fail("INVALID_REQUEST","Confirma el pago en pesos con su referencia.");return response(await payments.confirmMxn(actor,path[1],body.version,body.reference));}
+        if(["prepare","sign","submit","retry","refresh"].includes(method)){
+          only(body,method==="refresh"?["relayHash"]:method==="sign"?["version","action","signedXdr"]:method==="submit"||method==="retry"?["version","action","runId","hash"]:["version","action"]);
+          if(method!=="refresh"&&(typeof body.version!=="number"||typeof body.action!=="string"))fail("INVALID_REQUEST","Actualiza el paso antes de continuar.");
+          if(method==="sign"&&(typeof body.signedXdr!=="string"||body.signedXdr.length>14000))fail("INVALID_REQUEST","La firma no es válida.");
+          if(body.relayHash!==undefined&&(typeof body.relayHash!=="string"||!/^([a-f\d]{64})$/.test(body.relayHash)))fail("INVALID_REQUEST","El hash no es válido.");
+          const intent=method==="submit"||method==="retry"?probeIntent({runId:body.runId,action:body.action,hash:body.hash}):undefined;
+          return response(await payments.act(actor,path[1],method as "prepare"|"sign"|"submit"|"retry"|"refresh",{version:body.version as number,action:body.action as string,signedXdr:body.signedXdr as string,relayHash:body.relayHash as string,intent}));
+        }
+      }
+      fail("NOT_FOUND","Ruta de pago no encontrada.",404);
+    }
     if(path[0]==="escrow-probe"){
       if(!runtime.probe)fail("ESCROW_PROBE_DISABLED","La prueba local de escrow no está habilitada.",503);
       const probe=runtime.probe();

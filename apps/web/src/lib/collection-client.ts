@@ -7,7 +7,7 @@ export type CollectionProfile={id:string;name:string;address:string;network:Ramp
 export type CollectionBankView={id:string;alias:string;name:string;clabeLast4:string;state:"registering"|"registered"|"unknown"|"rejected";codiStatus:"PENDING"|"PROCESSING"|"ACTIVE"|"ERROR"|null;checkedAt:number|null;version:number;canRefresh:boolean};
 export type CollectionOrderView={id:string;merchantName:string;mode:SettlementMode;network:RampNetwork;mxnAmount:string;concept:string;state:CollectionState;version:number;createdAt:number;expiresAt:number;fundingEnabled:false};
 export type CollectionQrView={orderId:string;state:"creating"|"ready"|"unknown"|"rejected";payload:string|null;shareable:boolean};
-export type CollectionCapability={enabled:boolean;network:RampNetwork|null;fundingEnabled:false;escrowProbeEnabled?:boolean;reason:string};
+export type CollectionCapability={enabled:boolean;network:RampNetwork|null;fundingEnabled:false;escrowProbeEnabled?:boolean;collectionPaymentsEnabled?:boolean;collectionOperatorAddress?:string|null;reason:string};
 export type CollectionOrderInput={mxnAmount:string;concept:string;expiresInMinutes:number;merchantVersion:number};
 export type CollectionIntent={key:string;input:CollectionOrderInput};
 export class CollectionClientError extends Error { constructor(readonly code:string,message:string,readonly status=400){super(message);} }
@@ -35,6 +35,13 @@ export class CollectionClient {
     finally{clearTimeout(timer);this.controllers.delete(controller);}
   }
   capability(){return this.request<CollectionCapability>("capabilities",undefined,undefined,"GET",false);}
+  payments(){return this.request<{items:import("./collections/payment-types").CollectionPaymentView[]}>("payments");}
+  payment(id:string){return this.request<import("./collections/payment-types").CollectionPaymentView>(`payments/${id}`);}
+  requestPayment(payload:string){return this.request<import("./collections/payment-types").CollectionPaymentView>("payments",{payload});}
+  quotePayment(id:string,version:number,bankFeeUsdc:string){return this.request<import("./collections/payment-types").CollectionPaymentView>(`payments/${id}/quote`,{version,bankFeeUsdc});}
+  acceptPayment(id:string,version:number,quoteId:string){return this.request<import("./collections/payment-types").CollectionPaymentView>(`payments/${id}/accept`,{version,quoteId});}
+  confirmPaymentMxn(id:string,version:number,reference:string){return this.request<import("./collections/payment-types").CollectionPaymentView>(`payments/${id}/confirm-mxn`,{version,reference});}
+  paymentAction(id:string,method:"prepare"|"sign"|"submit"|"retry"|"refresh",body:Record<string,unknown>){return this.request<import("./collections/payment-types").CollectionPaymentView>(`payments/${id}/${method}`,body);}
   probe(){return this.request<import("./escrow-probe-client").ProbeView>("escrow-probe");}
   probePrerequisites(){return this.request<import("./escrow-probe-client").ProbeView>("escrow-probe/prerequisites");}
   prepareProbe(){return this.request<import("./escrow-probe-client").ProbeView>("escrow-probe/prepare",{});}

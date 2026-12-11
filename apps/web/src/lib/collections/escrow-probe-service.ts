@@ -35,7 +35,9 @@ export function liveIO(config:ProbeConfig):ProbeIO{
     const signer=action==="fund"?run.payer:run.operator;
     const calls={fund:{method:"fund_escrow",args:async()=>[Address.fromString(run.payer).toScVal(),await simulate(run,run.contractId!,"get_escrow",[]),nativeToScVal(terms.amount,{type:"i128"})]},complete:{method:"change_milestone_status",args:async()=>[nativeToScVal(0,{type:"u32"}),nativeToScVal("completed"),nativeToScVal(terms.evidence),Address.fromString(run.operator).toScVal()]},approve:{method:"approve_milestone",args:async()=>[nativeToScVal(0,{type:"u32"}),Address.fromString(run.operator).toScVal()]},release:{method:"release_funds",args:async()=>[Address.fromString(run.operator).toScVal(),Address.fromString(config.treasury!).toScVal()]}};
     const call=calls[action],account=await server.getAccount(signer);
-    const tx=new TransactionBuilder(account,{fee:"10000",networkPassphrase:Networks.TESTNET}).addOperation(Operation.invokeContractFunction({contract:run.contractId,function:call.method,args:await call.args()})).setTimeout(300).build();
+    const timeout=action==="fund"&&run.collection?.fundingDeadline?Math.min(300,Math.floor((run.collection.fundingDeadline-Date.now())/1000)):300;
+    if(timeout<15)probeFail("El plazo para depositar está por vencer. Conserva el mismo cobro.");
+    const tx=new TransactionBuilder(account,{fee:"10000",networkPassphrase:Networks.TESTNET}).addOperation(Operation.invokeContractFunction({contract:run.contractId,function:call.method,args:await call.args()})).setTimeout(timeout).build();
     return (await server.prepareTransaction(tx)).toXDR();
    }
    const roles=probeRoles(run),endpoint:Record<string,string>={deploy:"/deployer/single-release",fund:"/escrow/single-release/fund-escrow",complete:"/escrow/single-release/change-milestone-status",approve:"/escrow/single-release/approve-milestone",release:"/escrow/single-release/release-funds"};

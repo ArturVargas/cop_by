@@ -1,4 +1,4 @@
-export type CollectionEscrowTerms={orderId:string;mode:"USDC"|"MXN";receiver:string;netUnits:string;grossUnits:string;feeUnits:string};
+export type CollectionEscrowTerms={orderId:string;mode:"USDC"|"MXN";receiver:string;netUnits:string;grossUnits:string;feeUnits:string;fundingDeadline?:number};
 export function grossCollection(net:bigint){
  if(net<=0n||net>1_000_000_000n)throw Error("El importe supera el límite de 100 USDC de Testnet.");
  const fee=(net-1n)*30n/9970n;

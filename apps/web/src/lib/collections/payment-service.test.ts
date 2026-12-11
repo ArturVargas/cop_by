@@ -1,0 +1,83 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {randomUUID} from "node:crypto";
+import {Keypair} from "@stellar/stellar-sdk";
+import {RampCodec} from "../ramp/codec";
+import {collectionSqlite} from "./sqlite.fixture";
+import {D1CollectionRepository} from "./repository";
+import {CollectionService} from "./service";
+import {CollectionPaymentRepository} from "./payment-repository";
+import {CollectionPayments,collectionPaymentConfig,type PaymentConfig} from "./payment-service";
+import {parseMarketReference} from "./pricing";
+import {PROBE_ISSUER} from "./escrow-probe";
+async function fixture(mode:"USDC"|"MXN"="USDC"){
+ const f=collectionSqlite(),codec=new RampCodec(Buffer.alloc(32,18).toString("base64")),orders=new D1CollectionRepository(f.db,codec),setup=new CollectionService(orders,codec);
+ const merchant={address:Keypair.random().publicKey(),network:"testnet" as const},payer=Keypair.random().publicKey(),operator=Keypair.random().publicKey(),admin=Keypair.random().publicKey();
+ const profile=await setup.createMerchant(merchant,{name:"Tienda",defaultMode:mode});
+ if(mode==="MXN"){
+  const bank={id:randomUUID(),merchantId:profile.id,owner:`wallet_testnet_${merchant.address}`,requestHash:"test-bank",input:{alias:"Caja",name:"Merchant",clabe:"012180001234567895",entity:"PERSON" as const},providerId:null,codiStatus:null,checkedAt:null,state:"registering" as const,version:0,updatedAt:Date.now()};
+  await orders.insertBank(bank);await orders.saveBank({...bank,providerId:"01ARZ3NDEKTSV4RRFFQ69G5FAV",state:"registered",codiStatus:"ACTIVE",checkedAt:Date.now(),version:1},0);
+ }
+ const order=await setup.createOrder(merchant,"service-payment-test",{mxnAmount:"100",concept:"Venta",expiresInMinutes:15,merchantVersion:0});
+ const repo=new CollectionPaymentRepository(f.db,codec,orders);let now=Date.now();
+ const config:PaymentConfig={payer:admin,operator,operatorAccount:admin,apiKey:"fixture",treasury:admin,temporaryTreasury:true,wasmHash:"a".repeat(64),factoryWasmHash:"b".repeat(64)};
+ const qr={resolve:async()=>orders.order(order.id),refreshBank:async()=>orders.bank(order.owner)};
+ const io={account:async(id:string)=>({id,balances:[{asset_type:"credit_alphanum4",asset_code:"USDC",asset_issuer:PROBE_ISSUER,is_authorized:true,balance:"50"}],thresholds:{},signers:[]})};
+ const payments=new CollectionPayments(repo,orders,qr as any,config,async()=>parseMarketReference({"usd-coin":{mxn:20,last_updated_at:Math.floor(now/1000)}},now),()=>now,io as any);
+ return{...f,orders,repo,payments,order,payer,merchant,admin,operator,io,advance:(ms:number)=>{now+=ms;}};
+}
+test("collection payments cannot be enabled outside the explicit local temporary Testnet path",()=>{
+ const payer=Keypair.random().publicKey(),operator=Keypair.random().publicKey();
+ const env={NODE_ENV:"development",NEXT_PUBLIC_CAVOS_NETWORK:"testnet",ESCROW_TESTNET_ENABLED:"true",COLLECTION_PAYMENTS_TESTNET_ENABLED:"true",ESCROW_TESTNET_PAYER:payer,ESCROW_TESTNET_OPERATOR:operator,ESCROW_TESTNET_TEMPORARY_FEE_RECIPIENT:payer,ESCROW_TESTNET_WASM_HASH:"a".repeat(64),ESCROW_TESTNET_FACTORY_WASM_HASH:"b".repeat(64),TRUSTLESS_WORK_TESTNET_API_KEY:"fixture"};
+ assert.equal(collectionPaymentConfig(env,"http://localhost:3000").operatorAccount,payer);
+ for(const change of [{NODE_ENV:"production"},{NEXT_PUBLIC_CAVOS_NETWORK:"mainnet"},{COLLECTION_PAYMENTS_TESTNET_ENABLED:"false"},{ESCROW_TESTNET_TEMPORARY_FEE_RECIPIENT:""}])assert.throws(()=>collectionPaymentConfig({...env,...change},"http://localhost:3000"));
+});
+test("payer accepts an exact operator quote and cannot change its recipient, net or fees afterward",async()=>{
+ const f=await fixture();try{
+  const requested=await f.payments.request({address:f.payer,network:"testnet"},"registered-code");
+  await assert.rejects(f.payments.status(Keypair.random().publicKey(),requested.id),{code:"PAYMENT_NOT_FOUND"});
+  await assert.rejects(f.payments.quote(f.payer,requested.id,requested.version,"0"),{code:"OPERATOR_REQUIRED"});
+  const quoted=await f.payments.quote(f.admin,requested.id,requested.version,"0");
+  assert.equal(quoted.quote!.principalUsdc,"5");assert.equal(BigInt(quoted.quote!.grossUnits)-BigInt(quoted.quote!.protocolFeeUnits),50_000_000n);
+  await assert.rejects(f.payments.accept(f.admin,requested.id,quoted.version,quoted.quote!.id),{code:"PAYER_REQUIRED"});
+  const accepted=await f.payments.accept(f.payer,requested.id,quoted.version,quoted.quote!.id);
+  assert.equal(accepted.receiver,f.merchant.address);assert.equal(accepted.action,"deploy");assert.equal(accepted.canAct,false);
+  await assert.rejects(f.payments.quote(f.admin,requested.id,accepted.version,"0"));
+  await assert.rejects(f.payments.act(f.payer,requested.id,"prepare",{version:accepted.version,action:"deploy"}),{code:"OPERATOR_REQUIRED"});
+  const p=(await f.repo.read(requested.id))!;
+  await assert.rejects(f.repo.save({...p,quote:{...p.quote!,grossUnits:"1"}},p.version));
+  assert.equal((await f.payments.list(f.payer)).length,1);assert.equal((await f.payments.list(Keypair.random().publicKey())).length,0);
+ }finally{f.close();}
+});
+test("an expired quote cannot be accepted and cannot reserve a second payer",async()=>{
+ const f=await fixture();try{
+  const p=await f.payments.request({address:f.payer,network:"testnet"},"code"),q=await f.payments.quote(f.admin,p.id,p.version,"0");
+  await assert.rejects(f.payments.request({address:Keypair.random().publicKey(),network:"testnet"},"code"),{code:"COLLECTION_ALREADY_RESERVED"});
+  f.advance(61000);await assert.rejects(f.payments.accept(f.payer,p.id,q.version,q.quote!.id),{code:"QUOTE_EXPIRED"});
+  assert.equal((await f.repo.read(p.id))!.run.steps.length,0);
+ }finally{f.close();}
+});
+test("MXN deposit is pending settlement, never paid, until the operator records receipt and Stellar confirms release",async()=>{
+ const f=await fixture("MXN");try{
+  let view=await f.payments.request({address:f.payer,network:"testnet"},"code");
+  await assert.rejects(f.payments.confirmMxn(f.admin,view.id,view.version,"bank reference"));
+  view=await f.payments.quote(f.admin,view.id,view.version,"0.1");assert.equal(view.quote!.netUsdc,"5.1");
+  view=await f.payments.accept(f.payer,view.id,view.version,view.quote!.id);assert.equal(view.receiver,f.operator);
+  let p=(await f.repo.read(view.id))!;
+  p=await f.repo.save({...p,run:{...p.run,contractId:"CBZGKFKOXSO4NZSQUYOKXCQVX2GZ3V33LZUOSE22B2BLMURUQINWKD47",steps:[...p.run.steps,{action:"deploy",state:"confirmed"},{action:"fund",state:"confirmed"}]}},p.version);
+  view=await f.payments.status(f.payer,p.id);assert.equal(view.state,"settling");assert.equal(view.manualConfirmation,null);
+  await assert.rejects(f.payments.act(f.admin,p.id,"prepare",{version:p.version,action:"complete"}),{code:"MXN_CONFIRMATION_REQUIRED"});
+  await assert.rejects(f.payments.confirmMxn(f.payer,p.id,p.version,"bank reference"),{code:"OPERATOR_REQUIRED"});
+  view=await f.payments.confirmMxn(f.admin,p.id,p.version,"bank reference");assert.equal(view.state,"funded");assert.equal(view.manualConfirmation!.reference,"bank reference");
+  assert.notEqual((await f.orders.order(f.order.id))!.state,"paid");
+ }finally{f.close();}
+});
+
+test("quote expiry during wallet prerequisite reads cannot persist an acceptance",async()=>{
+ const f=await fixture();try{
+  const p=await f.payments.request({address:f.payer,network:"testnet"},"code"),q=await f.payments.quote(f.admin,p.id,p.version,"0");
+  const account=f.io.account;f.io.account=async(address:string)=>{f.advance(61000);return account(address);};
+  await assert.rejects(f.payments.accept(f.payer,p.id,q.version,q.quote!.id),{code:"QUOTE_EXPIRED"});
+  assert.equal((await f.repo.read(p.id))!.acceptedAt,null);
+ }finally{f.close();}
+});

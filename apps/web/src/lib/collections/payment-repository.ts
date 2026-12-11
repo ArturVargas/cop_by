@@ -42,7 +42,7 @@ export class CollectionPaymentRepository{
  async save(p:CollectionPayment,expected:number){
   const old=await this.read(p.id),order=await this.orders.order(p.order.id);
   if(!old||!order||old.version!==expected||p.payer!==old.payer||p.order.termsHash!==old.order.termsHash||p.operator!==old.operator||p.treasury!==old.treasury||p.temporaryTreasury!==old.temporaryTreasury||old.acceptedAt!==null&&this.acceptedHash(p)!==this.acceptedHash(old)||old.manualConfirmation&&JSON.stringify(p.manualConfirmation)!==JSON.stringify(old.manualConfirmation)||old.run.contractId&&p.run.contractId!==old.run.contractId)throw new RampError("PAYMENT_CONFLICT","El pago cambió. Recupera el mismo pago antes de continuar.",409);
-  const next={...p,version:expected+1,run:{...p.run,version:expected+1}},now=Date.now();
+  const now=Date.now(),next={...p,version:expected+1,run:{...p.run,version:expected+1},...(p.completedAt||paymentState(p)!=="paid"?{}:{completedAt:now})};
   const row=await this.db.prepare(`UPDATE collection_payments SET version=?1,state=?2,accepted_hash=?3,contract_id=?4,encrypted_data=?5,order_version=?6,order_data=?7,updated_at=?8 WHERE id=?9 AND version=?10 AND EXISTS(SELECT 1 FROM collection_orders WHERE id=?11 AND version=?6) RETURNING *`).bind(next.version,paymentState(next),this.acceptedHash(next),next.run.contractId,this.codec.encrypt(next,"collection-payment",next.id),order.version,this.orderData(next,order,now),now,next.id,expected,order.id).first();
   if(!row)throw new RampError("PAYMENT_CONFLICT","Otro paso está en curso. Actualiza el pago.",409);
   return this.decode(row);
