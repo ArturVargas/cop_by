@@ -4,11 +4,26 @@ import { Account, Asset, Keypair, Networks, Operation, TransactionBuilder } from
 import { RampCodec } from "../ramp/codec";
 import { collectionSqlite } from "./sqlite.fixture";
 import { EscrowProbeRepository } from "./escrow-probe-repository";
-import { EscrowProbeService } from "./escrow-probe-service";
+import { EscrowProbeService, liveIO } from "./escrow-probe-service";
 import { PROBE_ISSUER, type ProbeConfig } from "./escrow-probe";
 const payer=Keypair.random(),operator=Keypair.random();
 const config:ProbeConfig={payer:payer.publicKey(),operator:operator.publicKey(),apiKey:"not-public",treasury:null,wasmHash:"a".repeat(64)};
 const account=(id:string)=>({id,thresholds:{low_threshold:0,med_threshold:0,high_threshold:0},signers:[{key:id,weight:1,type:"ed25519_public_key"}],balances:[]});
+test("live deployment uses the provider platformAddress field while retaining the configured roles",async(t)=>{
+ let calls=0;
+ t.mock.method(globalThis,"fetch",async(url:string,options:RequestInit)=>{
+  calls++;
+  assert.equal(url,"https://dev.api.trustlesswork.com/deployer/single-release");
+  assert.equal(options.method,"POST");
+  const body=JSON.parse(options.body as string);
+  assert.deepEqual(body.roles,{approver:operator.publicKey(),serviceProvider:operator.publicKey(),releaseSigner:operator.publicKey(),receiver:operator.publicKey(),platformAddress:payer.publicKey(),disputeResolver:payer.publicKey()});
+  assert.equal(body.amount,1);assert.equal(body.platformFee,0);
+  assert.deepEqual(body.trustline,{address:PROBE_ISSUER,symbol:"USDC"});
+  return Response.json({unsignedTransaction:"provider-draft"});
+ });
+ const draft=await liveIO(config).prepare("deploy",{id:"same-probe",payer:payer.publicKey(),operator:operator.publicKey(),contractId:null,version:1,steps:[{action:"trustline",state:"confirmed"}],createdAt:0});
+ assert.equal(draft,"provider-draft");assert.equal(calls,1);
+});
 test("durable preparation is reused; another owner and mainnet cannot access it",async()=>{
  const fixture=collectionSqlite();try{
   const repo=new EscrowProbeRepository(fixture.db,new RampCodec(Buffer.alloc(32,1).toString("base64")));

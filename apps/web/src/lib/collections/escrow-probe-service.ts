@@ -13,7 +13,7 @@ async function json(url:string,options:RequestInit={}){
  if(!response.ok)probeFail(`El servicio de Testnet rechazó la solicitud (HTTP ${response.status}). Consulta el mismo paso antes de reintentar.`,"ESCROW_PROBE_PROVIDER_ERROR",502);
  return JSON.parse(new TextDecoder().decode(await readBytes(response,524288)));
 }
-function liveIO(config:ProbeConfig):ProbeIO{
+export function liveIO(config:ProbeConfig):ProbeIO{
  const server=new rpc.Server(RPC);
  const request=(path:string,body:unknown)=>json(API+path,{method:"POST",headers:{"x-api-key":config.apiKey,"Content-Type":"application/json"},body:JSON.stringify(body)});
  const simulate=async(run:ProbeRun,contract:string,method:string,args:any[])=>{
@@ -28,7 +28,7 @@ function liveIO(config:ProbeConfig):ProbeIO{
     const account=await server.getAccount(run.operator);return new TransactionBuilder(account,{fee:"1000",networkPassphrase:Networks.TESTNET}).addOperation(Operation.changeTrust({asset:PROBE_ASSET,limit:"100"})).setTimeout(300).build().toXDR();
    }
    const roles=probeRoles(run),endpoint:Record<string,string>={deploy:"/deployer/single-release",fund:"/escrow/single-release/fund-escrow",complete:"/escrow/single-release/change-milestone-status",approve:"/escrow/single-release/approve-milestone",release:"/escrow/single-release/release-funds"};
-   const body:Record<string,unknown>=action==="deploy"?{signer:run.operator,engagementId:`copby-wallet-test-${run.id}`,title:"COP By real wallet test",description:"Testnet only. No bank payment.",roles:{approver:roles.approver,serviceProvider:roles.service_provider,releaseSigner:roles.release_signer,receiver:roles.receiver,platform:roles.platform,disputeResolver:roles.dispute_resolver},amount:1,platformFee:0,milestones:[{description:"Wallet signing qualification; no CoDi payment"}],trustline:{address:PROBE_ISSUER,symbol:"USDC"}}:
+   const body:Record<string,unknown>=action==="deploy"?{signer:run.operator,engagementId:`copby-wallet-test-${run.id}`,title:"COP By real wallet test",description:"Testnet only. No bank payment.",roles:{approver:roles.approver,serviceProvider:roles.service_provider,releaseSigner:roles.release_signer,receiver:roles.receiver,platformAddress:roles.platform,disputeResolver:roles.dispute_resolver},amount:1,platformFee:0,milestones:[{description:"Wallet signing qualification; no CoDi payment"}],trustline:{address:PROBE_ISSUER,symbol:"USDC"}}:
     action==="fund"?{contractId:run.contractId,signer:run.payer,amount:1}:action==="complete"?{contractId:run.contractId,milestoneIndex:"0",newStatus:"completed",newEvidence:"Testnet wallet test only; no bank receipt",serviceProvider:run.operator}:action==="approve"?{contractId:run.contractId,milestoneIndex:"0",approver:run.operator}:{contractId:run.contractId,releaseSigner:run.operator};
    const result=await request(endpoint[action],body);if(typeof result.unsignedTransaction!=="string"||result.unsignedTransaction.length>12000)probeFail("El proveedor no devolvió una transacción válida para el límite de esta prueba.");return result.unsignedTransaction;
   },
