@@ -113,7 +113,7 @@ export function MerchantCollectionFlow({wallet,network}:{wallet:RampSigningWalle
     });
   };
   const open=()=>void perform("Confirmando acceso…",async(c,guard)=>{await c.authenticate(signer.current,network,guard);guard();await load(c,guard);setFocus(value=>value+1);});
-  const footer=<p className="text-xs leading-5 text-wallet-muted">Piloto en Stellar Testnet. El pago con USDC aún no está habilitado.{profile?.defaultMode==="MXN"?" CoDi utiliza la cuenta bancaria registrada y pesos reales.":""}</p>;
+  const footer=<p className="text-xs leading-5 text-wallet-muted">Piloto en Stellar Testnet. Dólares digitales de prueba.{profile?.defaultMode==="MXN"?" CoDi utiliza la cuenta bancaria registrada y pesos reales.":""}</p>;
   if(access!=="ready")return <section className={surface}><h2 className="text-xl font-bold text-wallet-ink">Cobrar</h2>
     {access==="loading"?<p className="mt-3 text-sm text-wallet-muted" role="status">Preparando tu comercio…</p>:access==="disabled"?<p className="mt-3 text-sm text-wallet-muted">Los cobros están en pruebas y todavía no están disponibles en esta cuenta y red.</p>:<>
       <p className="mt-2 text-sm leading-6 text-wallet-muted">Cobra en pesos y elige cómo recibir. Confirma el acceso para gestionar tu comercio; esta firma no envía fondos.</p>
@@ -166,7 +166,7 @@ export function MerchantCollectionFlow({wallet,network}:{wallet:RampSigningWalle
         {!expired&&<Button type="button" variant="outline" className="mt-3 min-h-12 w-full" disabled={!!busy||qrLoading} onClick={()=>void perform("Actualizando cobro…",async(c,guard)=>{await refreshSelected(c,selected,guard);})}>Actualizar estado del QR</Button>}
         {!closed&&!qr&&!qrLoading&&<Button type="button" variant="outline" className="mt-3 min-h-12 w-full" disabled={!!busy} onClick={()=>void perform("Preparando QR…",(c,guard)=>choose(c,selected,guard,true))}>Generar QR de este cobro</Button>}
         <Button type="button" className={`mt-3 ${primary}`} disabled={!!busy} onClick={()=>{currentOrder.current=null;setSelected(null);setQr(null);setError("");setNotice("");setFocus(value=>value+1);}}>Volver a cobrar</Button>
-      </section>:<form className={surface} aria-labelledby={`${id}-order`} onSubmit={orderSubmit}>
+      </section>:profile.defaultMode==="MXN"&&!bankActive?<p className="text-sm text-wallet-muted">Completa la conexión de tu cuenta CoDi para crear un cobro nuevo.</p>:<form className={surface} aria-labelledby={`${id}-order`} onSubmit={orderSubmit}>
         <h2 ref={heading} tabIndex={-1} id={`${id}-order`} className="text-xl font-bold">Cobrar en pesos</h2><p className="mt-2 text-sm leading-6 text-wallet-muted">Indica el precio en MXN.{profile.defaultMode==="MXN"?" Recibirás el importe completo en tu cuenta; los costos externos se mostrarán al pagador.":" La app cotiza el equivalente en USDC y muestra los costos al pagador."}</p>
         <label htmlFor={`${id}-amount`} className="mt-5 block text-sm font-semibold">Monto en MXN</label><input id={`${id}-amount`} name="mxnAmount" required inputMode="decimal" maxLength={17} className={field} value={amount} onChange={event=>{event.target.setCustomValidity("");setAmount(event.target.value);}}/>
         <label htmlFor={`${id}-concept`} className="mt-4 block text-sm font-semibold">Concepto</label><input id={`${id}-concept`} name="concept" required pattern=".*\S.*" maxLength={profile.defaultMode==="MXN"?40:100} className={field} value={concept} onChange={event=>setConcept(event.target.value)}/>

@@ -16,7 +16,7 @@ export function CollectionPaymentPanel({payment:p,client,walletAddress,wallet,op
  const latest=useRef(p);if(p.version>=latest.current.version)latest.current=p;
  const signingWallet=wallet as RampSigningWallet&Parameters<typeof signCavosProbe>[0];
  const id=useId(),lock=useRef(false),alive=useRef(true),heading=useRef<HTMLHeadingElement>(null);
- const [busy,setBusy]=useState(""),[error,setError]=useState(""),[notice,setNotice]=useState(""),[connected,setConnected]=useState(false),[operatorPercent,setOperatorPercent]=useState("2"),[reference,setReference]=useState(""),[now,setNow]=useState(Date.now);
+ const [busy,setBusy]=useState(""),[error,setError]=useState(""),[notice,setNotice]=useState(""),[connected,setConnected]=useState(false),[operatorPercent,setOperatorPercent]=useState(String((p.quote?.operatorFeeBps??200)/100)),[reference,setReference]=useState(""),[now,setNow]=useState(Date.now);
  useEffect(()=>{alive.current=true;heading.current?.focus();return()=>{alive.current=false;};},[p.id]);
  useEffect(()=>{heading.current?.focus();},[p.id,p.state,p.action,!!p.quote,!!p.acceptedAt]);
  useEffect(()=>{const t=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(t);},[]);
