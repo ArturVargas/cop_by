@@ -9,6 +9,14 @@ const factory="CDHBR6AFWLSLZGAQSXGYRBUEMZHV4AYHH7EAXVOU5VKOV3P5LSERR37D";
 const contract="CBZGKFKOXSO4NZSQUYOKXCQVX2GZ3V33LZUOSE22B2BLMURUQINWKD47";
 const env={NODE_ENV:"development",NEXT_PUBLIC_CAVOS_NETWORK:"testnet",ESCROW_TESTNET_ENABLED:"true",ESCROW_TESTNET_PAYER:payer.publicKey(),ESCROW_TESTNET_OPERATOR:operator.publicKey(),TRUSTLESS_WORK_TESTNET_API_KEY:"private-key",TRUSTLESS_WORK_TESTNET_TREASURY:treasury.publicKey(),ESCROW_TESTNET_WASM_HASH:"a".repeat(64)};
 const config=()=>probeConfig(env,"http://localhost:3000");
+test("temporary fee recipients require explicit local Testnet configuration and cannot replace an official recipient",()=>{
+ const temporary={...env,TRUSTLESS_WORK_TESTNET_TREASURY:"",ESCROW_TESTNET_TEMPORARY_FEE_RECIPIENT:payer.publicKey()};
+ const value=probeConfig(temporary,"http://localhost:3000");
+ assert.equal(value.treasury,payer.publicKey());assert.equal(value.temporaryTreasury,true);
+ for(const change of [{NODE_ENV:"production"},{NEXT_PUBLIC_CAVOS_NETWORK:"mainnet"},{ESCROW_TESTNET_ENABLED:"false"},{ESCROW_TESTNET_TEMPORARY_FEE_RECIPIENT:"invalid"},{TRUSTLESS_WORK_TESTNET_TREASURY:treasury.publicKey()},{ESCROW_TESTNET_TEMPORARY_FEE_RECIPIENT:operator.publicKey()}])assert.throws(()=>probeConfig({...temporary,...change},"http://localhost:3000"));
+ assert.throws(()=>probeConfig(temporary,"https://stellar.copby.money"));
+ assert.equal(probeConfig(env,"http://localhost:3000").temporaryTreasury,false);
+});
 const run=():ProbeRun=>({id:"test-run",payer:payer.publicKey(),operator:operator.publicKey(),contractId:contract,version:0,steps:[],createdAt:Date.now()});
 test("a newly prepared escrow accepts pending and rejects completed, approved or evidenced milestones",()=>{
  const r=run();

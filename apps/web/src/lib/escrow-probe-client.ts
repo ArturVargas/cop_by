@@ -1,6 +1,6 @@
 import { Networks, Transaction, TransactionBuilder, type xdr } from "@stellar/stellar-sdk";
 import type { ProbeAction, ProbeRun } from "./collections/escrow-probe";
-export type ProbeView={run:ProbeRun;action:ProbeAction|null;issuer:string;assetContract:string;network:"testnet";amount:string;protocolTreasury:string|null;blockers:string[];collectionFundingEnabled:false;accounts?:{payer:{address:string;usdc:string|null;xlm:string|null};operator:{address:string;usdc:string|null;xlm:string|null}}};
+export type ProbeView={run:ProbeRun;action:ProbeAction|null;issuer:string;assetContract:string;network:"testnet";amount:string;protocolTreasury:string|null;temporaryTreasury?:boolean;blockers:string[];collectionFundingEnabled:false;accounts?:{payer:{address:string;usdc:string|null;xlm:string|null};operator:{address:string;usdc:string|null;xlm:string|null}}};
 type FreighterApi={requestAccess:()=>Promise<{address:string;error?:unknown}>;getAddress:()=>Promise<{address:string;error?:unknown}>;getNetworkDetails:()=>Promise<{networkPassphrase:string;error?:unknown}>;signTransaction:(xdr:string,options:{networkPassphrase:string;address:string})=>Promise<{signedTxXdr:string;signerAddress:string;error?:unknown}>};
 type CavosWallet={chain:string;network:string;address:string;signXdr:(xdr:string)=>Promise<string>};
 type CavosRelay=CavosWallet&{relayer?:{getSource:()=>Promise<string>;submit:(kind:string,xdr:string)=>Promise<string>}};

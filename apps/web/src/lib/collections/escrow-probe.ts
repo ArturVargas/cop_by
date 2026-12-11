@@ -7,8 +7,8 @@ export const PROBE_FACTORY="CDHBR6AFWLSLZGAQSXGYRBUEMZHV4AYHH7EAXVOU5VKOV3P5LSER
 export const PROBE_ACTIONS=["trustline","deploy","fund","complete","approve","release"] as const;
 export type ProbeAction=typeof PROBE_ACTIONS[number];
 export type ProbeStep={action:ProbeAction;state:"preparing"|"prepared"|"signed"|"submitted"|"confirmed"|"failed";unsignedXdr?:string;signedXdr?:string;hash?:string;relayHash?:string;candidateHash?:string;auth?:string[];error?:string;ledger?:number};
-export type ProbeRun={id:string;payer:string;operator:string;contractId:string|null;version:number;steps:ProbeStep[];createdAt:number;treasury?:string|null;wasmHash?:string|null;factoryWasmHash?:string|null};
-export type ProbeConfig={payer:string;operator:string;apiKey:string;treasury:string|null;wasmHash:string|null;factoryWasmHash?:string|null};
+export type ProbeRun={id:string;payer:string;operator:string;contractId:string|null;version:number;steps:ProbeStep[];createdAt:number;treasury?:string|null;temporaryTreasury?:boolean;wasmHash?:string|null;factoryWasmHash?:string|null};
+export type ProbeConfig={payer:string;operator:string;apiKey:string;treasury:string|null;temporaryTreasury?:boolean;wasmHash:string|null;factoryWasmHash?:string|null};
 export type ProbeIntent={runId:string;action:ProbeAction;hash:string|null};
 export type ProbeAccount={id:string;sequence?:string;thresholds:{low_threshold:number;med_threshold:number;high_threshold:number};signers:{key:string;type:string;weight:number}[];balances?:{asset_type:string;asset_code?:string;asset_issuer?:string;balance:string;is_authorized?:boolean}[]};
 export function probeFail(message:string,code="ESCROW_PROBE_INVALID",status=409):never{throw new RampError(code,message,status);}
@@ -16,9 +16,11 @@ export function probeConfig(env:Record<string,string|undefined>,origin:string):P
  if(env.NODE_ENV!=="development"||env.NEXT_PUBLIC_CAVOS_NETWORK!=="testnet"||env.ESCROW_TESTNET_ENABLED!=="true"||origin!=="http://localhost:3000")probeFail("Esta prueba está disponible solo en localhost y Stellar Testnet.","ESCROW_PROBE_DISABLED",503);
  const payer=env.ESCROW_TESTNET_PAYER??"",operator=env.ESCROW_TESTNET_OPERATOR??"";
  if(!StrKey.isValidEd25519PublicKey(payer)||!StrKey.isValidEd25519PublicKey(operator)||payer===operator||!env.TRUSTLESS_WORK_TESTNET_API_KEY)probeFail("Falta configurar las dos wallets de la prueba.","ESCROW_PROBE_NOT_CONFIGURED",503);
- const treasury=env.TRUSTLESS_WORK_TESTNET_TREASURY||null,wasmHash=env.ESCROW_TESTNET_WASM_HASH||null,factoryWasmHash=env.ESCROW_TESTNET_FACTORY_WASM_HASH||null;
- if(treasury&&!StrKey.isValidEd25519PublicKey(treasury)||wasmHash&&!/^[a-f\d]{64}$/.test(wasmHash)||factoryWasmHash&&!/^[a-f\d]{64}$/.test(factoryWasmHash))probeFail("La configuración del protocolo no es válida.");
- return {payer,operator,treasury,wasmHash,factoryWasmHash,apiKey:env.TRUSTLESS_WORK_TESTNET_API_KEY};
+ const temporary=env.ESCROW_TESTNET_TEMPORARY_FEE_RECIPIENT||null;
+ if(temporary&&env.TRUSTLESS_WORK_TESTNET_TREASURY)probeFail("Configura solo el receptor temporal o la cuenta oficial de comisión.");
+ const treasury=temporary||env.TRUSTLESS_WORK_TESTNET_TREASURY||null,wasmHash=env.ESCROW_TESTNET_WASM_HASH||null,factoryWasmHash=env.ESCROW_TESTNET_FACTORY_WASM_HASH||null;
+ if(treasury&&(!StrKey.isValidEd25519PublicKey(treasury)||treasury===operator)||wasmHash&&!/^[a-f\d]{64}$/.test(wasmHash)||factoryWasmHash&&!/^[a-f\d]{64}$/.test(factoryWasmHash))probeFail("La configuración del protocolo no es válida.");
+ return {payer,operator,treasury,temporaryTreasury:!!temporary,wasmHash,factoryWasmHash,apiKey:env.TRUSTLESS_WORK_TESTNET_API_KEY};
 }
 export function probeAction(run:ProbeRun):ProbeAction|null{return PROBE_ACTIONS.find(action=>!run.steps.some(step=>step.action===action&&step.state==="confirmed"))??null;}
 export function probeSigner(action:ProbeAction,run:Pick<ProbeRun,"payer"|"operator">){return action==="fund"?run.payer:run.operator;}

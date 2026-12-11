@@ -1,14 +1,54 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Account, Asset, Keypair, Networks, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
+import { Account, Asset, Keypair, Networks, Operation, TransactionBuilder, nativeToScVal, rpc, xdr } from "@stellar/stellar-sdk";
 import { RampCodec } from "../ramp/codec";
 import { collectionSqlite } from "./sqlite.fixture";
 import { EscrowProbeRepository } from "./escrow-probe-repository";
 import { EscrowProbeService, liveIO } from "./escrow-probe-service";
-import { PROBE_ISSUER, type ProbeConfig } from "./escrow-probe";
+import { PROBE_ISSUER, PROBE_SAC, probeRoles, validateProbeEnvelope, type ProbeConfig, type ProbeRun } from "./escrow-probe";
 const payer=Keypair.random(),operator=Keypair.random();
 const config:ProbeConfig={payer:payer.publicKey(),operator:operator.publicKey(),apiKey:"not-public",treasury:null,wasmHash:"a".repeat(64)};
 const account=(id:string)=>({id,thresholds:{low_threshold:0,med_threshold:0,high_threshold:0},signers:[{key:id,weight:1,type:"ed25519_public_key"}],balances:[]});
+test("temporary fees keep the existing escrow and cannot be relabeled or redirected after funding",async()=>{
+ const fixture=collectionSqlite();try{
+  const repo=new EscrowProbeRepository(fixture.db,new RampCodec(Buffer.alloc(32,15).toString("base64")));
+  const original=await repo.open(config),temporary={...config,treasury:payer.publicKey(),temporaryTreasury:true};
+  const view=await new EscrowProbeService(repo,temporary).status(payer.publicKey());
+  assert.equal(view.run.id,original.id);assert.equal(view.temporaryTreasury,true);assert.equal(view.blockers.some(b=>b.includes("cuenta oficial")),false);
+  await repo.save({...original,treasury:temporary.treasury,temporaryTreasury:true,steps:[{action:"fund",state:"confirmed"}]});
+  assert.equal((await new EscrowProbeService(repo,temporary).status(payer.publicKey())).temporaryTreasury,true);
+  await assert.rejects(new EscrowProbeService(repo,{...temporary,temporaryTreasury:false}).status(payer.publicKey()));
+  await assert.rejects(new EscrowProbeService(repo,{...temporary,treasury:Keypair.random().publicKey()}).status(payer.publicKey()));
+ }finally{fixture.close();}
+});
+test("temporary release prepares only the pinned Testnet contract call with the explicit fee recipient and no API broadcast",async(t)=>{
+ const temporary={...config,treasury:payer.publicKey(),temporaryTreasury:true};
+ const run:ProbeRun={id:"temporary-release",payer:payer.publicKey(),operator:operator.publicKey(),contractId:"CBZGKFKOXSO4NZSQUYOKXCQVX2GZ3V33LZUOSE22B2BLMURUQINWKD47",version:1,steps:[],createdAt:0,treasury:temporary.treasury,temporaryTreasury:true};
+ let simulations=0;
+ t.mock.method(globalThis,"fetch",()=>{throw Error("Temporary release must not call provider or submit");});
+ t.mock.method(rpc.Server.prototype,"getAccount",async(address:string)=>{assert.equal(address,operator.publicKey());return new Account(address,"10");});
+ t.mock.method(rpc.Server.prototype,"prepareTransaction",async(tx:any)=>{simulations++;return tx;});
+ const draft=await liveIO(temporary).prepare("release",run);
+ validateProbeEnvelope(draft,"release",run,temporary);assert.equal(simulations,1);
+ assert.throws(()=>validateProbeEnvelope(draft,"release",run,{...temporary,treasury:Keypair.random().publicKey()}));
+ assert.equal(TransactionBuilder.fromXDR(draft,Networks.TESTNET).signatures.length,0);
+});
+test("temporary funding and milestone drafts use on-chain escrow terms and remain unsigned without the provider index",async(t)=>{
+ const temporary={...config,treasury:payer.publicKey(),temporaryTreasury:true};
+ const run:ProbeRun={id:"temporary-funding",payer:payer.publicKey(),operator:operator.publicKey(),contractId:"CBZGKFKOXSO4NZSQUYOKXCQVX2GZ3V33LZUOSE22B2BLMURUQINWKD47",version:1,steps:[],createdAt:0};
+ const escrow={amount:10_000_000n,platform_fee:0,trustline:{address:PROBE_SAC},engagement_id:`copby-wallet-test-${run.id}`,title:"COP By real wallet test",description:"Testnet only. No bank payment.",receiver_memo:0,roles:probeRoles(run),flags:{disputed:false,released:false,resolved:false},milestones:[{description:"Wallet signing qualification; no CoDi payment",approved:false,status:"pending",evidence:""}]};
+ const terms=xdr.ScVal.scvMap(Object.entries(escrow).sort(([a],[b])=>a.localeCompare(b)).map(([key,value])=>new xdr.ScMapEntry({key:nativeToScVal(key,{type:"symbol"}),val:key==="platform_fee"||key==="receiver_memo"?nativeToScVal(value,{type:"u32"}):nativeToScVal(value)})));let simulations=0;
+ t.mock.method(globalThis,"fetch",()=>{throw Error("Temporary draft must not call provider or submit");});
+ t.mock.method(rpc.Server.prototype,"getAccount",async(address:string)=>new Account(address,"10"));
+ t.mock.method(rpc.Server.prototype,"simulateTransaction",async()=>({transactionData:{},result:{retval:terms,auth:[]}} as any));
+ t.mock.method(rpc.Server.prototype,"prepareTransaction",async(tx:any)=>{simulations++;return tx;});
+ for(const action of ["fund","complete","approve"] as const){
+  const draft=await liveIO(temporary).prepare(action,run);
+  const tx=validateProbeEnvelope(draft,action,run,temporary);
+  assert.equal(tx.source,action==="fund"?payer.publicKey():operator.publicKey());assert.equal(tx.signatures.length,0);
+ }
+ assert.equal(simulations,3);
+});
 test("live deployment uses the provider platformAddress field while retaining the configured roles",async(t)=>{
  let calls=0;
  t.mock.method(globalThis,"fetch",async(url:string,options:RequestInit)=>{
