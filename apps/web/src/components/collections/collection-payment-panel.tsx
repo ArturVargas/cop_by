@@ -10,7 +10,7 @@ import {CollectionQrImage} from "./collection-qr";
 import {CollectionPaymentReceipt} from "./collection-payment-receipt";
 export const paymentLabel=(p:CollectionPaymentView)=>p.state==="paid"?"Pago completado":p.state==="recovery_required"?"Pago por revisar":p.state==="settling"?"Depósito confirmado · pago en pesos pendiente":p.transactions.some(s=>s.action==="fund"&&s.state==="confirmed")?"Depósito confirmado · liberación pendiente":p.state==="funding_pending"?"Depósito en proceso":!p.quote?"Esperando cotización":!p.acceptedAt?"Revisa el total":!p.contractId?"Preparando el escrow":"Listo para depositar";
 const primary="min-h-12 w-full whitespace-normal bg-wallet-brand text-wallet-on-brand hover:bg-wallet-brand-hover";
-const field="mt-2 min-h-12 w-full rounded-lg border border-wallet-muted bg-wallet-card px-3 text-base text-wallet-ink";
+const field="mt-2 min-h-12 w-full rounded-lg border border-wallet-muted bg-wallet-card px-3 text-base text-wallet-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wallet-brand";
 const txLink=(hash:string)=>`https://stellar.expert/explorer/testnet/tx/${hash}`;
 export function CollectionPaymentPanel({payment:p,client,walletAddress,wallet,operator,guard,onChange,onClose}:{payment:CollectionPaymentView;client:CollectionClient;walletAddress:string;wallet:RampSigningWallet;operator:boolean;guard:()=>void;onChange:(p:CollectionPaymentView)=>void;onClose:()=>void}){
  const latest=useRef(p);if(p.version>=latest.current.version)latest.current=p;
@@ -18,6 +18,7 @@ export function CollectionPaymentPanel({payment:p,client,walletAddress,wallet,op
  const id=useId(),lock=useRef(false),alive=useRef(true),heading=useRef<HTMLHeadingElement>(null);
  const [busy,setBusy]=useState(""),[error,setError]=useState(""),[notice,setNotice]=useState(""),[connected,setConnected]=useState(false),[bankFee,setBankFee]=useState(""),[reference,setReference]=useState(""),[now,setNow]=useState(Date.now);
  useEffect(()=>{alive.current=true;heading.current?.focus();return()=>{alive.current=false;};},[p.id]);
+ useEffect(()=>{heading.current?.focus();},[p.id,p.state,p.action,!!p.quote,!!p.acceptedAt]);
  useEffect(()=>{const t=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(t);},[]);
  const check=()=>{guard();if(!alive.current||wallet.address!==walletAddress)throw Error("La cuenta cambió. Recupera el pago con la cuenta original.");};
  const update=(next:CollectionPaymentView)=>{check();if(next.id!==latest.current.id||next.version<latest.current.version)return;latest.current=next;onChange(next);};
