@@ -10,11 +10,11 @@
 
 ## Tasks
 
-- [ ] Exact fee arithmetic and reusable, bounded per-collection escrow terms. Regressions for amount/receiver/authorization tampering and unchanged standalone probe. Commit.
-- [ ] D1 payment reservation/snapshots/audit and projection to collection state in the same atomic write. One payer/order, version checks, immutable accepted quote/contract, interrupted response recovery. Commit.
-- [ ] Authenticated payment/operator API and live reference quote. No public bank data; role checks, MXN confirmation after canonical funding, deadline and concurrent-call checks. Commit.
-- [ ] Payer review/accept/fund/status/receipt and merchant paid/pending views; restore from server, no automatic signature or new debit. Operator queue, quote/fees, Freighter actions and manual MXN confirmation. Commit each coherent UI change.
-- [ ] SQLite + workerd persistence, financial/permission tests, browser workflows including reload and pending-vs-paid distinction, types and build. Apply migrations locally only. Record signing instructions and remaining real-device checks. Push feat/codi; no deploy.
+- [x] Exact fee arithmetic and reusable, bounded per-collection escrow terms. Regressions for amount/receiver/authorization tampering and unchanged standalone probe. Commit.
+- [x] D1 payment reservation/snapshots/audit and projection to collection state in the same atomic write. One payer/order, version checks, immutable accepted quote/contract, interrupted response recovery. Commit.
+- [x] Authenticated payment/operator API and live reference quote. No public bank data; role checks, MXN confirmation after canonical funding, deadline and concurrent-call checks. Commit.
+- [x] Payer review/accept/fund/status/receipt and merchant paid/pending views; restore from server, no automatic signature or new debit. Operator queue, quote/fees, Freighter actions and manual MXN confirmation. Commit each coherent UI change.
+- [x] SQLite + workerd persistence, financial/permission tests, browser workflows including reload and pending-vs-paid distinction, types and build. Apply migrations locally only. Record signing instructions and remaining real-device checks. Push feat/codi; no deploy.
 
 ## Review focus
 
