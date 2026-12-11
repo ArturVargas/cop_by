@@ -11,7 +11,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright"),{build}=cr
 const {Keypair,Account,Asset,Networks,Operation,TransactionBuilder}=require("@stellar/stellar-sdk");
 const payer=Keypair.random(),operator=Keypair.random(),treasury=Keypair.random(),directory=mkdtempSync(join(tmpdir(),"copby-probe-ui-"));
 const issuer="GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",contract="CBZGKFKOXSO4NZSQUYOKXCQVX2GZ3V33LZUOSE22B2BLMURUQINWKD47";
-let view={run:{id:"synthetic-ui-probe",payer:payer.publicKey(),operator:operator.publicKey(),contractId:null,version:0,steps:[],createdAt:Date.now()},action:"trustline",issuer,assetContract:contract,amount:"1.0000000",network:"testnet",protocolTreasury:treasury.publicKey(),blockers:[],collectionFundingEnabled:false};
+let view={run:{id:"synthetic-ui-probe",payer:payer.publicKey(),operator:operator.publicKey(),contractId:null,version:0,steps:[],createdAt:Date.now()},action:"trustline",issuer,assetContract:contract,amount:"1.0000000",network:"testnet",protocolTreasury:payer.publicKey(),temporaryTreasury:true,blockers:[],collectionFundingEnabled:false};
 const counts={signatures:0,submissions:0,relays:0,prepares:0,reads:0};let stored=false,origin="",browser,server;
 try{
  await build({stdin:{contents:`import React from 'react';import {createRoot} from 'react-dom/client';import {EscrowTestnet} from './src/components/collections/escrow-testnet';createRoot(document.getElementById('root')).render(<React.StrictMode><EscrowTestnet payer="${payer.publicKey()}" operator="${operator.publicKey()}"/></React.StrictMode>);`,resolveDir:root,loader:"tsx"},outfile:join(directory,"ui.js"),bundle:true,platform:"browser",jsx:"automatic",alias:{"@":join(root,"src")},define:{"process.env.NODE_ENV":'"development"'},plugins:[{name:"synthetic-wallets",setup(build){
@@ -48,11 +48,15 @@ try{
  await page.goto(origin);assert.deepEqual(counts,{signatures:0,submissions:0,relays:0,prepares:0,reads:0});
  assert.equal(await page.getByRole("button",{name:"Conectar Freighter",exact:true}).isVisible(),true,"Freighter must be visible before loading the probe");
  await page.getByRole("button",{name:"Abrir prueba con Cavos",exact:true}).click();await page.getByRole("heading",{name:"Habilitar USDC en Freighter",exact:true}).waitFor();
+ assert.equal(await page.getByText("Prueba con comisión temporal",{exact:true}).isVisible(),true);
+ assert.equal(counts.signatures,0);assert.equal(counts.submissions,0);
  await page.getByRole("button",{name:"Preparar este paso",exact:true}).click();const sign=page.getByRole("button",{name:"Firmar con Freighter",exact:true});assert.equal(await sign.isDisabled(),true);
  await page.getByRole("button",{name:"Conectar Freighter",exact:true}).click();
  await page.evaluate(value=>window.freighterNetwork=value,Networks.PUBLIC);await sign.click();await page.getByRole("alert").waitFor();assert.equal(counts.signatures,0);
  await page.evaluate(value=>window.freighterNetwork=value,Networks.TESTNET);await sign.click();await page.getByRole("button",{name:"Enviar firma guardada",exact:true}).waitFor();assert.equal(counts.submissions,0);
  await page.reload();await page.getByRole("button",{name:"Abrir prueba con Cavos",exact:true}).click();await page.getByRole("button",{name:"Enviar firma guardada",exact:true}).click();await page.getByRole("heading",{name:"Depositar 1 USDC con Cavos",exact:true}).waitFor();
+ assert.equal(await page.getByRole("button",{name:"Preparar este paso",exact:true}).isEnabled(),true);
+ assert.equal(await page.getByText("Receptor temporal de la comisión",{exact:true}).isVisible(),true);
  await page.getByRole("button",{name:"Preparar este paso",exact:true}).click();await page.getByRole("button",{name:"Firmar con Cavos",exact:true}).click();await page.getByRole("button",{name:"Enviar firma guardada",exact:true}).waitFor();assert.equal(counts.relays,0);
  await page.getByRole("button",{name:"Enviar firma guardada",exact:true}).click();await page.getByText(/Recorrido confirmado en Testnet/).waitFor();assert.equal(counts.relays,1);assert.equal(counts.signatures,2);assert.equal(counts.prepares,2);
  assert.equal(await page.getByRole("heading",{name:"Prueba de escrow en Testnet",exact:true}).count(),1);
