@@ -6,6 +6,7 @@ export function collectionSqlite() {
   database.exec(readFileSync("migrations/d1/0006_collections.sql", "utf8"));
   database.exec(readFileSync("migrations/d1/0007_collection_qr.sql", "utf8"));
   database.exec(readFileSync("migrations/d1/0008_escrow_probe.sql", "utf8"));
+  database.exec(readFileSync("migrations/d1/0009_collection_payments.sql", "utf8"));
   const db: RampDatabase = { prepare(sql) {
     let values: (string | number | null)[] = [];
     return {
