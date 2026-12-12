@@ -13,11 +13,11 @@ const providerId="01JBAVWE4NS5TGXHWGMX3KH23Q";
 test("MXN collection QR uses fresh owned ACTIVE bank data and one durable provider request",async()=>{
   const fixture=collectionSqlite(), codec=new RampCodec(Buffer.alloc(32,24).toString("base64"));
   const repo=new D1CollectionRepository(fixture.db,codec);
-  let now=Date.now(), registrationCalls=0, qrCalls=0, status="PENDING";
+  let now=Date.now(), registrationCalls=0, bankReads=0, qrCalls=0, status="PENDING";
   const service=new CollectionService(repo,codec,()=>now);
   const pey=new PeyClient({enabled:true,apiKey:"test-secret",fetch:async(url,init)=>{
     if(String(url).endsWith("/bank-account")){registrationCalls++;return Response.json({id:providerId,codiStatus:"PENDING"});}
-    if(String(url).includes("/bank-account/"))return Response.json({...bank,id:providerId,codiStatus:status});
+    if(String(url).includes("/bank-account/")){bankReads++;return Response.json({...bank,id:providerId,codiStatus:status});}
     qrCalls++;const body=JSON.parse(String(init!.body));assert.equal(body.bankAccountId,providerId);assert.equal(body.amount,100);
     return Response.json({id:"CODI-TEST-1",qrString:'{"TYP":1,"IDC":"CODI-TEST-1"}'},{status:201});
   }});
@@ -39,12 +39,24 @@ test("MXN collection QR uses fresh owned ACTIVE bank data and one durable provid
     assert.equal(ready.state,"ready");assert.equal(ready.payload,'{"TYP":1,"IDC":"CODI-TEST-1"}');
     assert.equal((await qr.resolve(bob,ready.payload!)).id,order.id);
     await assert.rejects(()=>qr.resolve(bob,ready.payload!+" "),{code:"UNKNOWN_COLLECTION_QR"});
+    assert.equal(bankReads,1,"Fresh verification should be reused");
+    now+=61_000;
+    const recovered=await qr.resolve(bob,ready.payload!);
+    assert.equal(recovered.id,order.id);
+    assert.equal(bankReads,2,"Payer rechecks the merchant account after the observation expires");
+    assert.equal(qrCalls,1,"Reading an existing QR cannot create a new QR");
+    status="ERROR";now+=61_000;
+    await assert.rejects(()=>qr.resolve(bob,ready.payload!),{code:"BANK_ACCOUNT_NOT_READY"});
+    assert.equal(bankReads,3);
+    assert.equal((await qr.read(alice,order.id))?.shareable,false);
+
     const row=await fixture.db.prepare("SELECT encrypted_data FROM collection_bank_accounts").first();
     assert.ok(!String(row!.encrypted_data).includes(bank.clabe));
     const qrRow=await fixture.db.prepare("SELECT encrypted_data FROM collection_qrs").first();
     assert.ok(!String(qrRow!.encrypted_data).includes("CODI-TEST-1"));
     now+=901_000;
     await assert.rejects(()=>qr.resolve(bob,ready.payload!),{code:"COLLECTION_EXPIRED"});
+    assert.equal(bankReads,3,"Expired orders must not recheck the account");
     await assert.rejects(()=>service.createOrder(alice,"stale-bank-key",{mxnAmount:"100",concept:"Venta",merchantVersion:0,expiresInMinutes:15}),{code:"BANK_ACCOUNT_NOT_READY"});
   }finally{fixture.close();}
 });

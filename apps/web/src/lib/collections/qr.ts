@@ -40,13 +40,16 @@ export class CollectionQrService {
     return next;
   }
   async refreshBank(identity: CollectionIdentity) {
-    const old=await this.bank(identity);
+    return this.refreshBankForOwner(collectionOwner(identity));
+  }
+  private async refreshBankForOwner(owner: string) {
+    const old=await this.repository.bank(owner);
     if (!old?.providerId) throw new RampError("BANK_ACCOUNT_NOT_FOUND","No hay una cuenta registrada que podamos consultar. Revisa la solicitud con soporte.",404);
     const result=await this.pey.bank(old.providerId);
     if (result.clabe!==old.input.clabe || result.name!==old.input.name || result.entity!==old.input.entity || old.input.taxId && result.taxId!==old.input.taxId) {
       // A definitive mismatch must revoke the previous ACTIVE observation too.
       for(let attempt=0;attempt<3;attempt++) {
-        const current=await this.bank(identity);if(!current)break;
+        const current=await this.repository.bank(owner);if(!current)break;
         if(await this.repository.saveBank({...current,state:"rejected",codiStatus:"ERROR",checkedAt:null,version:current.version+1,updatedAt:this.now()},current.version))break;
       }
       throw new RampError("PEY_BANK_MISMATCH","Los datos de Pey no coinciden con la cuenta registrada del comercio.",502);
@@ -55,13 +58,20 @@ export class CollectionQrService {
     if (!await this.repository.saveBank(next,old.version)) throw new RampError("REVISION_CONFLICT","El estado de la cuenta cambió. Actualiza de nuevo.",409);
     return next;
   }
-  private async eligible(order: CollectionOrder) {
-    if (!['open','reserved'].includes(order.state) || order.expiresAt<=this.now()) throw new RampError("COLLECTION_EXPIRED","Este cobro ya no está disponible.",409);
-    if(order.destination.kind==="codi") {
-      const bank=await this.repository.bank(order.owner);
-      if(!bank || bank.id!==order.destination.bankAccountId || bank.state!=="registered" || bank.codiStatus!=="ACTIVE" || !bank.providerId || bank.checkedAt===null || bank.checkedAt<this.now()-60_000 || bank.checkedAt>this.now()+5000) throw new RampError("BANK_ACCOUNT_NOT_READY","Actualiza el estado de la cuenta CoDi antes de compartir el cobro.",409);
-      return bank.providerId;
+  private async eligible(order: CollectionOrder | null, refreshStale=false): Promise<{order: CollectionOrder; providerId?: string}> {
+    if (!order || !['open','reserved'].includes(order.state) || order.expiresAt<=this.now()) throw new RampError("COLLECTION_EXPIRED","Este cobro ya no está disponible.",409);
+    if (order.destination.kind!=="codi") return {order};
+
+    const bank=await this.repository.bank(order.owner);
+    const now=this.now();
+    if (bank?.id===order.destination.bankAccountId && bank.state==="registered" && bank.codiStatus==="ACTIVE" && bank.providerId && bank.checkedAt!==null && bank.checkedAt<=now+5000) {
+      if (bank.checkedAt>=now-60_000) return {order,providerId:bank.providerId};
+      if (refreshStale) {
+        await this.refreshBankForOwner(order.owner);
+        return this.eligible(await this.repository.order(order.id));
+      }
     }
+    throw new RampError("BANK_ACCOUNT_NOT_READY","Actualiza el estado de la cuenta CoDi antes de compartir el cobro.",409);
   }
   private async visible(value: CollectionQr) {
     const order=await this.repository.order(value.orderId);
@@ -75,7 +85,7 @@ export class CollectionQrService {
   }
   async issue(identity: CollectionIdentity, id: string): Promise<CollectionQr & {shareable:boolean}> {
     const order=await this.service.order(identity,id);
-    const providerId=await this.eligible(order);
+    const {providerId}=await this.eligible(order);
     const existing=await this.repository.qr(id); if(existing) return this.visible(existing);
     const expiration=Math.floor((order.expiresAt-this.now())/1000);
     if(order.destination.kind==="codi") {
@@ -103,7 +113,6 @@ export class CollectionQrService {
     if(!qr || qr.payload!==payload) throw new RampError("UNKNOWN_COLLECTION_QR","Este QR no corresponde a un cobro registrado en COP By.",404);
     const order=await this.repository.order(qr.orderId);
     if(!order || order.network!==identity.network) throw new RampError("UNKNOWN_COLLECTION_QR","Este QR no corresponde a la red de tu wallet.",404);
-    await this.eligible(order);
-    return order;
+    return (await this.eligible(order,true)).order;
   }
 }
