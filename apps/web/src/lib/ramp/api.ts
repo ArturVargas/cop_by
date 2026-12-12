@@ -16,10 +16,10 @@ function authorize(request: Request, env: Record<string, string | undefined>) {
   const digest = (value: string) => createHash("sha256").update(value).digest();
   if (!timingSafeEqual(digest(request.headers.get("authorization") ?? ""), digest(`Bearer ${token}`))) throw new RampError("UNAUTHORIZED", "Autenticación requerida.", 401);
 }
-export async function json(request: Request): Promise<Record<string, unknown>> {
+export async function json(request: Request, maximum = 16_384): Promise<Record<string, unknown>> {
   if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") throw new RampError("INVALID_CONTENT_TYPE", "Usa Content-Type: application/json.", 415);
   let body: unknown;
-  try { body = JSON.parse(new TextDecoder().decode(await readBytes(request, 16_384))); } catch (error) {
+  try { body = JSON.parse(new TextDecoder().decode(await readBytes(request, maximum))); } catch (error) {
     if (error instanceof RampError) throw error;
     throw new RampError("INVALID_JSON", "Se requiere JSON válido.");
   }

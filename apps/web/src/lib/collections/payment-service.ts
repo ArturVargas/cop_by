@@ -11,6 +11,7 @@ import type {CollectionPayment,CollectionPaymentView} from "./payment-types";
 import type {CollectionIdentity} from "./types";
 import type {D1CollectionRepository} from "./repository";
 import type {CollectionQrService} from "./qr";
+import {BANK_EVIDENCE_MAX_BYTES,type BankEvidence} from "./bank-evidence";
 export type PaymentConfig=ProbeConfig&{operatorAccount:string;operatorSigning?:"cavos"|"freighter";wasmHash:string;factoryWasmHash:string;temporaryTreasury:true;treasury:string};
 function fail(message:string,code="COLLECTION_PAYMENT_INVALID",status=409):never{throw new RampError(code,message,status);}
 export function collectionPaymentConfig(env:Record<string,string|undefined>,origin:string):PaymentConfig{
@@ -109,10 +110,26 @@ export class CollectionPayments{
   const renewed=await this.repository.save({...pending,renewedBankQr:{payload:result.qrString,providerId:result.id,expiresAt:receivedAt+15*60_000,retryAt:receivedAt+15*60_000}},pending.version);
   return this.view(address,renewed);
  }
- async confirmMxn(address:string,id:string,version:number,reference:string){
+ async confirmMxn(address:string,id:string,version:number,reference:string,data?:string){
   const p=await this.get(address,id);this.operator(address,p);this.version(p,version);this.awaitingMxn(p);
   if(typeof reference!=="string"||reference.trim().length<4||reference.length>120||/[\u0000-\u001f]/.test(reference))fail("Escribe una referencia o nota del pago de 4 a 120 caracteres.");
-  return this.view(address,await this.repository.save({...p,manualConfirmation:{actor:address,at:this.now(),reference:reference.trim()}},p.version));
+  if(!data)fail("Adjunta el comprobante de tu banco.","MXN_RECEIPT_REQUIRED",400);
+  if(data.length>4*Math.ceil(BANK_EVIDENCE_MAX_BYTES/3))fail("El comprobante supera 512 KB.","MXN_RECEIPT_INVALID",413);
+  const bytes=Buffer.from(data,"base64");
+  const header=bytes.subarray(0,8).toString("hex");
+  let kind: BankEvidence["kind"];
+  if(header==="89504e470d0a1a0a")kind="png";
+  else if(header.startsWith("ffd8ff"))kind="jpg";
+  else if(header.startsWith("255044462d"))kind="pdf";
+  else fail("Usa un comprobante en PNG, JPG o PDF.","MXN_RECEIPT_INVALID",400);
+  if(bytes.length<24||bytes.length>BANK_EVIDENCE_MAX_BYTES||bytes.toString("base64")!==data)fail("No pudimos leer el comprobante. Usa PNG, JPG o PDF de hasta 512 KB.","MXN_RECEIPT_INVALID",400);
+  return this.view(address,await this.repository.save({...p,manualConfirmation:{actor:address,at:this.now(),reference:reference.trim(),evidence:{kind,data}},},p.version));
+ }
+ async bankEvidence(address: string, id: string) {
+  const p=await this.get(address,id);this.operator(address,p);
+  const evidence=p.manualConfirmation?.evidence;
+  if(!evidence)fail("Este pago no tiene un comprobante bancario adjunto.","MXN_RECEIPT_NOT_FOUND",404);
+  return evidence;
  }
  private engine(p:CollectionPayment){
   const repo={open:async()=>{const current=(await this.repository.read(p.id))!;return current.run;},save:async(run:ProbeRun)=>{const current=(await this.repository.read(p.id))!;if(current.version!==run.version)fail("Otro paso está en curso.","PAYMENT_CONFLICT");return(await this.repository.save({...current,run},current.version)).run;}};
@@ -141,6 +158,6 @@ export class CollectionPayments{
   const renewedQr=p.renewedBankQr;
   const bankQr=operatorSettlement?{bankQrPayload:renewedQr?renewedQr.payload:(await this.orders.qr(p.order.id))?.payload??undefined,bankQrExpiresAt:renewedQr?.expiresAt??p.order.expiresAt,bankQrRetryAt:renewedQr?.retryAt??p.order.expiresAt}:{};
   const canAct=!!action&&(action==="fund"?address===p.payer:this.isOperator(address,p))&&!(p.order.mode==="MXN"&&["complete","approve","release"].includes(action)&&!p.manualConfirmation);
-  return{operatorAccount:this.operatorAccount(p),operatorSigning:p.operatorSigning??"freighter",id:p.id,orderId:p.order.id,merchantName:p.order.merchantName,mode:p.order.mode,mxnAmount:unitsToAmount(BigInt(p.order.mxnCents),2),concept:p.order.concept,state:paymentState(p),version:p.version,payer:p.payer,operator:p.operator,receiver:p.run.collection?.receiver??null,treasury:p.treasury,temporaryTreasury:true,quote:q&&{...q,principalUsdc:unitsToAmount(BigInt(q.principalUnits),7),bankFeeUsdc:unitsToAmount(BigInt(q.bankFeeUnits),7),netUsdc:unitsToAmount(BigInt(q.netUnits),7),protocolFeeUsdc:unitsToAmount(BigInt(q.protocolFeeUnits),7),grossUsdc:unitsToAmount(BigInt(q.grossUnits),7)},acceptedAt:p.acceptedAt,completedAt:p.completedAt??null,fundingDeadline:p.order.expiresAt,manualConfirmation:p.manualConfirmation&&{at:p.manualConfirmation.at,reference:p.manualConfirmation.reference},contractId:p.run.contractId,action,canAct,step:canAct?p.run.steps.find(s=>s.action===action)??null:null,transactions:p.run.steps.map(s=>({action:s.action,state:s.state,hash:s.relayHash??null})),...bankQr};
+  return{operatorAccount:this.operatorAccount(p),operatorSigning:p.operatorSigning??"freighter",id:p.id,orderId:p.order.id,merchantName:p.order.merchantName,mode:p.order.mode,mxnAmount:unitsToAmount(BigInt(p.order.mxnCents),2),concept:p.order.concept,state:paymentState(p),version:p.version,payer:p.payer,operator:p.operator,receiver:p.run.collection?.receiver??null,treasury:p.treasury,temporaryTreasury:true,quote:q&&{...q,principalUsdc:unitsToAmount(BigInt(q.principalUnits),7),bankFeeUsdc:unitsToAmount(BigInt(q.bankFeeUnits),7),netUsdc:unitsToAmount(BigInt(q.netUnits),7),protocolFeeUsdc:unitsToAmount(BigInt(q.protocolFeeUnits),7),grossUsdc:unitsToAmount(BigInt(q.grossUnits),7)},acceptedAt:p.acceptedAt,completedAt:p.completedAt??null,fundingDeadline:p.order.expiresAt,manualConfirmation:p.manualConfirmation&&{at:p.manualConfirmation.at,reference:p.manualConfirmation.reference},contractId:p.run.contractId,action,canAct,step:canAct?p.run.steps.find(s=>s.action===action)??null:null,transactions:p.run.steps.map(s=>({action:s.action,state:s.state,hash:s.relayHash??null})),...bankQr,...(this.isOperator(address,p)&&p.manualConfirmation?.evidence?{bankEvidenceAttached:true}:{})};
  }
 }

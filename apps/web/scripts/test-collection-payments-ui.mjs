@@ -76,6 +76,8 @@ await page.getByRole("heading",{name:"Listo para depositar",exact:true}).waitFor
   if(mode==="MXN")await captureOperator("settlement");
   if(mode==="MXN"){
    assert.equal(await button("Preparar este paso").count(),0);await page.getByLabel("Referencia o nota del pago (obligatoria)",{exact:true}).fill("SPEI test reference - manual fixture");
+   await page.getByRole("img",{name:/QR del cobro/}).waitFor();
+   await page.getByLabel("Comprobante de tu banco",{exact:true}).setInputFiles({name:"receipt.png",mimeType:"image/png",buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==","base64")});
    await page.getByRole("checkbox").check();await button("Registrar recepción de 100.00 MXN").click();assert.notEqual((await report()).payments.find(p=>p.mode===mode).state,"paid");
   }
   if(!cavos)await button("Conectar Freighter").click();await step();await page.getByText(cavos?"Autorizar liberación":"Aprobar liberación",{exact:true}).waitFor();await step();await page.getByText(cavos?"Liberar USDC al destinatario":"Liberar fondos",{exact:true}).waitFor();await step();await page.getByRole("heading",{name:"Pago completado",exact:true,level:2}).waitFor();

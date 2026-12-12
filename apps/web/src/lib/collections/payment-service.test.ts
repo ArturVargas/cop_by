@@ -68,7 +68,13 @@ test("MXN deposit is pending settlement, never paid, until the operator records 
   view=await f.payments.status(f.payer,p.id);assert.equal(view.state,"settling");assert.equal(view.manualConfirmation,null);
   await assert.rejects(f.payments.act(f.admin,p.id,"prepare",{version:p.version,action:"complete"}),{code:"MXN_CONFIRMATION_REQUIRED"});
   await assert.rejects(f.payments.confirmMxn(f.payer,p.id,p.version,"bank reference"),{code:"OPERATOR_REQUIRED"});
-  view=await f.payments.confirmMxn(f.admin,p.id,p.version,"bank reference");assert.equal(view.state,"funded");assert.equal(view.manualConfirmation!.reference,"bank reference");
+  await assert.rejects(f.payments.confirmMxn(f.admin,p.id,p.version,"bank reference"),{code:"MXN_RECEIPT_REQUIRED"});
+  await assert.rejects(f.payments.confirmMxn(f.admin,p.id,p.version,"bank reference",Buffer.from("not a receipt").toString("base64")),{code:"MXN_RECEIPT_INVALID"});
+  const receipt="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==";
+  view=await f.payments.confirmMxn(f.admin,p.id,p.version,"bank reference",receipt);assert.equal(view.state,"funded");assert.equal(view.manualConfirmation!.reference,"bank reference");
+  assert.equal(view.bankEvidenceAttached,true);assert.equal(JSON.stringify(view).includes(receipt),false);
+  assert.deepEqual(await f.payments.bankEvidence(f.admin,p.id),{kind:"png",data:receipt});
+  await assert.rejects(f.payments.bankEvidence(f.payer,p.id),{code:"OPERATOR_REQUIRED"});
   assert.notEqual((await f.orders.order(f.order.id))!.state,"paid");
  }finally{f.close();}
 });

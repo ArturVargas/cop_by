@@ -8,6 +8,7 @@ import type {CollectionPaymentView} from "@/lib/collections/payment-types";
 import {formatCollectionMxn} from "@/lib/collection-format";
 import {CollectionQrImage} from "./collection-qr";
 import {CollectionPaymentReceipt} from "./collection-payment-receipt";
+import {BANK_EVIDENCE_MAX_BYTES} from "@/lib/collections/bank-evidence";
 export const paymentLabel=(p:CollectionPaymentView)=>p.state==="paid"?"Pago completado":p.state==="recovery_required"?"Pago por revisar":p.state==="settling"?"Depósito confirmado · pago en pesos pendiente":p.transactions.some(s=>s.action==="fund"&&s.state==="confirmed")?"Depósito confirmado · liberación pendiente":p.state==="funding_pending"?"Depósito en proceso":!p.quote?"Esperando cotización":!p.acceptedAt?"Revisa el total":!p.contractId?"Preparando el escrow":"Listo para depositar";
 const primary="min-h-12 w-full whitespace-normal bg-wallet-brand text-wallet-on-brand hover:bg-wallet-brand-hover";
 const field="mt-2 min-h-12 w-full rounded-lg border border-wallet-muted bg-wallet-card px-3 text-base text-wallet-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wallet-brand";
@@ -39,7 +40,23 @@ export function CollectionPaymentPanel({payment:p,client,walletAddress,wallet,op
  const act=(method:"prepare"|"sign"|"submit"|"retry",extra:Record<string,unknown>={})=>client.paymentAction(p.id,method,{version:p.version,action:p.action,...extra});
  const intent={runId:p.id,hash:p.step?.hash??null};
  const quoteSubmit=(e:FormEvent<HTMLFormElement>)=>{e.preventDefault();void perform("Publicando cotización…",()=>client.quotePayment(p.id,p.version,p.mode==="MXN"?Number(operatorPercent)*100:0));};
- const confirmSubmit=(e:FormEvent<HTMLFormElement>)=>{e.preventDefault();void perform("Guardando confirmación de pesos…",()=>client.confirmPaymentMxn(p.id,p.version,reference));};
+ const confirmSubmit=(e:FormEvent<HTMLFormElement>)=>{
+  e.preventDefault();
+  const file=new FormData(e.currentTarget).get("bankReceipt");
+  if(!(file instanceof File)||file.size===0||file.size>BANK_EVIDENCE_MAX_BYTES){setError("Adjunta un comprobante PNG, JPG o PDF de hasta 512 KB.");return;}
+  void perform("Guardando confirmación y comprobante…",async()=>{
+   const bytes=new Uint8Array(await file.arrayBuffer());check();
+   return client.confirmPaymentMxn(p.id,p.version,reference,btoa(Array.from(bytes,byte=>String.fromCharCode(byte)).join("")));
+  });
+ };
+ const downloadBankEvidence=()=>perform("Consultando comprobante bancario…",async()=>{
+  const evidence=await client.paymentBankEvidence(p.id);check();
+  const bytes=Uint8Array.from(atob(evidence.data),byte=>byte.charCodeAt(0));
+  const url=URL.createObjectURL(new Blob([bytes],{type:"application/octet-stream"}));
+  const link=document.createElement("a");link.href=url;link.download=`comprobante-bancario.${evidence.kind}`;link.click();
+  window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+  return p;
+ });
  const sign=()=>perform(p.action==="fund"?"Confirma la firma en Cavos…":"Confirma la firma en Freighter…",async()=>{
   if(!p.step?.unsignedXdr)throw Error("Prepara el mismo paso antes de firmarlo.");
   const signed=p.action==="fund"?await signCavosProbe(signingWallet,p.step.unsignedXdr,p.payer,check):await signFreighterProbe(await import("@stellar/freighter-api"),p.step.unsignedXdr,p.operator,check);
@@ -108,9 +125,13 @@ export function CollectionPaymentPanel({payment:p,client,walletAddress,wallet,op
     <p className="text-center text-sm text-wallet-muted">Vence a las {new Date(p.bankQrExpiresAt!).toLocaleTimeString("es-MX",{hour:"2-digit",minute:"2-digit"})}.</p>
    </>:<p role="status" className="text-sm text-wallet-muted">{now<(p.bankQrRetryAt??0)?"El QR está por confirmar. Actualiza este pago antes de intentar generarlo de nuevo.":"Venció el QR bancario. Puedes renovarlo en este mismo cobro."}</p>}
    <label htmlFor={`${id}-reference`} className="block text-sm font-semibold">Referencia o nota del pago (obligatoria)</label><input id={`${id}-reference`} name="reference" required minLength={4} maxLength={120} value={reference} onChange={e=>setReference(e.target.value)} className={field}/>
+   <label htmlFor={`${id}-evidence`} className="block text-sm font-semibold">Comprobante de tu banco</label>
+   <p id={`${id}-evidence-hint`} className="text-sm text-wallet-muted">Adjunta el archivo del pago. PNG, JPG o PDF de hasta 512 KB.</p>
+   <input id={`${id}-evidence`} name="bankReceipt" type="file" required accept="image/png,image/jpeg,application/pdf" aria-describedby={`${id}-evidence-hint`} className={`${field} py-2 file:mr-2`}/>
    <label className="flex min-h-12 items-start gap-3 text-sm leading-6"><input type="checkbox" name="received" required className="mt-1 h-5 w-5 shrink-0 accent-wallet-brand"/><span>Confirmo que el comercio recibió {formatCollectionMxn(p.mxnAmount)} MXN. El depósito en Stellar por sí solo no confirma este pago.</span></label>
    <Button type="submit" disabled={!!busy} className={primary}>Registrar recepción de {formatCollectionMxn(p.mxnAmount)} MXN</Button>
   </form>}
+  {operator&&p.bankEvidenceAttached&&<Button type="button" variant="outline" className="min-h-12 w-full" disabled={!!busy} onClick={downloadBankEvidence}>Descargar comprobante bancario</Button>}
   {fundingExpired&&<p role="status" className="text-sm text-wallet-negative">El plazo para un nuevo depósito venció. Conserva este pago y consulta cualquier envío ya firmado.</p>}
   {p.canAct&&!done&&<div className="space-y-3">
    {cavosAction&&(!p.step||p.step.state==="prepared"||p.step.state==="signed")&&!fundingExpired&&<><p className="text-sm leading-6 text-wallet-muted">{p.action==="fund"?"Cavos te pedirá autorizar este importe. Después enviaremos tu pago y mostraremos su estado.":"Revisa esta acción en Cavos. La app prepara y envía únicamente la transacción que autorices."}</p><Button type="button" className={primary} disabled={!!busy} onClick={()=>void authorize()}>{p.step?.state==="signed"?"Enviar autorización guardada":actionLabel}</Button></>}
