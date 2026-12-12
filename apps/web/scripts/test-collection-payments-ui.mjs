@@ -76,6 +76,7 @@ await page.getByRole("heading",{name:"Listo para depositar",exact:true}).waitFor
   await open(mode,true);
   if(mode==="MXN")await captureOperator("settlement");
   if(mode==="MXN"){
+   assert.equal(result.counts.bankQrCreations,0);await button("Generar QR CoDi del comercio").click();
    assert.equal(await button("Preparar este paso").count(),0);await page.getByLabel("Referencia o nota del pago (obligatoria)",{exact:true}).fill("SPEI test reference - manual fixture");
    await page.getByRole("img",{name:/QR del cobro/}).waitFor();
    await page.getByLabel("Comprobante de tu banco",{exact:true}).setInputFiles({name:"receipt.png",mimeType:"image/png",buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==","base64")});
@@ -108,7 +109,7 @@ await page.getByRole("heading",{name:"Listo para depositar",exact:true}).waitFor
   if(process.env.COLLECTION_PAYMENT_CAPTURES){mkdirSync(process.env.COLLECTION_PAYMENT_CAPTURES,{recursive:true});const download=page.waitForEvent("download");await button("Descargar imagen").click();await(await download).saveAs(join(process.env.COLLECTION_PAYMENT_CAPTURES,`receipt-${mode}.png`));}
 
  }
- const final=await report();assert.notEqual(final.payments[0].contractId,final.payments[1].contractId);assert.equal(final.counts.bankTransfers,0);assert.equal(final.counts.walletSignatures,2);
+ const final=await report();assert.notEqual(final.payments[0].contractId,final.payments[1].contractId);assert.equal(final.counts.bankTransfers,0);assert.equal(final.counts.bankQrCreations,1);assert.equal(final.counts.walletSignatures,2);
  for(const width of [1440,390,320]){await page.setViewportSize({width,height:1000});await page.evaluate(()=>scrollTo(0,0));assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);if(process.env.COLLECTION_PAYMENT_CAPTURES){mkdirSync(process.env.COLLECTION_PAYMENT_CAPTURES,{recursive:true});await page.screenshot({path:join(process.env.COLLECTION_PAYMENT_CAPTURES,`payment-${width}.png`)});}}
  assert.deepEqual(errors,[]);console.log(`Collection payment browser workflows passed (${agent?"agent release":"manual release"}): USDC exact merchant net (including shared fee recipient), manual MXN settlement, real API/SQLite/cryptographic fixture signatures, distinct escrows, lost-submit recovery without duplicate funding, expired-cookie restore, receipt and 1440/390/320 layouts. Synthetic Stellar/Pey only; no real bank transfer or live wallet signature.`);
 }catch(e){console.error("Browser diagnostics:",pageErrors);if(lastPage)console.error((await lastPage.locator("body").innerText()).slice(0,6000));throw e;}finally{if(browser)await browser.close();if(server)await new Promise(r=>server.close(r));fixture?.close();rmSync(directory,{recursive:true,force:true});}

@@ -10,7 +10,7 @@ import { collectionSqlite } from "./sqlite.fixture";
 const bank={alias:"Local",name:"Titular privado",clabe:"032180000118359719",entity:"BUSINESS" as const};
 const providerId="01JBAVWE4NS5TGXHWGMX3KH23Q";
 
-test("MXN collection QR uses fresh owned ACTIVE bank data and one durable provider request",async()=>{
+test("MXN checkout QR uses fresh owned ACTIVE bank data without issuing a bank QR",async()=>{
   const fixture=collectionSqlite(), codec=new RampCodec(Buffer.alloc(32,24).toString("base64"));
   const repo=new D1CollectionRepository(fixture.db,codec);
   let now=Date.now(), registrationCalls=0, bankReads=0, qrCalls=0, status="PENDING";
@@ -35,8 +35,8 @@ test("MXN collection QR uses fresh owned ACTIVE bank data and one durable provid
     assert.equal(order.mode,"MXN");assert.equal(order.destination.kind,"codi");
     await assert.rejects(()=>qr.issue(bob,order.id),{code:"ORDER_NOT_FOUND"});
     const created=await Promise.all(Array.from({length:6},()=>qr.issue(alice,order.id)));
-    assert.equal(qrCalls,1);const ready=await qr.issue(alice,order.id);
-    assert.equal(ready.state,"ready");assert.equal(ready.payload,'{"TYP":1,"IDC":"CODI-TEST-1"}');
+    assert.equal(qrCalls,0);const ready=await qr.issue(alice,order.id);
+    assert.equal(ready.state,"ready");assert.equal(ready.payload,`copby:collection:${order.id}`);
     assert.equal((await qr.resolve(bob,ready.payload!)).id,order.id);
     await assert.rejects(()=>qr.resolve(bob,ready.payload!+" "),{code:"UNKNOWN_COLLECTION_QR"});
     assert.equal(bankReads,1,"Fresh verification should be reused");
@@ -44,7 +44,7 @@ test("MXN collection QR uses fresh owned ACTIVE bank data and one durable provid
     const recovered=await qr.resolve(bob,ready.payload!);
     assert.equal(recovered.id,order.id);
     assert.equal(bankReads,2,"Payer rechecks the merchant account after the observation expires");
-    assert.equal(qrCalls,1,"Reading an existing QR cannot create a new QR");
+    assert.equal(qrCalls,0,"Reading a checkout QR cannot issue a bank QR");
     status="ERROR";now+=61_000;
     await assert.rejects(()=>qr.resolve(bob,ready.payload!),{code:"BANK_ACCOUNT_NOT_READY"});
     assert.equal(bankReads,3);
@@ -61,7 +61,7 @@ test("MXN collection QR uses fresh owned ACTIVE bank data and one durable provid
   }finally{fixture.close();}
 });
 
-test("uncertain Pey registration and QR results remain durable and are never automatically repeated",async()=>{
+test("uncertain Pey registration remains durable and is never automatically repeated",async()=>{
   const fixture=collectionSqlite(),codec=new RampCodec(Buffer.alloc(32,25).toString("base64"));
   const repo=new D1CollectionRepository(fixture.db,codec),service=new CollectionService(repo,codec);
   let calls=0;
@@ -78,7 +78,7 @@ test("uncertain Pey registration and QR results remain durable and are never aut
   }finally{fixture.close();}
 });
 
-test("disabled Pey does not lock bank registration and an uncertain QR is not regenerated",async()=>{
+test("disabled Pey does not lock bank registration and an opaque checkout remains stable",async()=>{
   const fixture=collectionSqlite(),codec=new RampCodec(Buffer.alloc(32,26).toString("base64"));
   const repo=new D1CollectionRepository(fixture.db,codec),service=new CollectionService(repo,codec);
   const alice={address:Keypair.random().publicKey(),network:"testnet" as const};
@@ -96,9 +96,9 @@ test("disabled Pey does not lock bank registration and an uncertain QR is not re
     const qr=new CollectionQrService(repo,service,codec,pey);
     await qr.registerBank(alice,bank);await qr.refreshBank(alice);
     const order=await service.createOrder(alice,"unknown-qr-order",{mxnAmount:"100",concept:"Venta",merchantVersion:0,expiresInMinutes:15});
-    assert.equal((await qr.issue(alice,order.id)).state,"unknown");
-    assert.equal((await qr.issue(alice,order.id)).state,"unknown");
-    assert.equal(qrCalls,1);
+    assert.equal((await qr.issue(alice,order.id)).payload,`copby:collection:${order.id}`);
+    assert.equal((await qr.issue(alice,order.id)).payload,`copby:collection:${order.id}`);
+    assert.equal(qrCalls,0);
   }finally{fixture.close();}
 });
 
@@ -126,30 +126,33 @@ test("canonical identity mismatch invalidates previously ACTIVE bank readiness",
   }finally{fixture.close();}
 });
 
-test("closed orders suppress in-flight QR output and cannot reserve a new provider creation",async()=>{
+test("closed orders suppress in-flight QR output and cannot reserve a checkout QR",async()=>{
   const fixture=collectionSqlite(),codec=new RampCodec(Buffer.alloc(32,29).toString("base64"));
   const repo=new D1CollectionRepository(fixture.db,codec),service=new CollectionService(repo,codec);
   const owner={address:Keypair.random().publicKey(),network:"testnet" as const};
-  let orderId="", posts=0;
+  let posts=0;
   const pey=new PeyClient({enabled:true,apiKey:"test-secret",fetch:async(url)=>{
     if(String(url).endsWith("/bank-account"))return Response.json({id:providerId,codiStatus:"PENDING"});
     if(String(url).includes("bank-account/"))return Response.json({...bank,id:providerId,codiStatus:"ACTIVE"});
-    posts++;await repo.closeUnfunded(orderId,0,"cancelled",Date.now());
+    posts++;
     return Response.json({id:"CLOSED-QR",qrString:"closed-order-qr"},{status:201});
   }});
   const qr=new CollectionQrService(repo,service,codec,pey);
   try{
     await service.createMerchant(owner,{name:"Local",defaultMode:"MXN"});await qr.registerBank(owner,bank);await qr.refreshBank(owner);
-    const first=await service.createOrder(owner,"closing-in-flight",{mxnAmount:"100",concept:"Venta",merchantVersion:0,expiresInMinutes:15});orderId=first.id;
+    const first=await service.createOrder(owner,"closing-in-flight",{mxnAmount:"100",concept:"Venta",merchantVersion:0,expiresInMinutes:15});
+    const save=repo.saveQr.bind(repo);
+    repo.saveQr=async (...args:Parameters<typeof save>)=>{await repo.closeUnfunded(first.id,0,"cancelled",Date.now());return save(...args);};
     const result=await qr.issue(owner,first.id);
-    assert.equal(result.payload,null);assert.equal(result.shareable,false);assert.equal(posts,1);
+    assert.equal(result.payload,null);assert.equal(result.shareable,false);assert.equal(posts,0);
     assert.equal((await qr.read(owner,first.id))!.payload,null);
-    assert.equal((await repo.qr(first.id))!.payload,"closed-order-qr"); // Keep provider outcome for reconciliation.
+    assert.equal((await repo.qr(first.id))!.payload,`copby:collection:${first.id}`);
+    repo.saveQr=save;
     const second=await service.createOrder(owner,"closing-before-reserve",{mxnAmount:"100",concept:"Venta",merchantVersion:0,expiresInMinutes:15});
     const insert=repo.insertQr.bind(repo);
     repo.insertQr=async (...args:Parameters<typeof insert>)=>{await repo.closeUnfunded(second.id,0,"cancelled",Date.now());return insert(...args);};
     await assert.rejects(()=>qr.issue(owner,second.id),{code:"COLLECTION_EXPIRED"});
-    assert.equal(posts,1);
+    assert.equal(posts,0);
     const third=await service.createOrder(owner,"bank-changed-before-reserve",{mxnAmount:"100",concept:"Venta",merchantVersion:0,expiresInMinutes:15});
     repo.insertQr=async (...args:Parameters<typeof insert>)=>{
       const account=(await qr.bank(owner))!;
@@ -157,7 +160,7 @@ test("closed orders suppress in-flight QR output and cannot reserve a new provid
       return insert(...args);
     };
     await assert.rejects(()=>qr.issue(owner,third.id),{code:"BANK_ACCOUNT_NOT_READY"});
-    assert.equal(posts,1);
+    assert.equal(posts,0);
   }finally{fixture.close();}
 });
 

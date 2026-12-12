@@ -7,7 +7,7 @@ Branch `feat/codi`. Solo `http://localhost:3000`, desarrollo y Stellar Testnet. 
 Cada QR registrado tiene un pago persistente, un pagador reservado y como máximo un escrow. Cobrar conserva su monto original en MXN y la preferencia de recepción que tenía el comercio al crearlo.
 
 - **USDC:** el escrow entrega al comercio el equivalente completo cotizado, en su wallet.
-- **MXN:** el operador paga por fuera de la app, verifica la recepción completa en la cuenta del comercio y registra su confirmación. Solo después puede firmar la condición, aprobación y liberación; los USDC compensan al operador.
+- **MXN:** el cobro se comparte con un QR de COP By. Tras confirmar el depósito, el operador genera el QR bancario de Pey, lo paga desde su banco y adjunta el comprobante. Su confirmación activa al agente que firma la liberación Testnet. Los USDC compensan al operador.
 - La cotización muestra compra, comisión del operador de 2 % a 6 % cuando hay recepción MXN, comisión del escrow, comisión COP By de cero y total del pagador. La comisión del contrato se suma al total con aritmética entera para conservar el neto. El gas patrocinado no se factura otra vez.
 - La tasa USDC/MXN se consulta en CoinGecko. El operador publica y compromete la cotización; el pagador debe aceptarla antes de su vencimiento. Al aceptarla, los importes quedan fijados hasta el plazo de depósito del cobro, sin sustituir su escrow ni cambiar el destinatario.
 
@@ -32,8 +32,8 @@ Usa perfiles de navegador diferentes para cada persona. Varias pestañas dentro 
 6. **Pagador:** revisa el importe del comercio, porcentaje, costo del escrow y total. Pulsa **Aceptar total de … USDC** antes de que venza la cotización. Si venció, el operador actualiza primero. Una cotización MXN antigua sin porcentaje nuevo debe volver a cotizarse antes de aceptar.
 7. **Operador:** pulsa **Crear garantía del pago** y confirma en Cavos. La app prepara, conserva la firma, envía el mismo sobre y verifica su resultado.
 8. **Pagador:** pulsa **Pagar … USDC** y confirma en Cavos. El relayer patrocina XLM. Espera **Depósito confirmado · pago en pesos pendiente**; eso todavía no significa que el banco recibió pesos.
-9. **Operador:** abre **Ver QR bancario del comercio**, paga desde su app bancaria y comprueba que el comercio recibió los MXN completos. Registra referencia y marca la confirmación explícita. **El banco usa pesos reales aunque el escrow use USDC de Testnet.** La app no envía pesos ni valida un CEP.
-10. **Operador:** autoriza las acciones que se presenten para confirmar la condición, aprobar y liberar. Cada transacción conserva su autorización explícita en Cavos; no se simula que varias firmas sean una. El contrato compensa en USDC a su cuenta.
+9. **Operador:** pulsa **Generar QR CoDi del comercio** y escanéalo desde tu app bancaria. Si vence, revisa en el banco que no se haya pagado y pulsa **Renovar QR CoDi**. La app consulta el QR anterior en Pey y conserva el mismo importe y depósito. Comprueba que el comercio recibió los MXN completos, adjunta el comprobante en PNG, JPG o PDF de hasta 512 KB, escribe la referencia y marca la confirmación. **El banco usa pesos reales aunque el escrow use USDC de Testnet.** La app no envía pesos ni valida un CEP.
+10. **Agente:** en cobros nuevos configurados con el agente, el servidor firma la condición, la aprobación y la liberación tras guardar la confirmación. El operador puede pulsar **Reintentar liberación** sobre el mismo escrow si el envío se interrumpe. Los pagos ya creados con firma manual siguen pidiendo las firmas originales.
 11. **Ambos:** el pago pasa a **Pago completado** solo después de verificar liberación, saldo cero y transferencias exactas. El comprobante queda en el pago y en Cobrar, con compartir y descargar.
 
 Para recepción USDC del comercio se conserva el recorrido sin pago bancario ni comisión de liquidación del operador. Los escrows anteriores conservan Freighter y sus importes/destinos originales; no se reasignan a la nueva cuenta Cavos.
@@ -51,10 +51,11 @@ Además de los valores existentes de Cavos, D1 y escrow:
 ```dotenv
 COLLECTION_PAYMENTS_TESTNET_ENABLED=true
 COLLECTION_OPERATOR_CAVOS_WALLET=<dirección G de la cuenta Cavos del operador>
+COLLECTION_SETTLEMENT_AGENT_TESTNET_SECRET=<semilla S de una cuenta Testnet dedicada con XLM de prueba>
 ESCROW_TESTNET_TEMPORARY_FEE_RECIPIENT=<cuenta G autorizada para la comisión temporal>
 ```
 
-Para pagos nuevos, `COLLECTION_OPERATOR_CAVOS_WALLET` identifica tanto el acceso como la firma Cavos del operador y debe estar en `COLLECTIONS_PILOT_WALLETS`. La configuración original `ESCROW_TESTNET_PAYER` y `ESCROW_TESTNET_OPERATOR` se conserva para recuperar pagos Freighter anteriores. La identidad y el método de firma quedan fijados por pago. El flag no funciona en producción, mainnet ni otro origen. `PEY_COLLECTIONS_ENABLED=true` y la clave existente habilitan el alta/consulta/QR cuando el usuario lo solicita; no habilitan transferencias bancarias automáticas. Las claves permanecen en `.env.local` ignorado.
+Para pagos nuevos, `COLLECTION_OPERATOR_CAVOS_WALLET` identifica tanto el acceso como la firma Cavos del operador y debe estar en `COLLECTIONS_PILOT_WALLETS`. La configuración original `ESCROW_TESTNET_PAYER` y `ESCROW_TESTNET_OPERATOR` se conserva para recuperar pagos Freighter anteriores. La identidad y el método de firma quedan fijados por pago. La cuenta del agente paga el gas de sus firmas, y el operador de Cavos conserva el destino de USDC. Si cambias la semilla, los cobros que ya fijaron el firmante anterior necesitan su clave original para finalizar. El flag no funciona en producción, mainnet ni otro origen. `PEY_COLLECTIONS_ENABLED=true` y la clave existente habilitan el alta/consulta/QR cuando el usuario lo solicita; no habilitan transferencias bancarias automáticas. Las claves permanecen en `.env.local` ignorado.
 
 La migración `0009_collection_payments.sql` se aplicó únicamente con `--local --env staging`. Se conservaron los datos del escrow anterior. CoinGecko respondió con una referencia pública vigente sin clave; no hay una tasa fija o de ejemplo en el flujo real.
 

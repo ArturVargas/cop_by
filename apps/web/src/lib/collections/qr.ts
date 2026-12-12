@@ -58,14 +58,14 @@ export class CollectionQrService {
     if (!await this.repository.saveBank(next,old.version)) throw new RampError("REVISION_CONFLICT","El estado de la cuenta cambió. Actualiza de nuevo.",409);
     return next;
   }
-  private async eligible(order: CollectionOrder | null, refreshStale=false): Promise<{order: CollectionOrder; providerId?: string}> {
+  private async eligible(order: CollectionOrder | null, refreshStale=false): Promise<{order: CollectionOrder}> {
     if (!order || !['open','reserved'].includes(order.state) || order.expiresAt<=this.now()) throw new RampError("COLLECTION_EXPIRED","Este cobro ya no está disponible.",409);
     if (order.destination.kind!=="codi") return {order};
 
     const bank=await this.repository.bank(order.owner);
     const now=this.now();
     if (bank?.id===order.destination.bankAccountId && bank.state==="registered" && bank.codiStatus==="ACTIVE" && bank.providerId && bank.checkedAt!==null && bank.checkedAt<=now+5000) {
-      if (bank.checkedAt>=now-60_000) return {order,providerId:bank.providerId};
+      if (bank.checkedAt>=now-60_000) return {order};
       if (refreshStale) {
         await this.refreshBankForOwner(order.owner);
         return this.eligible(await this.repository.order(order.id));
@@ -76,7 +76,7 @@ export class CollectionQrService {
   private async visible(value: CollectionQr) {
     const order=await this.repository.order(value.orderId);
     let shareable=false;
-    if(order) { try { await this.eligible(order);shareable=value.state==="ready"; } catch(error) { if(!(error instanceof RampError))throw error; } }
+    if(order) { try { await this.eligible(order);shareable=value.state==="ready"&&value.providerId===null; } catch(error) { if(!(error instanceof RampError))throw error; } }
     return {...value,payload:shareable?value.payload:null,shareable};
   }
   async read(identity: CollectionIdentity,id: string) {
@@ -85,7 +85,7 @@ export class CollectionQrService {
   }
   async issue(identity: CollectionIdentity, id: string): Promise<CollectionQr & {shareable:boolean}> {
     const order=await this.service.order(identity,id);
-    const {providerId}=await this.eligible(order);
+    await this.eligible(order);
     const existing=await this.repository.qr(id); if(existing) return this.visible(existing);
     const expiration=Math.floor((order.expiresAt-this.now())/1000);
     if(order.destination.kind==="codi") {
@@ -98,11 +98,8 @@ export class CollectionQrService {
       await this.eligible(await this.service.order(identity,id));
       throw new RampError("COLLECTION_EXPIRED","El cobro cambió antes de generar el QR. Actualiza su estado.",409);
     }
-    let next:CollectionQr;
-    try {
-      const result=providerId ? await this.pey.createQr({bankAccountId:providerId,mxnCents:order.mxnCents,concept:order.concept,expiration,orderId:id}) : {id:null,qrString:`copby:collection:${id}`};
-      next={...pending,state:"ready",providerId:result.id,payload:result.qrString,digest:this.codec.fingerprintParts("collection-qr-payload-v1",[result.qrString]),version:1,updatedAt:this.now()};
-    } catch(error) { next={...pending,state:error instanceof RampError && error.code==="PEY_REQUEST_REJECTED"?"rejected":"unknown",version:1,updatedAt:this.now()}; }
+    const payload=`copby:collection:${id}`;
+    const next:CollectionQr={...pending,state:"ready",payload,digest:this.codec.fingerprintParts("collection-qr-payload-v1",[payload]),version:1,updatedAt:this.now()};
     if(!await this.repository.saveQr(next,0)) throw new RampError("REVISION_CONFLICT","Actualiza el estado del QR antes de compartirlo.",409);
     return this.visible(next);
   }
@@ -115,7 +112,11 @@ export class CollectionQrService {
     if(!order || order.network!==identity.network) throw new RampError("UNKNOWN_COLLECTION_QR","Este QR no corresponde a la red de tu wallet.",404);
     return (await this.eligible(order,true)).order;
   }
-  async renewFundedQr(order: CollectionOrder) {
+  async assertBankQrUnpaid(providerId: string) {
+    if(await this.pey.hasQrTransactions(providerId))
+      throw new RampError("BANK_QR_PAYMENT_RECORDED","Pey ya registra un movimiento para este QR. Revisa el abono y confirma la recepción en este mismo cobro.",409);
+  }
+  async createFundedQr(order: CollectionOrder) {
     const bank = await this.refreshBankForOwner(order.owner);
     if (order.destination.kind !== "codi" || bank.id !== order.destination.bankAccountId ||
         bank.merchantId !== order.merchantId || bank.state !== "registered" || bank.codiStatus !== "ACTIVE" || !bank.providerId) {

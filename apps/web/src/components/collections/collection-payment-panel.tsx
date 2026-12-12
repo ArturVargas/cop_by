@@ -119,17 +119,19 @@ export function CollectionPaymentPanel({payment:p,client,walletAddress,wallet,op
   </form>}
   {p.mode==="MXN"&&funded&&!p.manualConfirmation&&operator&&<form aria-labelledby={`${id}-mxn`} onSubmit={confirmSubmit} className="space-y-3">
    <h3 id={`${id}-mxn`} className="font-semibold">Pagar al comercio por CoDi</h3>
-   <p className="text-sm leading-6">Escanea el QR desde tu app bancaria y verifica que {p.merchantName} reciba {formatCollectionMxn(p.mxnAmount)} MXN completos.</p>
-   {p.bankQrPayload&&now<(p.bankQrExpiresAt??0)?<>
+   {p.bankQrRetryAt===undefined?<Button type="button" className={primary} disabled={!!busy} onClick={()=>void perform("Generando QR CoDi…",()=>client.renewPaymentBankQr(p.id,p.version))}>Generar QR CoDi del comercio</Button>:p.bankQrPayload&&now<(p.bankQrExpiresAt??0)?<>
+    <p className="text-sm leading-6">Escanea el QR desde tu app bancaria y verifica que {p.merchantName} reciba {formatCollectionMxn(p.mxnAmount)} MXN completos.</p>
     <CollectionQrImage payload={p.bankQrPayload} amount={p.mxnAmount}/>
     <p className="text-center text-sm text-wallet-muted">Vence a las {new Date(p.bankQrExpiresAt!).toLocaleTimeString("es-MX",{hour:"2-digit",minute:"2-digit"})}.</p>
    </>:<p role="status" className="text-sm text-wallet-muted">{now<(p.bankQrRetryAt??0)?"El QR está por confirmar. Actualiza este pago antes de intentar generarlo de nuevo.":"Venció el QR bancario. Puedes renovarlo en este mismo cobro."}</p>}
+   {p.bankQrExpiresAt&&<>
    <label htmlFor={`${id}-reference`} className="block text-sm font-semibold">Referencia o nota del pago (obligatoria)</label><input id={`${id}-reference`} name="reference" required minLength={4} maxLength={120} value={reference} onChange={e=>setReference(e.target.value)} className={field}/>
    <label htmlFor={`${id}-evidence`} className="block text-sm font-semibold">Comprobante de tu banco</label>
    <p id={`${id}-evidence-hint`} className="text-sm text-wallet-muted">Adjunta el archivo del pago. PNG, JPG o PDF de hasta 512 KB.</p>
    <input id={`${id}-evidence`} name="bankReceipt" type="file" required accept="image/png,image/jpeg,application/pdf" aria-describedby={`${id}-evidence-hint`} className={`${field} py-2 file:mr-2`}/>
    <label className="flex min-h-12 items-start gap-3 text-sm leading-6"><input type="checkbox" name="received" required className="mt-1 h-5 w-5 shrink-0 accent-wallet-brand"/><span>Confirmo que el comercio recibió {formatCollectionMxn(p.mxnAmount)} MXN. El depósito en Stellar por sí solo no confirma este pago.</span></label>
    <Button type="submit" disabled={!!busy} className={primary}>Registrar recepción de {formatCollectionMxn(p.mxnAmount)} MXN</Button>
+   </>}
   </form>}
   {operator&&p.bankEvidenceAttached&&<Button type="button" variant="outline" className="min-h-12 w-full" disabled={!!busy} onClick={downloadBankEvidence}>Descargar comprobante bancario</Button>}
   {operator&&p.agentSettlement&&p.manualConfirmation&&!done&&<div className="space-y-2" aria-label="Liberación automática de USDC">

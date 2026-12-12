@@ -40,7 +40,7 @@ export class CollectionClient {
   requestPayment(payload:string){return this.request<import("./collections/payment-types").CollectionPaymentView>("payments",{payload});}
   quotePayment(id:string,version:number,operatorFeeBps:number){return this.request<import("./collections/payment-types").CollectionPaymentView>(`payments/${id}/quote`,{version,operatorFeeBps});}
   acceptPayment(id:string,version:number,quoteId:string){return this.request<import("./collections/payment-types").CollectionPaymentView>(`payments/${id}/accept`,{version,quoteId});}
-  renewPaymentBankQr(id:string,version:number){return this.request<import("./collections/payment-types").CollectionPaymentView>(`payments/${id}/renew-bank-qr`,{version,previousUnpaid:true});}
+  renewPaymentBankQr(id:string,version:number,previousUnpaid?:true){return this.request<import("./collections/payment-types").CollectionPaymentView>(`payments/${id}/renew-bank-qr`,{version,previousUnpaid});}
   confirmPaymentMxn(id:string,version:number,reference:string,receipt:string){return this.request<import("./collections/payment-types").CollectionPaymentView>(`payments/${id}/confirm-mxn`,{version,reference,receipt,received:true});}
   resumeMxnRelease(id:string){return this.request<import("./collections/payment-types").CollectionPaymentView>(`payments/${id}/resume-agent`,{});}
   paymentBankEvidence(id:string){return this.request<import("./collections/bank-evidence").BankEvidence>(`payments/${id}/bank-evidence`);}

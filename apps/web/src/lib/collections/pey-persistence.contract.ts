@@ -29,7 +29,8 @@ export async function peyPersistenceContract(db: RampDatabase) {
   const linked=await qr.linkBank(second,"01JBAVWE4NS5TGXHWGMX3KH23Q",bank);assert.equal(linked.codiStatus,"ACTIVE");assert.equal(registers,1);
   const order=await service.createOrder(owner,"d1-codi-order",{mxnAmount:"100",concept:"D1 sale",merchantVersion:0,expiresInMinutes:15});
   await Promise.all(Array.from({length:6},()=>qr.issue(owner,order.id)));
-  const ready=await qr.issue(owner,order.id);assert.equal(creates,1);assert.equal(ready.state,"ready");
+  const ready=await qr.issue(owner,order.id);assert.equal(creates,0);assert.equal(ready.state,"ready");
+  assert.equal(ready.payload,`copby:collection:${order.id}`);
   assert.equal((await qr.resolve(owner,ready.payload!)).id,order.id);
   const encrypted=await db.prepare("SELECT encrypted_data FROM collection_bank_accounts WHERE merchant_id=?1").bind(merchant.id).first();
   assert.ok(!String(encrypted!.encrypted_data).includes(bank.clabe));

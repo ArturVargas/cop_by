@@ -25,13 +25,20 @@ export async function paymentBrowserFixture(origin:string,cavosOperator=false,ag
  const sqlite=collectionSqlite(),codec=new RampCodec(Buffer.alloc(32,24).toString("base64")),keys=[Keypair.random(),Keypair.random(),Keypair.random()];
  const admin=keys[0].publicKey(),operator=keys[1].publicKey(),repository=new D1CollectionRepository(sqlite.db,codec),service=new CollectionService(repository,codec);
  const bankId="01ARZ3NDEKTSV4RRFFQ69G5FAV",bankInput={alias:"Caja",name:"Tienda MXN",clabe:"032180000118359719",entity:"PERSON" as const};
- const pey=new PeyClient({enabled:true,apiKey:"synthetic",fetch:async(input)=>Response.json(String(input).includes("/bank-account/")?{...bankInput,id:bankId,codiStatus:"ACTIVE"}:{id:"fixture-qr",qrString:"synthetic-codi-payload"})});
+ const pey=new PeyClient({enabled:true,apiKey:"synthetic",fetch:async input=>{
+  const path=new URL(String(input)).pathname;
+  if(path.startsWith("/bank-account/"))return Response.json({...bankInput,id:bankId,codiStatus:"ACTIVE"});
+  if(path.startsWith("/transaction/codi/qr/"))return Response.json({items:[],nextToken:null});
+  assert.equal(path,"/codi/qr");
+  counts.bankQrCreations++;
+  return Response.json({id:"fixture-qr",qrString:"synthetic-codi-payload"});
+ }});
  const qr=new CollectionQrService(repository,service,codec,pey),paymentsRepo=new CollectionPaymentRepository(sqlite.db,codec,repository);
  const agent=Keypair.random();
  const config={settlementKey:agentRelease?agent:undefined,payer:admin,operator,operatorAccount:cavosOperator?operator:admin,operatorSigning:cavosOperator?"cavos" as const:"freighter" as const,apiKey:"fixture",treasury:admin,temporaryTreasury:true as const,wasmHash:"a".repeat(64),factoryWasmHash:"b".repeat(64)};
  const accounts=async(id:string)=>({id,sequence:"10",thresholds:{low_threshold:1,med_threshold:1,high_threshold:1},signers:[{key:id,type:"ed25519_public_key",weight:1}],balances:[{asset_type:"credit_alphanum4",asset_code:"USDC",asset_issuer:PROBE_ISSUER,is_authorized:true,balance:"100"},{asset_type:"native",balance:"20"}]});
  const prepared=new Map<string,{action:ProbeAction;run:ProbeRun;contract:string;escrow:any}>(),chain=new Map<string,any>(),escrows=new Map<string,any>(),balances=new Map<string,bigint>();
- const counts={walletSignatures:0,freighterSignatures:0,relays:0,broadcasts:0,fundingPrepares:0,bankTransfers:0,agentSettlements:0,agentFailures:0};
+ const counts={walletSignatures:0,freighterSignatures:0,relays:0,broadcasts:0,fundingPrepares:0,bankTransfers:0,bankQrCreations:0,agentSettlements:0,agentFailures:0};
  let ledger=100;
  const transfer=(from:string,to:string,units:bigint)=>new xdr.ContractEvent({ext:new xdr.ExtensionPoint(0),contractId:Address.fromString(PROBE_SAC).toScAddress().contractId(),type:xdr.ContractEventType.contract(),body:new xdr.ContractEventBody(0,new xdr.ContractEventV0({topics:[nativeToScVal("transfer",{type:"symbol"}),Address.fromString(from).toScVal(),Address.fromString(to).toScVal()],data:nativeToScVal(units,{type:"i128"})}))});
  const broadcast=async(encoded:string)=>{

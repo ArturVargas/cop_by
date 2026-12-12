@@ -57,3 +57,19 @@ test("Pey can issue a diagnostic QR to the API-key-linked default account withou
   }});
   assert.equal((await client.createQr({mxnCents:"100",concept:"Prueba COP By",expiration:600,orderId:"qualification-test"})).id,"DEFAULT-QR");
 });
+
+test("Pey QR renewal can tell an empty transaction history from a payment or an uncertain response",async()=>{
+  let payload:unknown={items:[],nextToken:null};
+  const client=new PeyClient({enabled:true,apiKey:"fixture",fetch:async(url,init)=>{
+    assert.equal(url,"https://api.pey.mx/transaction/codi/qr/AB12CD34EF");
+    assert.equal(init?.method,"GET");
+    return Response.json(payload);
+  }});
+  assert.equal(await client.hasQrTransactions("AB12CD34EF"),false);
+  payload={items:[{status:"PAID",amount:100}],nextToken:null};
+  assert.equal(await client.hasQrTransactions("AB12CD34EF"),true);
+  payload={items:[],nextToken:"page"};
+  assert.equal(await client.hasQrTransactions("AB12CD34EF"),true);
+  payload={unknown:[]};
+  await assert.rejects(()=>client.hasQrTransactions("AB12CD34EF"),{code:"PEY_INVALID_RESPONSE"});
+});

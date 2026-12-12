@@ -61,6 +61,12 @@ export class PeyClient {
     try { return {...parseBankInput({alias:b.alias,name:b.name,clabe:b.clabe,entity:b.entity,...(b.taxId===undefined?{}:{taxId:b.taxId})}),...result}; }
     catch { throw new RampError("PEY_INVALID_RESPONSE","No pudimos verificar los datos de la cuenta CoDi.",502); }
   }
+  async hasQrTransactions(id: string) {
+    if(!/^[a-z\d_-]{1,128}$/i.test(id))throw new RampError("INVALID_CODI_QR","No podemos consultar el QR anterior.",409);
+    const result=object(await this.request(`/transaction/codi/qr/${id}`));
+    if(!Array.isArray(result.items)||result.nextToken!=null&&typeof result.nextToken!=="string")throw new RampError("PEY_INVALID_RESPONSE","No pudimos verificar los movimientos del QR anterior.",502);
+    return result.items.length>0||!!result.nextToken;
+  }
   // Omission is supported by Pey for its API-key-linked account; merchant orders always pass an explicit verified account.
   async createQr(input: {bankAccountId?:string;mxnCents:string;concept:string;expiration:number;orderId:string}): Promise<{id:string;qrString:string}> {
     if (input.bankAccountId!==undefined && (typeof input.bankAccountId!=="string" || !/^[0-9A-HJKMNP-TV-Z]{26}$/.test(input.bankAccountId)) || typeof input.mxnCents!=="string" || !/^\d{1,16}$/.test(input.mxnCents) || BigInt(input.mxnCents)<=0n || !text(input.concept,40) || !Number.isSafeInteger(input.expiration) || input.expiration<360 || !text(input.orderId,100)) throw new RampError("INVALID_CODI_QR","Revisa el monto, concepto y vigencia del cobro CoDi.");

@@ -103,8 +103,8 @@ export async function handleCollectionRequest(request: Request, path: string[], 
         if(method==="accept"){only(body,["version","quoteId"]);if(typeof body.version!=="number"||typeof body.quoteId!=="string")fail("INVALID_REQUEST","Revisa el total antes de aceptar.");return response(await payments.accept(actor,path[1],body.version,body.quoteId));}
         if(method==="renew-bank-qr"){
           only(body,["version","previousUnpaid"]);
-          if(typeof body.version!=="number"||body.previousUnpaid!==true)fail("INVALID_REQUEST","Comprueba en tu banco que el QR anterior no se pagó.");
-          return response(await payments.renewBankQr(actor,path[1],body.version));
+          if(typeof body.version!=="number"||body.previousUnpaid!==undefined&&body.previousUnpaid!==true)fail("INVALID_REQUEST","Actualiza el QR antes de continuar.");
+          return response(await payments.renewBankQr(actor,path[1],body.version,body.previousUnpaid===true));
         }
         if(method==="confirm-mxn"){
           only(body,["version","reference","receipt","received"]);

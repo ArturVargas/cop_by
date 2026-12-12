@@ -115,14 +115,23 @@ export class CollectionPayments{
    fail("Esta acción solo está disponible después del depósito confirmado y antes de registrar la recepción en pesos.","MXN_SETTLEMENT_NOT_READY");
   }
  }
- async renewBankQr(address: string, id: string, version: number) {
+ private async operatorBankQr(p:CollectionPayment){
+  if(p.renewedBankQr)return p.renewedBankQr;
+  // Older checkout QRs may already exist in Pey. Honor them until expiry.
+  const legacy=await this.orders.qr(p.order.id);
+  if(legacy?.providerId)return {providerId:legacy.providerId,payload:legacy.payload??undefined,expiresAt:p.order.expiresAt,retryAt:p.order.expiresAt+15_000};
+ }
+ async renewBankQr(address: string, id: string, version: number, previousUnpaid=false) {
   const p=await this.get(address,id);this.operator(address,p);this.version(p,version);this.awaitingMxn(p);
-  if ((p.renewedBankQr?.retryAt ?? p.order.expiresAt) > this.now()) {
+  const previous=await this.operatorBankQr(p);
+  if(previous&&previous.retryAt>this.now()){
    fail("El QR anterior todavía puede recibir pagos. Comprueba el estado en tu banco.","BANK_QR_STILL_ACTIVE");
   }
+  if(previous&&!previousUnpaid)fail("Comprueba en tu banco que el QR anterior no se pagó.","BANK_QR_UNPAID_REQUIRED",400);
+  if(previous?.providerId)await this.qr.assertBankQrUnpaid(previous.providerId);
   // Reserve before calling Pey. If the response is lost, wait out the possible QR lifetime.
-  const pending=await this.repository.save({...p,renewedBankQr:{retryAt:this.now()+16*60_000}},p.version);
-  const result=await this.qr.renewFundedQr(p.order);
+  const pending=await this.repository.save({...p,renewedBankQr:{...previous,retryAt:this.now()+16*60_000}},p.version);
+  const result=await this.qr.createFundedQr(p.order);
   const receivedAt=this.now();
   const renewed=await this.repository.save({...pending,renewedBankQr:{payload:result.qrString,providerId:result.id,expiresAt:receivedAt+15*60_000,retryAt:receivedAt+15*60_000}},pending.version);
   return this.view(address,renewed);
@@ -140,6 +149,7 @@ export class CollectionPayments{
   else if(header.startsWith("255044462d"))kind="pdf";
   else fail("Usa un comprobante en PNG, JPG o PDF.","MXN_RECEIPT_INVALID",400);
   if(bytes.length<24||bytes.length>BANK_EVIDENCE_MAX_BYTES||bytes.toString("base64")!==data)fail("No pudimos leer el comprobante. Usa PNG, JPG o PDF de hasta 512 KB.","MXN_RECEIPT_INVALID",400);
+  if(!(await this.operatorBankQr(p))?.providerId)fail("Genera primero el QR CoDi para este cobro.","BANK_QR_REQUIRED");
   return this.view(address,await this.repository.save({...p,manualConfirmation:{actor:address,at:this.now(),reference:reference.trim(),evidence:{kind,data}},},p.version));
  }
  async bankEvidence(address: string, id: string) {
@@ -240,8 +250,8 @@ export class CollectionPayments{
  private async view(address:string,p:CollectionPayment):Promise<CollectionPaymentView>{
   const q=p.quote,action=p.acceptedAt?probeAction(p.run):null;
   const operatorSettlement=this.isOperator(address,p)&&paymentState(p)==="settling";
-  const renewedQr=p.renewedBankQr;
-  const bankQr=operatorSettlement?{bankQrPayload:renewedQr?renewedQr.payload:(await this.orders.qr(p.order.id))?.payload??undefined,bankQrExpiresAt:renewedQr?.expiresAt??p.order.expiresAt,bankQrRetryAt:renewedQr?.retryAt??p.order.expiresAt}:{};
+  const bank=operatorSettlement?await this.operatorBankQr(p):undefined;
+  const bankQr=bank?{bankQrPayload:(bank.expiresAt??0)>this.now()?bank.payload:undefined,bankQrExpiresAt:bank.expiresAt,bankQrRetryAt:bank.retryAt}:{};
   const canAct=!!action&&(action==="fund"?address===p.payer:this.isOperator(address,p))&&!(p.order.mode==="MXN"&&isSettlementAction(action)&&(!p.manualConfirmation||p.run.settlementSigner));
   return{operatorAccount:this.operatorAccount(p),operatorSigning:p.operatorSigning??"freighter",id:p.id,orderId:p.order.id,merchantName:p.order.merchantName,mode:p.order.mode,mxnAmount:unitsToAmount(BigInt(p.order.mxnCents),2),concept:p.order.concept,state:paymentState(p),version:p.version,payer:p.payer,operator:p.operator,receiver:p.run.collection?.receiver??null,treasury:p.treasury,temporaryTreasury:true,quote:q&&{...q,principalUsdc:unitsToAmount(BigInt(q.principalUnits),7),bankFeeUsdc:unitsToAmount(BigInt(q.bankFeeUnits),7),netUsdc:unitsToAmount(BigInt(q.netUnits),7),protocolFeeUsdc:unitsToAmount(BigInt(q.protocolFeeUnits),7),grossUsdc:unitsToAmount(BigInt(q.grossUnits),7)},acceptedAt:p.acceptedAt,completedAt:p.completedAt??null,fundingDeadline:p.order.expiresAt,manualConfirmation:p.manualConfirmation&&{at:p.manualConfirmation.at,reference:p.manualConfirmation.reference},contractId:p.run.contractId,action,canAct,step:canAct?p.run.steps.find(s=>s.action===action)??null:null,transactions:p.run.steps.map(s=>({action:s.action,state:s.state,hash:s.relayHash??null})),...bankQr,...(p.run.settlementSigner?{agentSettlement:true,agentAvailable:!!this.agentKey(p)}:{}),...(this.isOperator(address,p)&&p.manualConfirmation?.evidence?{bankEvidenceAttached:true}:{})};
  }
