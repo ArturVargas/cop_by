@@ -8,7 +8,7 @@ export const PROBE_FACTORY="CDHBR6AFWLSLZGAQSXGYRBUEMZHV4AYHH7EAXVOU5VKOV3P5LSER
 export const PROBE_ACTIONS=["trustline","deploy","fund","complete","approve","release"] as const;
 export type ProbeAction=typeof PROBE_ACTIONS[number];
 export type ProbeStep={action:ProbeAction;state:"preparing"|"prepared"|"signed"|"submitted"|"confirmed"|"failed";unsignedXdr?:string;signedXdr?:string;hash?:string;relayHash?:string;candidateHash?:string;auth?:string[];error?:string;ledger?:number};
-export type ProbeRun={collection?:CollectionEscrowTerms;id:string;payer:string;operator:string;contractId:string|null;version:number;steps:ProbeStep[];createdAt:number;treasury?:string|null;temporaryTreasury?:boolean;wasmHash?:string|null;factoryWasmHash?:string|null};
+export type ProbeRun={collection?:CollectionEscrowTerms;settlementSigner?:string;id:string;payer:string;operator:string;contractId:string|null;version:number;steps:ProbeStep[];createdAt:number;treasury?:string|null;temporaryTreasury?:boolean;wasmHash?:string|null;factoryWasmHash?:string|null};
 export type ProbeConfig={operatorSponsored?:boolean;payer:string;operator:string;apiKey:string;treasury:string|null;temporaryTreasury?:boolean;wasmHash:string|null;factoryWasmHash?:string|null};
 export type ProbeIntent={runId:string;action:ProbeAction;hash:string|null};
 export type ProbeAccount={id:string;sequence?:string;thresholds:{low_threshold:number;med_threshold:number;high_threshold:number};signers:{key:string;type:string;weight:number}[];balances?:{asset_type:string;asset_code?:string;asset_issuer?:string;balance:string;is_authorized?:boolean}[]};
@@ -24,8 +24,14 @@ export function probeConfig(env:Record<string,string|undefined>,origin:string):P
  return {payer,operator,treasury,temporaryTreasury:!!temporary,wasmHash,factoryWasmHash,apiKey:env.TRUSTLESS_WORK_TESTNET_API_KEY};
 }
 export function probeAction(run:ProbeRun):ProbeAction|null{return PROBE_ACTIONS.find(action=>!run.steps.some(step=>step.action===action&&step.state==="confirmed"))??null;}
-export function probeSigner(action:ProbeAction,run:Pick<ProbeRun,"payer"|"operator">){return action==="fund"?run.payer:run.operator;}
-export function probeRoles(run:Pick<ProbeRun,"payer"|"operator"|"collection">){return {approver:run.operator,service_provider:run.operator,release_signer:run.operator,receiver:run.collection?.receiver??run.operator,platform:run.payer,dispute_resolver:run.payer};}
+export function isSettlementAction(action:ProbeAction|null){return action==="complete"||action==="approve"||action==="release";}
+export function probeSigner(action:ProbeAction,run:Pick<ProbeRun,"payer"|"operator"|"settlementSigner">){
+ return action==="fund"?run.payer:isSettlementAction(action)?run.settlementSigner??run.operator:run.operator;
+}
+export function probeRoles(run:Pick<ProbeRun,"payer"|"operator"|"collection"|"settlementSigner">){
+ const signer=run.settlementSigner??run.operator;
+ return {approver:signer,service_provider:signer,release_signer:signer,receiver:run.collection?.receiver??run.operator,platform:run.payer,dispute_resolver:run.payer};
+}
 export function validateProbeEscrow(value:any,run:ProbeRun,initial=false){
  const terms=escrowTerms(run);
  if(!value||BigInt(value.amount)!==terms.amount||value.platform_fee!==0||value.trustline?.address!==PROBE_SAC||value.engagement_id!==terms.engagementId||value.title!==terms.title||value.description!==terms.description||value.receiver_memo!==0)probeFail("El escrow no coincide con la prueba de 1 USDC de Circle.");
@@ -55,9 +61,9 @@ export function validateProbeEnvelope(xdr:string,action:ProbeAction,run:ProbeRun
  if(action==="fund"){
   if(!config.treasury||method!=="fund_escrow"||args.length!==3||args[0]!==run.payer||BigInt(args[2])!==escrowTerms(run).amount)probeFail("No se puede depositar sin validar el monto y la cuenta del protocolo.");
   validateProbeEscrow(args[1],run,true);
- }else if(action==="complete"){if(method!=="change_milestone_status")probeFail("Método incorrecto.");same(args,[0,"completed",escrowTerms(run).evidence,run.operator]);}
- else if(action==="approve"){if(method!=="approve_milestone")probeFail("Método incorrecto.");same(args,[0,run.operator]);}
- else if(action==="release"){if(!config.treasury||method!=="release_funds")probeFail("Falta verificar la cuenta oficial del protocolo.");same(args,[run.operator,config.treasury]);}
+ }else if(action==="complete"){if(method!=="change_milestone_status")probeFail("Método incorrecto.");same(args,[0,"completed",escrowTerms(run).evidence,probeSigner(action,run)]);}
+ else if(action==="approve"){if(method!=="approve_milestone")probeFail("Método incorrecto.");same(args,[0,probeSigner(action,run)]);}
+ else if(action==="release"){if(!config.treasury||method!=="release_funds")probeFail("Falta verificar la cuenta oficial del protocolo.");same(args,[probeSigner(action,run),config.treasury]);}
  return tx;
 }
 export function verifyProbeSignature(signedXdr:string,storedXdr:string,account:ProbeAccount){

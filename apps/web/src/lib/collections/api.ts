@@ -7,9 +7,10 @@ import { unitsToAmount } from "../ramp/domain";
 import { createCollectionRuntime, type CollectionRuntime } from "./runtime";
 import type { CollectionOrder, Merchant, CollectionBank, CollectionQr } from "./types";
 import { collectionPaymentConfig } from "./payment-service";
-import { PROBE_ACTIONS, probeConfig, type ProbeIntent } from "./escrow-probe";
+import { isSettlementAction, PROBE_ACTIONS, probeConfig, type ProbeIntent } from "./escrow-probe";
+import type { CollectionPaymentView } from "./payment-types";
 
-type Options = { env?: Record<string,string|undefined>; runtime?: () => CollectionRuntime | Promise<CollectionRuntime> };
+type Options = { env?: Record<string,string|undefined>; runtime?: () => CollectionRuntime | Promise<CollectionRuntime>; schedule?: (task:()=>Promise<void>)=>void };
 const COOKIE = "copby_collections";
 function fail(code: string, message: string, status = 400): never { throw new RampError(code,message,status); }
 function only(body: Record<string,unknown>, fields: string[]) {
@@ -86,6 +87,11 @@ export async function handleCollectionRequest(request: Request, path: string[], 
     if(path[0]==="payments"){
       if(!runtime.payments)fail("COLLECTION_PAYMENTS_DISABLED","El pago con QR todavía no está habilitado.",503);
       const payments=runtime.payments(),actor=session.address;
+      const scheduleSettlement=(payment:CollectionPaymentView,recover=false)=>{
+        if(payment.agentAvailable&&payment.bankEvidenceAttached&&isSettlementAction(payment.action)){
+          options.schedule?.(()=>payments.advanceMxnRelease(actor,payment.id,recover).catch(()=>{}));
+        }
+      };
       if(path.length===1&&request.method==="GET")return response({items:await payments.list(actor)});
       if(path.length===1&&request.method==="POST"){const body=await json(request);only(body,["payload"]);if(typeof body.payload!=="string")fail("INVALID_REQUEST","Escanea un QR registrado.");return response(await payments.request({address:actor,network:"testnet"},body.payload));}
       if(path.length>=2&&!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(path[1]))fail("NOT_FOUND","Pago no encontrado.",404);
@@ -100,14 +106,31 @@ export async function handleCollectionRequest(request: Request, path: string[], 
           if(typeof body.version!=="number"||body.previousUnpaid!==true)fail("INVALID_REQUEST","Comprueba en tu banco que el QR anterior no se pagó.");
           return response(await payments.renewBankQr(actor,path[1],body.version));
         }
-        if(method==="confirm-mxn"){only(body,["version","reference","receipt"]);if(typeof body.version!=="number"||typeof body.reference!=="string"||typeof body.receipt!=="string")fail("INVALID_REQUEST","Confirma el pago en pesos con su referencia.");return response(await payments.confirmMxn(actor,path[1],body.version,body.reference,body.receipt));}
+        if(method==="confirm-mxn"){
+          only(body,["version","reference","receipt","received"]);
+          if(typeof body.version!=="number"||typeof body.reference!=="string"||typeof body.receipt!=="string"||body.received!==true)fail("INVALID_REQUEST","Confirma el pago en pesos con su referencia.");
+          const payment=await payments.confirmMxn(actor,path[1],body.version,body.reference,body.receipt);
+          scheduleSettlement(payment);
+          return response(payment);
+        }
+        if(method==="resume-agent"){
+          only(body,[]);
+          const payment=await payments.status(actor,path[1]);
+          if(actor!==payment.operatorAccount)fail("Esta acción corresponde al operador.","OPERATOR_REQUIRED",403);
+          if(!payment.agentAvailable)fail("La firma del agente del cobro no está disponible.","SETTLEMENT_AGENT_UNAVAILABLE",503);
+          if(!payment.bankEvidenceAttached)fail("Confirma la recepción en pesos y adjunta el comprobante antes de liberar.","MXN_CONFIRMATION_REQUIRED",409);
+          scheduleSettlement(payment,true);
+          return response(payment);
+        }
         if(["prepare","sign","submit","retry","refresh"].includes(method)){
           only(body,method==="refresh"?["relayHash"]:method==="sign"?["version","action","signedXdr"]:method==="submit"||method==="retry"?["version","action","runId","hash"]:["version","action"]);
           if(method!=="refresh"&&(typeof body.version!=="number"||typeof body.action!=="string"))fail("INVALID_REQUEST","Actualiza el paso antes de continuar.");
           if(method==="sign"&&(typeof body.signedXdr!=="string"||body.signedXdr.length>14000))fail("INVALID_REQUEST","La firma no es válida.");
           if(body.relayHash!==undefined&&(typeof body.relayHash!=="string"||!/^([a-f\d]{64})$/.test(body.relayHash)))fail("INVALID_REQUEST","El hash no es válido.");
           const intent=method==="submit"||method==="retry"?probeIntent({runId:body.runId,action:body.action,hash:body.hash}):undefined;
-          return response(await payments.act(actor,path[1],method as "prepare"|"sign"|"submit"|"retry"|"refresh",{version:body.version as number,action:body.action as string,signedXdr:body.signedXdr as string,relayHash:body.relayHash as string,intent}));
+          const payment=await payments.act(actor,path[1],method as "prepare"|"sign"|"submit"|"retry"|"refresh",{version:body.version as number,action:body.action as string,signedXdr:body.signedXdr as string,relayHash:body.relayHash as string,intent});
+          if(method==="refresh"&&payment.state!=="recovery_required")scheduleSettlement(payment);
+          return response(payment);
         }
       }
       fail("NOT_FOUND","Ruta de pago no encontrada.",404);

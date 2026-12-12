@@ -28,7 +28,8 @@ try{
   res.setHeader("Content-Type","text/html");res.end(`<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/style.css"><body class="bg-wallet-surface"><div id="root"></div><script>window.operator=${JSON.stringify(fixture.operator)};window.address=${JSON.stringify(fixture.admin)};if(location.pathname==="/operator")window.address=${JSON.stringify(fixture.operatorAccount)};window.fixtureWallet={status:'ready',trustlineReady:true,address:window.address,openModal:()=>{},wallet:{address:window.address,chain:'stellar',network:'stellar-testnet',signMessage:async(message)=>{const proof=await(await fetch('/fixture/sign-message',{method:'POST',body:JSON.stringify({message,operatorLogin:window.address===window.operator})})).json();return {...proof,signature:Uint8Array.from(atob(proof.signature),c=>c.charCodeAt(0))};},signXdr:async(xdr)=>(await(await fetch('/fixture/sign',{method:'POST',body:JSON.stringify({xdr,who:window.address===window.operator?'operator':'payer'})})).json()).signedTxXdr,relayer:{getSource:async()=>window.operator,submit:async(kind,xdr)=>(await(await fetch('/fixture/relay',{method:'POST',body:JSON.stringify({xdr})})).json()).hash}}};</script><script src="/ui.js"></script></body></html>`);
  }catch(e){res.statusCode=500;res.end(JSON.stringify({error:{message:e.stack??e.message}}));}});
  await new Promise(r=>server.listen(0,"127.0.0.1",r));var origin=`http://127.0.0.1:${server.address().port}`;
- fixture=await require(join(directory,"api.cjs")).paymentBrowserFixture(origin,process.env.COLLECTION_OPERATOR_SIGNER==="cavos");
+ const agent=process.env.COLLECTION_AGENT_RELEASE==="true";
+ fixture=await require(join(directory,"api.cjs")).paymentBrowserFixture(origin,process.env.COLLECTION_OPERATOR_SIGNER==="cavos",agent);
  await build({stdin:{contents:`import React from 'react';import{createRoot}from'react-dom/client';import{PayerCollectionFlow}from'./src/components/collections/payer-collection-flow';import{CollectionOperator}from'./src/components/collections/collection-operator';const root=createRoot(document.getElementById('root'));window.renderFixture=()=>root.render(<React.StrictMode>{location.pathname==='/operator'?<CollectionOperator address={window.address}/>:<div style={{maxWidth:512,margin:"auto",padding:16}}><PayerCollectionFlow wallet={window.fixtureWallet.wallet} network="testnet"/></div>}</React.StrictMode>);window.renderFixture();`,resolveDir:root,loader:"tsx"},outfile:join(directory,"ui.js"),bundle:true,platform:"browser",jsx:"automatic",alias:{"@":join(root,"src")},define:{"process.env.NODE_ENV":'"development"',"process.env":'{}'},plugins:[{name:"synthetic-wallets",setup(b){b.onResolve({filter:/use-stellar-wallet$/},()=>({path:"wallet",namespace:"fixture"}));b.onResolve({filter:/^@stellar\/freighter-api$/},()=>({path:"freighter",namespace:"fixture"}));b.onLoad({filter:/.*/,namespace:"fixture"},args=>({loader:"js",contents:args.path==="wallet"?`export const useStellarWallet=()=>window.fixtureWallet;`:`export const requestAccess=async()=>({address:window.operator});export const getAddress=requestAccess;export const getNetworkDetails=async()=>({networkPassphrase:'Test SDF Network ; September 2015'});export const signTransaction=async(xdr)=>fetch('/fixture/sign',{method:'POST',body:JSON.stringify({xdr,who:'operator'})}).then(r=>r.json());`}));}}]});
  execFileSync(process.execPath,[require.resolve("tailwindcss/lib/cli.js"),"-i",join(root,"src/app/globals.css"),"-o",join(directory,"style.css"),"--minify"],{cwd:root,stdio:"pipe"});
  browser=await chromium.launch({headless:true,executablePath:"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"});const context=await browser.newContext(),page=await context.newPage(),errors=[];lastPage=page;page.on("pageerror",e=>{errors.push(e.message);pageErrors.push(e.message);});page.setDefaultTimeout(15000);
@@ -78,9 +79,29 @@ await page.getByRole("heading",{name:"Listo para depositar",exact:true}).waitFor
    assert.equal(await button("Preparar este paso").count(),0);await page.getByLabel("Referencia o nota del pago (obligatoria)",{exact:true}).fill("SPEI test reference - manual fixture");
    await page.getByRole("img",{name:/QR del cobro/}).waitFor();
    await page.getByLabel("Comprobante de tu banco",{exact:true}).setInputFiles({name:"receipt.png",mimeType:"image/png",buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==","base64")});
-   await page.getByRole("checkbox").check();await button("Registrar recepción de 100.00 MXN").click();assert.notEqual((await report()).payments.find(p=>p.mode===mode).state,"paid");
+   await page.getByRole("checkbox").check();await button("Registrar recepción de 100.00 MXN").click();if(!agent)assert.notEqual((await report()).payments.find(p=>p.mode===mode).state,"paid");
   }
-  if(!cavos)await button("Conectar Freighter").click();await step();await page.getByText(cavos?"Autorizar liberación":"Aprobar liberación",{exact:true}).waitFor();await step();await page.getByText(cavos?"Liberar USDC al destinatario":"Liberar fondos",{exact:true}).waitFor();await step();await page.getByRole("heading",{name:"Pago completado",exact:true,level:2}).waitFor();
+  if(mode==="USDC"||!agent){
+   if(!cavos)await button("Conectar Freighter").click();
+   await step();await page.getByText(cavos?"Autorizar liberación":"Aprobar liberación",{exact:true}).waitFor();
+   await step();await page.getByText(cavos?"Liberar USDC al destinatario":"Liberar fondos",{exact:true}).waitFor();
+   await step();
+  }
+  if(mode==="MXN"&&agent){
+   await page.getByRole("heading",{name:"Pago por revisar",exact:true}).waitFor();
+   assert.equal((await report()).counts.agentFailures,1);
+   await button("Reintentar liberación").click();
+  }
+  await page.getByRole("heading",{name:"Pago completado",exact:true,level:2}).waitFor();
+  if(mode==="MXN"){
+   await button("Descargar comprobante bancario").waitFor();
+   if(agent){
+    const settled=await report();
+    assert.equal(settled.counts.agentSettlements,3);
+    assert.equal(settled.counts.relays,result.counts.relays);
+    assert.equal(settled.counts.freighterSignatures,result.counts.freighterSignatures);
+   }
+  }
   result=await report();p=result.payments.find(p=>p.mode===mode);assert.equal(p.state,"paid");assert.equal(result.orders.find(o=>o.mode===mode).state,"paid");assert.equal(p.transactions.filter(t=>t.state==="confirmed").length,6);
   await context.clearCookies();await open(mode);await page.getByRole("heading",{name:"Pago completado",exact:true,level:2}).waitFor();
   await page.waitForFunction(()=>Array.from(document.querySelectorAll("button")).some(b=>b.textContent==="Descargar imagen"&&!b.disabled));
@@ -89,5 +110,5 @@ await page.getByRole("heading",{name:"Listo para depositar",exact:true}).waitFor
  }
  const final=await report();assert.notEqual(final.payments[0].contractId,final.payments[1].contractId);assert.equal(final.counts.bankTransfers,0);assert.equal(final.counts.walletSignatures,2);
  for(const width of [1440,390,320]){await page.setViewportSize({width,height:1000});await page.evaluate(()=>scrollTo(0,0));assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);if(process.env.COLLECTION_PAYMENT_CAPTURES){mkdirSync(process.env.COLLECTION_PAYMENT_CAPTURES,{recursive:true});await page.screenshot({path:join(process.env.COLLECTION_PAYMENT_CAPTURES,`payment-${width}.png`)});}}
- assert.deepEqual(errors,[]);console.log("Collection payment browser workflows passed: USDC exact merchant net (including shared fee recipient), manual MXN settlement, real API/SQLite/cryptographic fixture signatures, distinct escrows, lost-submit recovery without duplicate funding, expired-cookie restore, receipt and 1440/390/320 layouts. Synthetic Stellar/Pey only; no real bank transfer or live wallet signature.");
+ assert.deepEqual(errors,[]);console.log(`Collection payment browser workflows passed (${agent?"agent release":"manual release"}): USDC exact merchant net (including shared fee recipient), manual MXN settlement, real API/SQLite/cryptographic fixture signatures, distinct escrows, lost-submit recovery without duplicate funding, expired-cookie restore, receipt and 1440/390/320 layouts. Synthetic Stellar/Pey only; no real bank transfer or live wallet signature.`);
 }catch(e){console.error("Browser diagnostics:",pageErrors);if(lastPage)console.error((await lastPage.locator("body").innerText()).slice(0,6000));throw e;}finally{if(browser)await browser.close();if(server)await new Promise(r=>server.close(r));fixture?.close();rmSync(directory,{recursive:true,force:true});}

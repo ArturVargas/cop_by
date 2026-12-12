@@ -30,7 +30,7 @@ export function CollectionPaymentPanel({payment:p,client,walletAddress,wallet,op
   finally{lock.current=false;if(alive.current)setBusy("");}
  };
  useEffect(()=>{
-  if(p.state==="paid"||p.state==="recovery_required")return;
+  if(p.state==="paid"||p.state==="recovery_required"&&!p.agentSettlement)return;
   let cancelled=false,reading=false;
   const timer=setInterval(()=>{if(cancelled||reading||lock.current||document.visibilityState!=="visible")return;reading=true;
    void client.paymentAction(p.id,"refresh",{}).then(next=>{if(!cancelled)update(next);}).catch(e=>{if(!cancelled)setError(e instanceof Error?e.message:"Actualiza el mismo pago para continuar.");}).finally(()=>{reading=false;});
@@ -132,6 +132,10 @@ export function CollectionPaymentPanel({payment:p,client,walletAddress,wallet,op
    <Button type="submit" disabled={!!busy} className={primary}>Registrar recepción de {formatCollectionMxn(p.mxnAmount)} MXN</Button>
   </form>}
   {operator&&p.bankEvidenceAttached&&<Button type="button" variant="outline" className="min-h-12 w-full" disabled={!!busy} onClick={downloadBankEvidence}>Descargar comprobante bancario</Button>}
+  {operator&&p.agentSettlement&&p.manualConfirmation&&!done&&<div className="space-y-2" aria-label="Liberación automática de USDC">
+   <p className="text-sm text-wallet-muted">{p.agentAvailable?"La recepción quedó registrada. El agente firma la liberación del escrow; aquí verás la confirmación de Stellar.":"La recepción quedó registrada. El pago espera a que vuelva a estar disponible el agente del escrow."}</p>
+   {p.agentAvailable&&<Button type="button" variant="outline" className="min-h-12 w-full" disabled={!!busy} onClick={()=>void perform("Recuperando la liberación…",()=>client.resumeMxnRelease(p.id))}>Reintentar liberación</Button>}
+  </div>}
   {fundingExpired&&<p role="status" className="text-sm text-wallet-negative">El plazo para un nuevo depósito venció. Conserva este pago y consulta cualquier envío ya firmado.</p>}
   {p.canAct&&!done&&<div className="space-y-3">
    {cavosAction&&(!p.step||p.step.state==="prepared"||p.step.state==="signed")&&!fundingExpired&&<><p className="text-sm leading-6 text-wallet-muted">{p.action==="fund"?"Cavos te pedirá autorizar este importe. Después enviaremos tu pago y mostraremos su estado.":"Revisa esta acción en Cavos. La app prepara y envía únicamente la transacción que autorices."}</p><Button type="button" className={primary} disabled={!!busy} onClick={()=>void authorize()}>{p.step?.state==="signed"?"Enviar autorización guardada":actionLabel}</Button></>}

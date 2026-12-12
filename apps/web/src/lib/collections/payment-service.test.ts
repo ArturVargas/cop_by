@@ -22,7 +22,7 @@ async function fixture(mode:"USDC"|"MXN"="USDC",amount="100"){
  const repo=new CollectionPaymentRepository(f.db,codec,orders);let now=Date.now();
  const config:PaymentConfig={payer:admin,operator,operatorAccount:admin,apiKey:"fixture",treasury:admin,temporaryTreasury:true,wasmHash:"a".repeat(64),factoryWasmHash:"b".repeat(64)};
  const qr={resolve:async()=>orders.order(order.id),refreshBank:async()=>orders.bank(order.owner)};
- const io={account:async(id:string)=>({id,balances:[{asset_type:"credit_alphanum4",asset_code:"USDC",asset_issuer:PROBE_ISSUER,is_authorized:true,balance:"50"}],thresholds:{},signers:[]})};
+ const io={account:async(id:string)=>({id,balances:[{asset_type:"credit_alphanum4",asset_code:"USDC",asset_issuer:PROBE_ISSUER,is_authorized:true,balance:"50"},{asset_type:"native",asset_code:"",asset_issuer:"",is_authorized:true,balance:"5"}],thresholds:{},signers:[]})};
  const payments=new CollectionPayments(repo,orders,qr as any,config,async()=>parseMarketReference({"usd-coin":{mxn:20,last_updated_at:Math.floor(now/1000)}},now),()=>now,io as any);
  return{...f,qr,setup,orders,repo,payments,order,payer,merchant,admin,operator,io,advance:(ms:number)=>{now+=ms;}};
 }
@@ -183,5 +183,25 @@ test("only the assigned operator renews an expired CoDi QR on the same funded pa
   assert.equal(renewed.bankQrPayload,"new-code");assert.equal(renewed.contractId,funded.run.contractId);assert.equal(renewed.quote?.id,p.quote?.id);assert.equal(renewed.state,"settling");
   assert.equal((await f.payments.status(f.payer,p.id)).bankQrPayload,undefined);
   assert.deepEqual((await f.repo.read(p.id))?.run.steps,funded.run.steps);
+ }finally{f.close();}
+});
+
+test("agent settles only a funded order with an operator's bank evidence, using a separate signer",async()=>{
+ const f=await fixture("MXN");try{
+  const agent=Keypair.random();f.payments.config.settlementKey=agent;
+  let p=await f.payments.request({address:f.payer,network:"testnet"},"code");
+  assert.equal(p.agentSettlement,true);
+  assert.equal((await f.repo.read(p.id))?.run.settlementSigner,agent.publicKey());
+  await assert.rejects(f.payments.advanceMxnRelease(f.admin,p.id),{code:"MXN_CONFIRMATION_REQUIRED"});
+  p=await f.payments.quote(f.admin,p.id,p.version,200);
+  p=await f.payments.accept(f.payer,p.id,p.version,p.quote!.id);
+  assert.equal(p.receiver,f.operator);
+  const stored=(await f.repo.read(p.id))!;
+  const funded=await f.repo.save({...stored,run:{...stored.run,contractId:"CBZGKFKOXSO4NZSQUYOKXCQVX2GZ3V33LZUOSE22B2BLMURUQINWKD47",steps:[...stored.run.steps,{action:"deploy",state:"confirmed"},{action:"fund",state:"confirmed"}]}},stored.version);
+  const receipt="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==";
+  p=await f.payments.confirmMxn(f.admin,p.id,funded.version,"test bank reference",receipt);
+  assert.equal(p.canAct,false);
+  await assert.rejects(f.payments.act(f.admin,p.id,"prepare",{version:p.version,action:"complete"}),{code:"AGENT_SETTLEMENT_REQUIRED"});
+  await assert.rejects(f.payments.advanceMxnRelease(f.payer,p.id),{code:"OPERATOR_REQUIRED"});
  }finally{f.close();}
 });

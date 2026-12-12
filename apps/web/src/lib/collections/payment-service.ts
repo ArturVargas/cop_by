@@ -1,9 +1,9 @@
-import {StrKey} from "@stellar/stellar-sdk";
+import {Keypair,Networks,StrKey,Transaction,TransactionBuilder} from "@stellar/stellar-sdk";
 import {randomUUID} from "node:crypto";
 import {amountToUnits,unitsToAmount} from "../ramp/domain";
 import {RampError} from "../ramp/errors";
 import {grossCollection} from "./escrow-terms";
-import {probeConfig,probeAction,PROBE_ISSUER,type ProbeConfig,type ProbeIntent,type ProbeRun} from "./escrow-probe";
+import {isSettlementAction,probeConfig,probeAction,PROBE_ISSUER,type ProbeConfig,type ProbeIntent,type ProbeRun} from "./escrow-probe";
 import {EscrowProbeService,liveIO,type ProbeIO} from "./escrow-probe-service";
 import {CollectionPaymentRepository,newPayment,paymentState} from "./payment-repository";
 import {parseMarketReference,previewCollection,type MarketReference} from "./pricing";
@@ -12,16 +12,22 @@ import type {CollectionIdentity} from "./types";
 import type {D1CollectionRepository} from "./repository";
 import type {CollectionQrService} from "./qr";
 import {BANK_EVIDENCE_MAX_BYTES,type BankEvidence} from "./bank-evidence";
-export type PaymentConfig=ProbeConfig&{operatorAccount:string;operatorSigning?:"cavos"|"freighter";wasmHash:string;factoryWasmHash:string;temporaryTreasury:true;treasury:string};
+export type PaymentConfig=ProbeConfig&{operatorAccount:string;operatorSigning?:"cavos"|"freighter";settlementKey?:Keypair;wasmHash:string;factoryWasmHash:string;temporaryTreasury:true;treasury:string};
 function fail(message:string,code="COLLECTION_PAYMENT_INVALID",status=409):never{throw new RampError(code,message,status);}
 export function collectionPaymentConfig(env:Record<string,string|undefined>,origin:string):PaymentConfig{
  const config=probeConfig(env,origin);
  if(env.COLLECTION_PAYMENTS_TESTNET_ENABLED!=="true"||!config.temporaryTreasury||!config.treasury||!config.wasmHash||!config.factoryWasmHash)fail("El pago con QR todavía no está habilitado en esta prueba.","COLLECTION_PAYMENTS_DISABLED",503);
  const operator=env.COLLECTION_OPERATOR_CAVOS_WALLET;
  if(operator&&(!StrKey.isValidEd25519PublicKey(operator)||operator===config.payer||operator===config.treasury))fail("Configura una cuenta Cavos independiente para el operador.","INVALID_OPERATOR_ACCOUNT",503);
- return {...config,operator:operator??config.operator,operatorAccount:operator??config.payer,operatorSigning:operator?"cavos":"freighter"} as PaymentConfig;
+ const seed=env.COLLECTION_SETTLEMENT_AGENT_TESTNET_SECRET;
+ if(seed&&!StrKey.isValidEd25519SecretSeed(seed))fail("Configura una firma válida para el agente de Testnet.","INVALID_SETTLEMENT_AGENT",503);
+ const settlementKey=seed?Keypair.fromSecret(seed):undefined;
+ if(settlementKey&&[config.operator,config.payer,config.treasury,operator].includes(settlementKey.publicKey()))fail("Usa una cuenta independiente para la firma del agente.","INVALID_SETTLEMENT_AGENT",503);
+ return {...config,operator:operator??config.operator,operatorAccount:operator??config.payer,operatorSigning:operator?"cavos":"freighter",settlementKey} as PaymentConfig;
 }
 let cachedReference:MarketReference|null=null;
+const settlementQueues=new Map<string,Promise<void>>();
+const queuedSettlements=new Set<string>();
 export async function collectionMarketReference(key?:string){
  if(cachedReference&&cachedReference.expiresAt>Date.now()+15000)return {...cachedReference};
  const response=await fetch("https://api.coingecko.com/api/v3/simple/price?ids=usd-coin&vs_currencies=mxn&include_last_updated_at=true&precision=8",{headers:key?{"x-cg-demo-api-key":key}:{},cache:"no-store",redirect:"error",signal:AbortSignal.timeout(15000)});
@@ -54,6 +60,11 @@ export class CollectionPayments{
   if(this.config.operatorSigning==="cavos"&&identity.address===this.config.operatorAccount)fail("Usa la cuenta del pagador; el operador debe ser otra persona.","DISTINCT_PAYER_REQUIRED",403);
   const p=newPayment(order,identity.address,this.config.operator,this.config.treasury,this.config.wasmHash,this.config.factoryWasmHash);
   p.operatorAccount=this.config.operatorAccount;p.operatorSigning=this.config.operatorSigning??"freighter";
+  if(order.mode==="MXN"&&this.config.settlementKey){
+   const signer=this.config.settlementKey.publicKey();
+   if(identity.address===signer)fail("Usa la cuenta del pagador para solicitar este cobro.","DISTINCT_PAYER_REQUIRED",403);
+   p.run.settlementSigner=signer;
+  }
   const created=await this.repository.insert(p,order);
   if(!created){const concurrent=await this.repository.byOrder(order.id);if(concurrent?.payer===identity.address)return this.view(identity.address,concurrent);fail("Este cobro ya está reservado.","COLLECTION_ALREADY_RESERVED");}
   return this.view(identity.address,created);
@@ -86,7 +97,13 @@ export class CollectionPayments{
   if(!p.quote||p.quote.id!==quoteId||p.quote.expiresAt<=this.now()||p.order.expiresAt<=this.now()+30000)fail("La cotización venció. Pide al operador que la actualice.","QUOTE_EXPIRED");
   await this.bank(p);
   const receiver=p.order.mode==="MXN"?p.operator:p.order.destination.kind==="stellar"?p.order.destination.address:fail("Destino del cobro inválido.");
-  const accounts=await Promise.all([...new Set([p.payer,p.operator,p.treasury,receiver])].map(a=>(this.io??liveIO(this.paymentConfig(p))).account(a)));
+  const io=this.io??liveIO(this.paymentConfig(p));
+  if(p.run.settlementSigner){
+   if(!this.agentKey(p))fail("La firma del agente del cobro no está disponible.","SETTLEMENT_AGENT_UNAVAILABLE",503);
+   const agent=await io.account(p.run.settlementSigner).catch(()=>null);
+   if(!agent?.balances?.some(b=>b.asset_type==="native"&&Number(b.balance)>0))fail("La cuenta del agente debe tener XLM en Testnet antes de aceptar este cobro.","SETTLEMENT_AGENT_UNAVAILABLE",503);
+  }
+  const accounts=await Promise.all([...new Set([p.payer,p.operator,p.treasury,receiver])].map(a=>io.account(a)));
   if(accounts.some(a=>!a.balances?.some(b=>b.asset_code==="USDC"&&b.asset_issuer===PROBE_ISSUER&&b.is_authorized)))fail("Las cuentas deben estar habilitadas para recibir USDC de Circle en Testnet.","USDC_TRUSTLINE_REQUIRED");
   const collection={orderId:p.order.id,mode:p.order.mode,receiver,netUnits:p.quote.netUnits,grossUnits:p.quote.grossUnits,feeUnits:p.quote.protocolFeeUnits,fundingDeadline:p.order.expiresAt};
   const acceptedAt=this.now();
@@ -135,6 +152,73 @@ export class CollectionPayments{
   const repo={open:async()=>{const current=(await this.repository.read(p.id))!;return current.run;},save:async(run:ProbeRun)=>{const current=(await this.repository.read(p.id))!;if(current.version!==run.version)fail("Otro paso está en curso.","PAYMENT_CONFLICT");return(await this.repository.save({...current,run},current.version)).run;}};
   return new EscrowProbeService(repo,this.paymentConfig(p),this.io);
  }
+ private agentKey(p:CollectionPayment){
+  const key=this.config.settlementKey;
+  return key&&key.publicKey()===p.run.settlementSigner?key:undefined;
+ }
+ async advanceMxnRelease(address:string,id:string,recover=false){
+  const payment=await this.get(address,id);this.operator(address,payment);
+  if(payment.order.mode!=="MXN"||!payment.run.contractId||!payment.run.steps.some(step=>step.action==="fund"&&step.state==="confirmed")||!payment.manualConfirmation?.evidence||payment.manualConfirmation.actor!==address){
+   fail("Confirma la recepción en pesos y adjunta el comprobante antes de liberar.","MXN_CONFIRMATION_REQUIRED");
+  }
+  const key=this.agentKey(payment);
+  if(!key)fail("La firma del agente del cobro no está disponible.","SETTLEMENT_AGENT_UNAVAILABLE",503);
+  const signer=key.publicKey();
+  if(queuedSettlements.has(id))return;
+  queuedSettlements.add(id);
+  const prior=settlementQueues.get(signer)??Promise.resolve();
+  const task=prior.catch(()=>{}).then(()=>this.settleConfirmedMxn(payment,key,recover));
+  settlementQueues.set(signer,task);
+  try{await task;}
+  finally{
+   queuedSettlements.delete(id);
+   if(settlementQueues.get(signer)===task)settlementQueues.delete(signer);
+  }
+ }
+ private async settleConfirmedMxn(payment:CollectionPayment,key:Keypair,recover:boolean){
+  const signer=key.publicKey(),id=payment.id;
+  const engine=this.engine(payment);
+  for(let stage=0;stage<3;stage++){
+   let {run}=await engine.status(payment.payer);
+   const action=probeAction(run);
+   if(!action||!isSettlementAction(action))return;
+   let step=run.steps.find(entry=>entry.action===action);
+   if(step?.state==="submitted"){
+    ({run}=await engine.reconcile(payment.payer));
+    if(probeAction(run)!==action)continue;
+    step=run.steps.find(entry=>entry.action===action);
+    if(!recover)return;
+   }
+   if(recover&&step?.signedXdr&&await engine.retryAgentSettlement(payment.payer))step=undefined;
+   if(recover&&step&&!step.signedXdr&&["failed","preparing","prepared"].includes(step.state)){
+    if(step.state!=="prepared"||!step.unsignedXdr){
+     await engine.retryPreparation(payment.payer,{runId:id,action,hash:step.hash??null});
+     step=undefined;
+    }else{
+     const draft=TransactionBuilder.fromXDR(step.unsignedXdr,Networks.TESTNET);
+     if(draft instanceof Transaction&&Number(draft.timeBounds?.maxTime)*1000<=Date.now()){
+      await engine.retryPreparation(payment.payer,{runId:id,action,hash:step.hash??null});
+      step=undefined;
+     }
+    }
+   }
+   if(!step)step=(await engine.prepare(payment.payer)).run.steps.find(entry=>entry.action===action);
+   if(step?.state==="prepared"&&step.unsignedXdr){
+    const tx=TransactionBuilder.fromXDR(step.unsignedXdr,Networks.TESTNET);
+    if(!(tx instanceof Transaction)||tx.source!==signer)fail("La firma del agente no corresponde a este paso.","INVALID_SETTLEMENT_AGENT");
+    tx.sign(key);
+    step=(await engine.sign(payment.payer,tx.toXDR())).run.steps.find(entry=>entry.action===action);
+   }
+   if(!step?.hash||!["signed","submitted"].includes(step.state))return;
+   await engine.submit(payment.payer,{runId:id,action,hash:step.hash});
+   for(let poll=0;poll<6;poll++){
+    ({run}=await engine.reconcile(payment.payer));
+    if(probeAction(run)!==action||run.steps.find(entry=>entry.action===action)?.state==="failed")break;
+    if(poll<5)await new Promise(resolve=>setTimeout(resolve,1200));
+   }
+   if(probeAction(run)===action)return;
+  }
+ }
  async act(address:string,id:string,method:"prepare"|"sign"|"submit"|"retry"|"refresh",body:{version?:number;action?:string;signedXdr?:string;intent?:ProbeIntent;relayHash?:string}){
   const p=await this.get(address,id),action=probeAction(p.run);
   if(method!=="refresh"){
@@ -142,14 +226,15 @@ export class CollectionPayments{
    if(!p.acceptedAt||!action||body.action!==action)fail("Actualiza el paso antes de continuar.","PAYMENT_CONFLICT");
    if(action==="fund"){if(address!==p.payer)fail("El depósito debe autorizarlo el pagador.","PAYER_REQUIRED",403);if(p.order.expiresAt<=this.now())fail("El plazo para depositar venció. Consulta el mismo pago.","FUNDING_EXPIRED");}
    else this.operator(address,p);
-   if(p.order.mode==="MXN"&&["complete","approve","release"].includes(action)&&!p.manualConfirmation)fail("Confirma primero que el comercio recibió el importe completo en MXN.","MXN_CONFIRMATION_REQUIRED");
+   if(p.order.mode==="MXN"&&isSettlementAction(action)&&!p.manualConfirmation)fail("Confirma primero que el comercio recibió el importe completo en MXN.","MXN_CONFIRMATION_REQUIRED");
+   if(p.run.settlementSigner&&isSettlementAction(action))fail("Este paso lo firma el agente del cobro.","AGENT_SETTLEMENT_REQUIRED");
   }
   const engine=this.engine(p);
   if(method==="prepare")await engine.prepare(p.payer);
   if(method==="sign")await engine.sign(p.payer,body.signedXdr!);
   if(method==="submit")await engine.submit(p.payer,body.intent!);
   if(method==="retry")await engine.retryPreparation(p.payer,body.intent!);
-  if(method==="refresh")await engine.reconcile(p.payer,body.relayHash);
+  if(method==="refresh"&&!(p.run.settlementSigner&&isSettlementAction(action)))await engine.reconcile(p.payer,body.relayHash);
   return this.status(address,id);
  }
  private async view(address:string,p:CollectionPayment):Promise<CollectionPaymentView>{
@@ -157,7 +242,7 @@ export class CollectionPayments{
   const operatorSettlement=this.isOperator(address,p)&&paymentState(p)==="settling";
   const renewedQr=p.renewedBankQr;
   const bankQr=operatorSettlement?{bankQrPayload:renewedQr?renewedQr.payload:(await this.orders.qr(p.order.id))?.payload??undefined,bankQrExpiresAt:renewedQr?.expiresAt??p.order.expiresAt,bankQrRetryAt:renewedQr?.retryAt??p.order.expiresAt}:{};
-  const canAct=!!action&&(action==="fund"?address===p.payer:this.isOperator(address,p))&&!(p.order.mode==="MXN"&&["complete","approve","release"].includes(action)&&!p.manualConfirmation);
-  return{operatorAccount:this.operatorAccount(p),operatorSigning:p.operatorSigning??"freighter",id:p.id,orderId:p.order.id,merchantName:p.order.merchantName,mode:p.order.mode,mxnAmount:unitsToAmount(BigInt(p.order.mxnCents),2),concept:p.order.concept,state:paymentState(p),version:p.version,payer:p.payer,operator:p.operator,receiver:p.run.collection?.receiver??null,treasury:p.treasury,temporaryTreasury:true,quote:q&&{...q,principalUsdc:unitsToAmount(BigInt(q.principalUnits),7),bankFeeUsdc:unitsToAmount(BigInt(q.bankFeeUnits),7),netUsdc:unitsToAmount(BigInt(q.netUnits),7),protocolFeeUsdc:unitsToAmount(BigInt(q.protocolFeeUnits),7),grossUsdc:unitsToAmount(BigInt(q.grossUnits),7)},acceptedAt:p.acceptedAt,completedAt:p.completedAt??null,fundingDeadline:p.order.expiresAt,manualConfirmation:p.manualConfirmation&&{at:p.manualConfirmation.at,reference:p.manualConfirmation.reference},contractId:p.run.contractId,action,canAct,step:canAct?p.run.steps.find(s=>s.action===action)??null:null,transactions:p.run.steps.map(s=>({action:s.action,state:s.state,hash:s.relayHash??null})),...bankQr,...(this.isOperator(address,p)&&p.manualConfirmation?.evidence?{bankEvidenceAttached:true}:{})};
+  const canAct=!!action&&(action==="fund"?address===p.payer:this.isOperator(address,p))&&!(p.order.mode==="MXN"&&isSettlementAction(action)&&(!p.manualConfirmation||p.run.settlementSigner));
+  return{operatorAccount:this.operatorAccount(p),operatorSigning:p.operatorSigning??"freighter",id:p.id,orderId:p.order.id,merchantName:p.order.merchantName,mode:p.order.mode,mxnAmount:unitsToAmount(BigInt(p.order.mxnCents),2),concept:p.order.concept,state:paymentState(p),version:p.version,payer:p.payer,operator:p.operator,receiver:p.run.collection?.receiver??null,treasury:p.treasury,temporaryTreasury:true,quote:q&&{...q,principalUsdc:unitsToAmount(BigInt(q.principalUnits),7),bankFeeUsdc:unitsToAmount(BigInt(q.bankFeeUnits),7),netUsdc:unitsToAmount(BigInt(q.netUnits),7),protocolFeeUsdc:unitsToAmount(BigInt(q.protocolFeeUnits),7),grossUsdc:unitsToAmount(BigInt(q.grossUnits),7)},acceptedAt:p.acceptedAt,completedAt:p.completedAt??null,fundingDeadline:p.order.expiresAt,manualConfirmation:p.manualConfirmation&&{at:p.manualConfirmation.at,reference:p.manualConfirmation.reference},contractId:p.run.contractId,action,canAct,step:canAct?p.run.steps.find(s=>s.action===action)??null:null,transactions:p.run.steps.map(s=>({action:s.action,state:s.state,hash:s.relayHash??null})),...bankQr,...(p.run.settlementSigner?{agentSettlement:true,agentAvailable:!!this.agentKey(p)}:{}),...(this.isOperator(address,p)&&p.manualConfirmation?.evidence?{bankEvidenceAttached:true}:{})};
  }
 }
