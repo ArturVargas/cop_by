@@ -16,6 +16,7 @@ export type CollectionOrder = {
   idempotencyKey: string; requestHash: string; termsHash: string;
   payer: string | null; escrowId: string | null; actor: string;
   createdAt: number; updatedAt: number; expiresAt: number;
+  bankReceivedAt?: number;
 };
 export type CollectionBank = {
   id:string; merchantId:string; owner:string; requestHash:string; input:BankInput;

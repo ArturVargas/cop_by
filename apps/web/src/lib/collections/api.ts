@@ -3,12 +3,14 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { StrKey } from "@stellar/stellar-sdk";
 import { json, response } from "../ramp/api";
 import { asRampError, RampError } from "../ramp/errors";
+import { readBytes } from "../ramp/body";
 import { unitsToAmount } from "../ramp/domain";
 import { createCollectionRuntime, type CollectionRuntime } from "./runtime";
 import type { CollectionOrder, Merchant, CollectionBank, CollectionQr } from "./types";
 import { collectionPaymentConfig } from "./payment-service";
 import { isSettlementAction, PROBE_ACTIONS, probeConfig, type ProbeIntent } from "./escrow-probe";
 import type { CollectionPaymentView } from "./payment-types";
+import { readPeyPaymentEvent } from "./pey/webhook";
 
 type Options = { env?: Record<string,string|undefined>; runtime?: () => CollectionRuntime | Promise<CollectionRuntime>; schedule?: (task:()=>Promise<void>)=>void };
 const COOKIE = "copby_collections";
@@ -25,7 +27,7 @@ function merchantView(value: Merchant | null) {
   return value && { id:value.id, name:value.name, address:value.address, network:value.network, defaultMode:value.defaultMode, version:value.version };
 }
 export function collectionView(value: CollectionOrder) {
-  return { id:value.id, merchantName:value.merchantName, mode:value.mode, network:value.network, mxnAmount:unitsToAmount(BigInt(value.mxnCents),2), concept:value.concept, state:value.state, version:value.version, createdAt:value.createdAt, expiresAt:value.expiresAt, fundingEnabled:false };
+  return { id:value.id, merchantName:value.merchantName, mode:value.mode, network:value.network, mxnAmount:unitsToAmount(BigInt(value.mxnCents),2), concept:value.concept, state:value.state, version:value.version, createdAt:value.createdAt, expiresAt:value.expiresAt, fundingEnabled:false,bankReceivedAt:value.bankReceivedAt };
 }
 function bankView(value: CollectionBank | null) {
   return value && {id:value.id,alias:value.input.alias,name:value.input.name,clabeLast4:value.input.clabe.slice(-4),state:value.state,codiStatus:value.codiStatus,checkedAt:value.checkedAt,version:value.version,canRefresh:!!value.providerId};
@@ -36,6 +38,19 @@ function qrView(value: (CollectionQr & {shareable:boolean}) | null) {
 export async function handleCollectionRequest(request: Request, path: string[], options: Options = {}): Promise<Response> {
   try {
     const env=options.env ?? process.env, route=path.join("/"), url=new URL(request.url);
+    const network=env.NEXT_PUBLIC_CAVOS_NETWORK;
+    const enabled=env.COLLECTIONS_ENABLED==="true" && network==="testnet";
+    if(route==="webhooks/pey"){
+      if(request.method!=="POST"||url.search)fail("NOT_FOUND","Ruta no disponible.",404);
+      if(!enabled||env.PEY_COLLECTIONS_ENABLED!=="true")fail("COLLECTIONS_DISABLED","Los cobros CoDi están disponibles solo en el piloto de Testnet.",503);
+      const event=readPeyPaymentEvent(await readBytes(request,32_768),request.headers,env.PEY_WEBHOOK_SECRET);
+      if(event){
+        const runtime=await (options.runtime?.() ?? createCollectionRuntime(env));
+        if(!runtime.recordPeyPayment)fail("COLLECTIONS_NOT_CONFIGURED","Falta configurar el backend de cobros.",503);
+        await runtime.recordPeyPayment(event);
+      }
+      return response({received:true});
+    }
     const expected=new URL(env.RAMP_WEB_ORIGIN ?? env.NEXT_PUBLIC_CAVOS_REDIRECT_URI ?? "http://localhost:3000/").origin;
     if (!expected.startsWith("https://") && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(expected)) fail("INVALID_ORIGIN_CONFIG","Configura una dirección HTTPS para cobros.",503);
     if (url.origin!==expected || (request.headers.get("host") ?? url.host).toLowerCase()!==new URL(expected).host.toLowerCase() || request.headers.get("sec-fetch-site")==="cross-site" || request.headers.has("origin") && request.headers.get("origin")!==expected || request.method!=="GET" && request.headers.get("origin")!==expected) fail("WRONG_ORIGIN","Abre COP By desde su dirección habitual.",403);
@@ -46,8 +61,6 @@ export async function handleCollectionRequest(request: Request, path: string[], 
       result.headers.set("Set-Cookie",`${COOKIE}=; Path=/api/collections; HttpOnly; SameSite=Strict; Max-Age=0${expected.startsWith("https:")?"; Secure":""}`);
       return result;
     }
-    const network=env.NEXT_PUBLIC_CAVOS_NETWORK;
-    const enabled=env.COLLECTIONS_ENABLED==="true" && network==="testnet";
     if (route==="capabilities" && request.method==="GET") {
       let escrowProbeEnabled=false,collectionPaymentsEnabled=false,collectionOperatorAddress:string|null=null;
       if(enabled) { try { probeConfig(env,url.origin); escrowProbeEnabled=true; } catch {} }

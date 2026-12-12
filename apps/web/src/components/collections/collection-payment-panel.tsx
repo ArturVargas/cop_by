@@ -9,7 +9,7 @@ import {formatCollectionMxn} from "@/lib/collection-format";
 import {CollectionQrImage} from "./collection-qr";
 import {CollectionPaymentReceipt} from "./collection-payment-receipt";
 import {BANK_EVIDENCE_MAX_BYTES} from "@/lib/collections/bank-evidence";
-export const paymentLabel=(p:CollectionPaymentView)=>p.state==="paid"?"Pago completado":p.state==="recovery_required"?"Pago por revisar":p.state==="settling"?"Depósito confirmado · pago en pesos pendiente":p.transactions.some(s=>s.action==="fund"&&s.state==="confirmed")?"Depósito confirmado · liberación pendiente":p.state==="funding_pending"?"Depósito en proceso":!p.quote?"Esperando cotización":!p.acceptedAt?"Revisa el total":!p.contractId?"Preparando el escrow":"Listo para depositar";
+export const paymentLabel=(p:CollectionPaymentView)=>p.state==="paid"?"Pago completado":p.state==="recovery_required"?"Pago por revisar":p.state==="settling"?(p.bankReceivedAt?"MXN recibidos · pendiente de liberación":"Depósito confirmado · pago en pesos pendiente"):p.transactions.some(s=>s.action==="fund"&&s.state==="confirmed")?"Depósito confirmado · liberación pendiente":p.state==="funding_pending"?"Depósito en proceso":!p.quote?"Esperando cotización":!p.acceptedAt?"Revisa el total":!p.contractId?"Preparando el escrow":"Listo para depositar";
 const primary="min-h-12 w-full whitespace-normal bg-wallet-brand text-wallet-on-brand hover:bg-wallet-brand-hover";
 const field="mt-2 min-h-12 w-full rounded-lg border border-wallet-muted bg-wallet-card px-3 text-base text-wallet-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wallet-brand";
 const txLink=(hash:string)=>`https://stellar.expert/explorer/testnet/tx/${hash}`;
@@ -92,13 +92,14 @@ export function CollectionPaymentPanel({payment:p,client,walletAddress,wallet,op
   const relayHash=await relayCavosProbe(signingWallet,signed,signer,check);check();
   return client.paymentAction(current.id,"refresh",{relayHash});
  });
+ const bankNotice=p.bankReceivedAt&&!p.manualConfirmation?"Pey registró el abono. Falta la confirmación del operador.":"";
  const done=p.state==="paid",funded=p.transactions.some(s=>s.action==="fund"&&s.state==="confirmed"),fundingExpired=p.fundingDeadline<=now&&!funded;
  return <section aria-label="Pago del cobro" className="space-y-5 rounded-lg border border-wallet-border bg-wallet-card p-4 text-wallet-ink">
   <header><h2 ref={heading} tabIndex={-1} className="text-xl font-bold">{paymentLabel(p)}</h2><p className="mt-3 text-lg font-semibold">{p.merchantName}</p><p className="mt-1 text-3xl font-bold tabular-nums">{formatCollectionMxn(p.mxnAmount)} <span className="text-base">MXN</span></p><p className="mt-2 break-words text-sm text-wallet-muted">{p.concept}</p></header>
   <p className="text-sm leading-6 text-wallet-muted">{p.mode==="MXN"?"El comercio recibe el importe completo en pesos. El operador confirma la recepción bancaria antes de liberar el escrow.":"El comercio recibe el equivalente cotizado en USDC en su wallet."}</p>
-  <p className="text-xs leading-5 text-wallet-muted">Stellar Testnet · Fondos de prueba · Comisión temporal. La recepción bancaria es manual; este piloto no envía pesos automáticamente.</p>
+  <p className="text-xs leading-5 text-wallet-muted">Stellar Testnet · Fondos de prueba · Comisión temporal.{p.mode==="MXN"?" El operador envía los pesos desde su banco.":""}</p>
   {error&&<p role="alert" className="break-words text-sm leading-6 text-wallet-negative">{error}</p>}
-  <p role="status" className={busy||notice?"text-sm text-wallet-muted":"sr-only"}>{busy||notice}</p>
+  <p role="status" className={busy||notice||bankNotice?"text-sm text-wallet-muted":"sr-only"}>{busy||bankNotice||notice}</p>
   {p.quote&&<dl className="space-y-3 border-y border-wallet-border py-4 text-sm">
    <div className="flex justify-between gap-3"><dt>Compra</dt><dd className="tabular-nums">{p.quote.principalUsdc} USDC</dd></div>
    {p.mode==="MXN"&&<div className="flex justify-between gap-3"><dt>{p.quote.operatorFeeBps===undefined?"Costo bancario histórico":`Comisión del operador (${p.quote.operatorFeeBps/100} %)`}</dt><dd>{p.quote.bankFeeUsdc} USDC</dd></div>}
@@ -113,13 +114,13 @@ export function CollectionPaymentPanel({payment:p,client,walletAddress,wallet,op
    <Button type="submit" disabled={!!busy} className={`mt-4 ${primary}`}>{p.quote?"Actualizar cotización":"Publicar cotización"}</Button>
   </form>}
   {!p.acceptedAt&&p.quote&&walletAddress===p.payer&&!fundingExpired&&<div><p className="text-sm text-wallet-muted">{p.quote.expiresAt<=now?"La cotización venció. El operador debe actualizarla.":`Acepta antes de ${new Date(p.quote.expiresAt).toLocaleTimeString("es-MX")}. Al aceptar, el total se conserva hasta el plazo de depósito del cobro.`}</p><Button type="button" disabled={!!busy||p.quote.expiresAt<=now} className={`mt-3 ${primary}`} onClick={()=>void perform("Aceptando el total…",()=>client.acceptPayment(p.id,p.version,p.quote!.id))}>Aceptar total de {p.quote.grossUsdc} USDC</Button><p className="mt-2 text-sm text-wallet-muted">Aceptar no envía fondos. Después prepararás y firmarás el depósito.</p></div>}
-  {p.mode==="MXN"&&funded&&!p.manualConfirmation&&operator&&now>=(p.bankQrRetryAt??Infinity)&&<form className="space-y-3" onSubmit={e=>{e.preventDefault();void perform("Renovando el QR…",()=>client.renewPaymentBankQr(p.id,p.version));}}>
+  {p.mode==="MXN"&&funded&&!p.manualConfirmation&&operator&&!p.bankReceivedAt&&now>=(p.bankQrRetryAt??Infinity)&&<form className="space-y-3" onSubmit={e=>{e.preventDefault();void perform("Renovando el QR…",()=>client.renewPaymentBankQr(p.id,p.version,true));}}>
    <label className="flex min-h-12 items-start gap-3 text-sm"><input type="checkbox" required className="mt-1 h-5 w-5 shrink-0 accent-wallet-brand"/><span>Revisé en mi banco que el QR anterior no se pagó.</span></label>
    <Button type="submit" className={primary} disabled={!!busy}>Renovar QR CoDi</Button>
   </form>}
   {p.mode==="MXN"&&funded&&!p.manualConfirmation&&operator&&<form aria-labelledby={`${id}-mxn`} onSubmit={confirmSubmit} className="space-y-3">
-   <h3 id={`${id}-mxn`} className="font-semibold">Pagar al comercio por CoDi</h3>
-   {p.bankQrRetryAt===undefined?<Button type="button" className={primary} disabled={!!busy} onClick={()=>void perform("Generando QR CoDi…",()=>client.renewPaymentBankQr(p.id,p.version))}>Generar QR CoDi del comercio</Button>:p.bankQrPayload&&now<(p.bankQrExpiresAt??0)?<>
+   <h3 id={`${id}-mxn`} className="font-semibold">{p.bankReceivedAt?"Confirmar la recepción":"Pagar al comercio por CoDi"}</h3>
+   {p.bankReceivedAt?null:p.bankQrRetryAt===undefined?<Button type="button" className={primary} disabled={!!busy} onClick={()=>void perform("Generando QR CoDi…",()=>client.renewPaymentBankQr(p.id,p.version))}>Generar QR CoDi del comercio</Button>:p.bankQrPayload&&now<(p.bankQrExpiresAt??0)?<>
     <p className="text-sm leading-6">Escanea el QR desde tu app bancaria y verifica que {p.merchantName} reciba {formatCollectionMxn(p.mxnAmount)} MXN completos.</p>
     <CollectionQrImage payload={p.bankQrPayload} amount={p.mxnAmount}/>
     <p className="text-center text-sm text-wallet-muted">Vence a las {new Date(p.bankQrExpiresAt!).toLocaleTimeString("es-MX",{hour:"2-digit",minute:"2-digit"})}.</p>
@@ -133,6 +134,7 @@ export function CollectionPaymentPanel({payment:p,client,walletAddress,wallet,op
    <Button type="submit" disabled={!!busy} className={primary}>Registrar recepción de {formatCollectionMxn(p.mxnAmount)} MXN</Button>
    </>}
   </form>}
+  {operator&&p.bankPaymentNeedsReview&&<p className="text-sm font-semibold">Pey registró más de un abono. Revisa los movimientos en tu banco.</p>}
   {operator&&p.bankEvidenceAttached&&<Button type="button" variant="outline" className="min-h-12 w-full" disabled={!!busy} onClick={downloadBankEvidence}>Descargar comprobante bancario</Button>}
   {operator&&p.agentSettlement&&p.manualConfirmation&&!done&&<div className="space-y-2" aria-label="Liberación automática de USDC">
    <p className="text-sm text-wallet-muted">{p.agentAvailable?"La recepción quedó registrada. El agente firma la liberación del escrow; aquí verás la confirmación de Stellar.":"La recepción quedó registrada. El pago espera a que vuelva a estar disponible el agente del escrow."}</p>

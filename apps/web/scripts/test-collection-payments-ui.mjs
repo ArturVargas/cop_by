@@ -79,6 +79,15 @@ await page.getByRole("heading",{name:"Listo para depositar",exact:true}).waitFor
    assert.equal(result.counts.bankQrCreations,0);await button("Generar QR CoDi del comercio").click();
    assert.equal(await button("Preparar este paso").count(),0);await page.getByLabel("Referencia o nota del pago (obligatoria)",{exact:true}).fill("SPEI test reference - manual fixture");
    await page.getByRole("img",{name:/QR del cobro/}).waitFor();
+   if(agent){
+    await fixture.receiveBankPayment();
+    await page.getByRole("heading",{name:"MXN recibidos · pendiente de liberación",exact:true}).waitFor();
+    assert.equal(await page.getByRole("img",{name:/QR del cobro/}).count(),0);
+    const received=await report();
+    assert.equal(received.counts.agentSettlements,0);
+    assert.equal(received.payments.find(p=>p.mode===mode).manualConfirmation,null);
+    assert.ok(received.orders.find(o=>o.mode===mode).bankReceivedAt);
+   }
    await page.getByLabel("Comprobante de tu banco",{exact:true}).setInputFiles({name:"receipt.png",mimeType:"image/png",buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==","base64")});
    await page.getByRole("checkbox").check();await button("Registrar recepción de 100.00 MXN").click();if(!agent)assert.notEqual((await report()).payments.find(p=>p.mode===mode).state,"paid");
   }
@@ -91,6 +100,7 @@ await page.getByRole("heading",{name:"Listo para depositar",exact:true}).waitFor
   if(mode==="MXN"&&agent){
    await page.getByRole("heading",{name:"Pago por revisar",exact:true}).waitFor();
    assert.equal((await report()).counts.agentFailures,1);
+   await page.getByText("Pey registró más de un abono. Revisa los movimientos en tu banco.",{exact:true}).waitFor();
    await button("Reintentar liberación").click();
   }
   await page.getByRole("heading",{name:"Pago completado",exact:true,level:2}).waitFor();

@@ -5,7 +5,7 @@ import type { SettlementMode, CollectionState } from "./collections/types";
 
 export type CollectionProfile={id:string;name:string;address:string;network:RampNetwork;defaultMode:SettlementMode;version:number};
 export type CollectionBankView={id:string;alias:string;name:string;clabeLast4:string;state:"registering"|"registered"|"unknown"|"rejected";codiStatus:"PENDING"|"PROCESSING"|"ACTIVE"|"ERROR"|null;checkedAt:number|null;version:number;canRefresh:boolean};
-export type CollectionOrderView={id:string;merchantName:string;mode:SettlementMode;network:RampNetwork;mxnAmount:string;concept:string;state:CollectionState;version:number;createdAt:number;expiresAt:number;fundingEnabled:false};
+export type CollectionOrderView={id:string;merchantName:string;mode:SettlementMode;network:RampNetwork;mxnAmount:string;concept:string;state:CollectionState;version:number;createdAt:number;expiresAt:number;fundingEnabled:false;bankReceivedAt?:number};
 export type CollectionQrView={orderId:string;state:"creating"|"ready"|"unknown"|"rejected";payload:string|null;shareable:boolean};
 export type CollectionCapability={enabled:boolean;network:RampNetwork|null;fundingEnabled:false;escrowProbeEnabled?:boolean;collectionPaymentsEnabled?:boolean;collectionOperatorAddress?:string|null;reason:string};
 export type CollectionOrderInput={mxnAmount:string;concept:string;expiresInMinutes:number;merchantVersion:number};

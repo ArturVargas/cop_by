@@ -12,8 +12,9 @@ import { EscrowProbeService } from "./escrow-probe-service";
 import { CollectionPaymentRepository } from "./payment-repository";
 import { CollectionPayments, collectionPaymentConfig, collectionMarketReference } from "./payment-service";
 import { probeConfig } from "./escrow-probe";
+import { recordPeyPayment } from "./pey/webhook";
 
-export type CollectionRuntime = { sessions: WalletSessions; service: CollectionService; qr:CollectionQrService; probe?:()=>EscrowProbeService; payments?:()=>CollectionPayments };
+export type CollectionRuntime = { sessions: WalletSessions; service: CollectionService; qr:CollectionQrService; probe?:()=>EscrowProbeService; payments?:()=>CollectionPayments; recordPeyPayment?:(event:Parameters<typeof recordPeyPayment>[0])=>Promise<void> };
 export async function createCollectionRuntime(env: Record<string,string|undefined>, database?: RampDatabase): Promise<CollectionRuntime> {
   if (!database) {
     try { const context = await getCloudflareContext({ async: true }); database = (context.env as unknown as { RAMP_DB?: RampDatabase }).RAMP_DB; } catch { /* Explicit local binding required outside Cloudflare. */ }
@@ -25,5 +26,6 @@ export async function createCollectionRuntime(env: Record<string,string|undefine
   const repository=new D1CollectionRepository(database,codec), service=new CollectionService(repository,codec);
   const pey=new PeyClient({enabled:env.PEY_COLLECTIONS_ENABLED==="true",apiKey:env.PEY_API_KEY});
   const qr=new CollectionQrService(repository,service,codec,pey);
-  return { sessions, service, qr, payments:()=>new CollectionPayments(new CollectionPaymentRepository(database!,codec,repository),repository,qr,collectionPaymentConfig(env,origin),()=>collectionMarketReference(env.COIN_GECKO_API_KEY)), probe:()=>new EscrowProbeService(new EscrowProbeRepository(database!,codec),probeConfig(env,origin)) };
+  const payments=new CollectionPaymentRepository(database,codec,repository);
+  return { sessions, service, qr, recordPeyPayment:event=>recordPeyPayment(event,payments,repository),payments:()=>new CollectionPayments(payments,repository,qr,collectionPaymentConfig(env,origin),()=>collectionMarketReference(env.COIN_GECKO_API_KEY)), probe:()=>new EscrowProbeService(new EscrowProbeRepository(database!,codec),probeConfig(env,origin)) };
 }

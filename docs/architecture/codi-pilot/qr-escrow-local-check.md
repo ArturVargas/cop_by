@@ -59,6 +59,14 @@ Para pagos nuevos, `COLLECTION_OPERATOR_CAVOS_WALLET` identifica tanto el acceso
 
 La migración `0009_collection_payments.sql` se aplicó únicamente con `--local --env staging`. Se conservaron los datos del escrow anterior. CoinGecko respondió con una referencia pública vigente sin clave; no hay una tasa fija o de ejemplo en el flujo real.
 
+## Aviso de abono de Pey
+
+`POST /api/collections/webhooks/pey` recibe `codi.qr.payment_received` con firma Standard Webhooks. Para una prueba con Pey, configura la URL HTTPS de la instancia y agrega en el servidor `PEY_WEBHOOK_SECRET` con el secreto `whsec_…` del portal. El flujo de cobros y la conexión Pey deben estar habilitados en el entorno de Stellar Testnet.
+
+El aviso debe corresponder al QR de un cobro con depósito confirmado, a la cuenta registrada del comercio y a su importe exacto. El primer abono queda guardado con el cobro y aparece como **MXN recibidos · pendiente de liberación**. Las entregas repetidas del mismo abono conservan un solo registro. Un segundo abono del mismo cobro se señala al operador para revisión.
+
+El agente comienza después de que el operador adjunta el comprobante y confirma la recepción en la app. El cobro se completa cuando Stellar confirma la liberación. El camino de confirmación manual también está disponible si aún no llega el evento. Las pruebas de navegador cubren el aviso firmado con datos simulados.
+
 ## Verificación del rediseño — 11 de diciembre de 2026
 
 - 63 pruebas de colecciones + 60 Stellar/cliente/SSR. Rango 200–600 puntos básicos, redondeo a siete decimales, rechazo del campo libre antiguo y cotizaciones heredadas sin aceptar. Los hashes de cotizaciones ya aceptadas no se modifican.

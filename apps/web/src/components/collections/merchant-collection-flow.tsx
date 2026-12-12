@@ -18,7 +18,7 @@ const field="mt-1 min-h-12 w-full rounded-[8px] border border-wallet-muted bg-wa
 const primary="min-h-12 w-full bg-wallet-brand text-wallet-on-brand hover:bg-wallet-brand-hover";
 const surface="rounded-[8px] border border-wallet-border bg-wallet-card p-4";
 const bankLabel=(bank:CollectionBankView)=>bank.state==="unknown"||bank.state==="registering"?"Registro por confirmar":bank.state==="rejected"||bank.codiStatus==="ERROR"?"Revisar cuenta CoDi":bank.codiStatus==="ACTIVE"?"Cuenta CoDi activa":bank.codiStatus==="PROCESSING"?"Activación en proceso":"Registro pendiente";
-const orderLabel=(order:CollectionOrderView,now:number)=>order.expiresAt<=now&&["open","draft"].includes(order.state)?"Vencido":({open:"Abierto",draft:"En preparación",reserved:"Reservado",paid:"Completado",cancelled:"Cancelado",expired:"Vencido",refunded:"Devuelto"} as Record<string,string>)[order.state]??"En seguimiento";
+const orderLabel=(order:CollectionOrderView,now:number)=>order.bankReceivedAt&&order.state==="settling"?"MXN recibidos · pendiente de liberación":order.expiresAt<=now&&["open","draft"].includes(order.state)?"Vencido":({open:"Abierto",draft:"En preparación",reserved:"Reservado",paid:"Completado",cancelled:"Cancelado",expired:"Vencido",refunded:"Devuelto"} as Record<string,string>)[order.state]??"En seguimiento";
 
 export function MerchantCollectionFlow({wallet,network}:{wallet:RampSigningWallet;network:RampNetwork}) {
   const [paymentDetail,setPaymentDetail]=useState<CollectionPaymentView|null>(null);

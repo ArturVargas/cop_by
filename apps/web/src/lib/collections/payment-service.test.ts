@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {randomUUID} from "node:crypto";
+import {createHmac,randomUUID} from "node:crypto";
 import {Keypair} from "@stellar/stellar-sdk";
 import {RampCodec} from "../ramp/codec";
 import {collectionSqlite} from "./sqlite.fixture";
@@ -10,6 +10,8 @@ import {newPayment,CollectionPaymentRepository} from "./payment-repository";
 import {CollectionPayments,collectionPaymentConfig,type PaymentConfig} from "./payment-service";
 import {parseMarketReference} from "./pricing";
 import {PROBE_ISSUER} from "./escrow-probe";
+import {handleCollectionRequest} from "./api";
+import {recordPeyPayment} from "./pey/webhook";
 async function fixture(mode:"USDC"|"MXN"="USDC",amount="100"){
  const f=collectionSqlite(),codec=new RampCodec(Buffer.alloc(32,18).toString("base64")),orders=new D1CollectionRepository(f.db,codec),setup=new CollectionService(orders,codec);
  const merchant={address:Keypair.random().publicKey(),network:"testnet" as const},payer=Keypair.random().publicKey(),operator=Keypair.random().publicKey(),admin=Keypair.random().publicKey();
@@ -216,5 +218,64 @@ test("agent settles only a funded order with an operator's bank evidence, using 
   assert.equal(p.canAct,false);
   await assert.rejects(f.payments.act(f.admin,p.id,"prepare",{version:p.version,action:"complete"}),{code:"AGENT_SETTLEMENT_REQUIRED"});
   await assert.rejects(f.payments.advanceMxnRelease(f.payer,p.id),{code:"OPERATOR_REQUIRED"});
+ }finally{f.close();}
+});
+
+test("a signed Pey payment updates the exact order once and never confirms the escrow on the operator's behalf",async()=>{
+ const f=await fixture("MXN");
+ try{
+  f.payments.config.settlementKey=Keypair.random();
+  let p=await f.payments.request({address:f.payer,network:"testnet"},"code");
+  p=await f.payments.quote(f.admin,p.id,p.version,200);
+  p=await f.payments.accept(f.payer,p.id,p.version,p.quote!.id);
+  const stored=(await f.repo.read(p.id))!;
+  const funded=await f.repo.save({...stored,run:{...stored.run,contractId:"CBZGKFKOXSO4NZSQUYOKXCQVX2GZ3V33LZUOSE22B2BLMURUQINWKD47",steps:[...stored.run.steps,{action:"deploy",state:"confirmed"},{action:"fund",state:"confirmed"}]}},stored.version);
+  const qr=await f.payments.renewBankQr(f.admin,p.id,funded.version);
+  const key=Buffer.alloc(32,27),secret="whsec_"+key.toString("base64");
+  const event={type:"codi.qr.payment_received",codiQrId:"first-qr",bankAccountId:"01ARZ3NDEKTSV4RRFFQ69G5FAV",transactionId:"01ARZ3NDEKTSV4RRFFQ69G5FAW",amount:100,datePaid:Math.floor(Date.now()/1000),metadata:{clabe:"private bank data",externalMetadata:{orderId:f.order.id}}};
+  let scheduled=0;
+  const post=(patch:Record<string,unknown>={},signatureValid=true,age=0)=>{
+   const path=["webhooks","pey"],raw=JSON.stringify({...event,...patch}),id=randomUUID(),timestamp=Math.floor(Date.now()/1000)-age;
+   const signature=createHmac("sha256",key).update(`${id}.${timestamp}.`).update(signatureValid?raw:"tampered").digest("base64");
+   const req=new Request("http://localhost:3000/api/collections/webhooks/pey",{method:"POST",headers:{"webhook-id":id,"webhook-timestamp":String(timestamp),"webhook-signature":"v1,"+signature},body:raw});
+   return handleCollectionRequest(req,path,{env:{COLLECTIONS_ENABLED:"true",PEY_COLLECTIONS_ENABLED:"true",NEXT_PUBLIC_CAVOS_NETWORK:"testnet",PEY_WEBHOOK_SECRET:secret},runtime:()=>({recordPeyPayment:event=>recordPeyPayment(event,f.repo,f.orders)} as import("./runtime").CollectionRuntime),schedule:()=>{scheduled++;}});
+  };
+  assert.equal((await post({},false)).status,401);
+  assert.equal((await post({},true,301)).status,401);
+  for(const mismatch of [{amount:99.99},{bankAccountId:"01ARZ3NDEKTSV4RRFFQ69G5FAW"},{codiQrId:"another-qr"}])assert.equal((await post(mismatch)).status,200);
+  assert.equal((await f.repo.read(p.id))!.version,qr.version);
+  f.advance(901_000);
+  f.qr.createFundedQr=async()=>{
+   const retries=await Promise.all([post(),post(),post()]);
+   assert.deepEqual(retries.map(response=>response.status),[200,200,200]);
+   return {id:"renewed-qr",qrString:"renewed-code"};
+  };
+  const renewed=await f.payments.renewBankQr(f.admin,p.id,qr.version,true);
+  assert.equal(renewed.bankQrPayload,undefined);
+  assert.deepEqual((await f.repo.read(p.id))!.bankQrIds,["first-qr","renewed-qr"]);
+  const reported=await f.payments.status(f.payer,p.id);
+  assert.equal(reported.bankReceivedAt,event.datePaid*1000);
+  assert.equal(reported.version,qr.version+3);
+  assert.equal((await f.orders.order(f.order.id))!.bankReceivedAt,reported.bankReceivedAt);
+  assert.equal(reported.state,"settling");
+  assert.equal(reported.manualConfirmation,null);
+  assert.equal(reported.canAct,false);
+  assert.equal(JSON.stringify(reported).includes(event.transactionId),false);
+  assert.equal((await post()).status,200);
+  assert.equal((await f.repo.read(p.id))!.version,reported.version);
+  assert.equal(scheduled,0);
+  await assert.rejects(f.payments.renewBankQr(f.admin,p.id,reported.version,true),{code:"BANK_QR_PAYMENT_RECORDED"});
+  await assert.rejects(f.payments.advanceMxnRelease(f.admin,p.id),{code:"MXN_CONFIRMATION_REQUIRED"});
+  const receipt="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==";
+  await assert.rejects(f.payments.confirmMxn(f.payer,p.id,reported.version,"receipt reference",receipt),{code:"OPERATOR_REQUIRED"});
+  const confirmed=await f.payments.confirmMxn(f.admin,p.id,reported.version,"receipt reference",receipt);
+  assert.equal(confirmed.state,"funded");
+  assert.equal(confirmed.bankReceivedAt,reported.bankReceivedAt);
+  const later=await post({transactionId:"01ARZ3NDEKTSV4RRFFQ69G5FAX"});
+  assert.equal(later.status,200);
+  assert.equal((await f.payments.status(f.admin,p.id)).bankPaymentNeedsReview,true);
+  assert.equal((await f.payments.status(f.payer,p.id)).bankPaymentNeedsReview,false);
+  assert.equal((await f.payments.status(f.payer,p.id)).bankReceivedAt,reported.bankReceivedAt);
+  assert.equal(scheduled,0);
  }finally{f.close();}
 });

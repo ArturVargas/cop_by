@@ -1,6 +1,6 @@
 // Disposable wallets and an in-memory Stellar/Pey boundary. Never contacts a live provider.
 import assert from "node:assert/strict";
-import {randomUUID,createHash} from "node:crypto";
+import {randomUUID,createHash,createHmac} from "node:crypto";
 import {Account,Address,FeeBumpTransaction,Keypair,Networks,Operation,StrKey,TransactionBuilder,nativeToScVal,xdr} from "@stellar/stellar-sdk";
 import {RampCodec} from "../ramp/codec";
 import {WalletSessions,type WalletChallenge} from "../ramp/wallet-session";
@@ -15,6 +15,7 @@ import {parseMarketReference} from "./pricing";
 import {escrowTerms} from "./escrow-terms";
 import {isSettlementAction,probeRoles,probeSigner,PROBE_FACTORY,PROBE_SAC,PROBE_ISSUER,type ProbeAction,type ProbeRun} from "./escrow-probe";
 import {handleCollectionRequest} from "./api";
+import {recordPeyPayment} from "./pey/webhook";
 function val(value:any):xdr.ScVal{
  if(typeof value==="string"&&StrKey.isValidEd25519PublicKey(value)||typeof value==="string"&&StrKey.isValidContract(value))return Address.fromString(value).toScVal();
  if(Array.isArray(value))return xdr.ScVal.scvVec(value.map(val));
@@ -75,6 +76,7 @@ export async function paymentBrowserFixture(origin:string,cavosOperator=false,ag
   chain.set(hash,result);chain.set(inner.hash().toString("hex"),result);return result;
  };
  const io={account:accounts,executable:async(id:string)=>id===PROBE_FACTORY?config.factoryWasmHash:config.wasmHash,auth:async()=>[],closedAt:async()=>Date.now(),history:async()=>null,balance:async(run:ProbeRun)=>balances.get(run.contractId!)??0n,escrow:async(run:ProbeRun)=>structuredClone(escrows.get(run.contractId!)),transaction:async(hash:string)=>chain.get(hash)??{status:"NOT_FOUND"},submit:async(encoded:string)=>broadcast(encoded),prepare:async(action:ProbeAction,run:ProbeRun)=>{
+  if(agentRelease&&action==="complete"&&run.collection?.mode==="MXN")await receiveBankPayment("01ARZ3NDEKTSV4RRFFQ69G5FAX");
   const signer=probeSigner(action,run);
   const terms=escrowTerms(run),contract=run.contractId??StrKey.encodeContract(createHash("sha256").update(run.id).digest());
   const escrow={amount:terms.amount,description:terms.description,engagement_id:terms.engagementId,flags:{disputed:false,released:false,resolved:false},milestones:[{approved:false,description:terms.milestone,evidence:"",status:"pending"}],platform_fee:0,receiver_memo:0,roles:probeRoles(run),title:terms.title,trustline:{address:PROBE_SAC}};
@@ -86,7 +88,8 @@ export async function paymentBrowserFixture(origin:string,cavosOperator=false,ag
  const payments=new CollectionPayments(paymentsRepo,repository,qr,config,async()=>parseMarketReference({"usd-coin":{mxn:20,last_updated_at:Math.floor(Date.now()/1000)}},Date.now()),Date.now,io);
  const challenges=new Map<string,WalletChallenge>();
  const sessions=new WalletSessions({async put(c){challenges.set(c.id,c);return true;},async get(id){return challenges.get(id)??null;},async consume(id){return challenges.delete(id);}},codec,{origin,network:"testnet",appId:"fixture",environment:"development",loadAccount:async(_,address)=>accounts(address)});
- const runtime={sessions,service,qr,payments:()=>payments},env={COLLECTIONS_ENABLED:"true",COLLECTIONS_PILOT_WALLETS:keys.map(k=>k.publicKey()).join(","),RAMP_WEB_ORIGIN:origin,NEXT_PUBLIC_CAVOS_NETWORK:"testnet"};
+ const webhookKey=Buffer.alloc(32,31);
+ const runtime={sessions,service,qr,payments:()=>payments,recordPeyPayment:(event:Parameters<typeof recordPeyPayment>[0])=>recordPeyPayment(event,paymentsRepo,repository)},env={PEY_COLLECTIONS_ENABLED:"true",PEY_WEBHOOK_SECRET:"whsec_"+webhookKey.toString("base64"),COLLECTIONS_ENABLED:"true",COLLECTIONS_PILOT_WALLETS:keys.map(k=>k.publicKey()).join(","),RAMP_WEB_ORIGIN:origin,NEXT_PUBLIC_CAVOS_NETWORK:"testnet"};
  const seeded:any={};
  for(const mode of ["USDC","MXN"] as const){
   const identity={address:mode==="USDC"?admin:keys[2].publicKey(),network:"testnet" as const},profile=await service.createMerchant(identity,{name:`Tienda ${mode}`,defaultMode:mode});
@@ -97,5 +100,12 @@ export async function paymentBrowserFixture(origin:string,cavosOperator=false,ag
   const order=await service.createOrder(identity,`browser-${mode}`,{mxnAmount:"100",concept:`Compra ${mode}`,expiresInMinutes:15,merchantVersion:0});
   const code=await qr.issue(identity,order.id);seeded[mode]={orderId:order.id,payload:code.payload};
  }
- return{admin,operator,operatorAccount:config.operatorAccount,seeded,counts,close:()=>sqlite.close(),report:async()=>({counts,payments:await payments.list(admin),orders:await Promise.all(Object.values(seeded).map((s:any)=>repository.order(s.orderId)))}),api:async(request:Request,path:string[])=>{const response=await handleCollectionRequest(request,path,{env,runtime:()=>runtime,schedule:task=>{void task();}});if(path.join("/")==="capabilities"&&response.ok)return Response.json({...await response.json(),collectionPaymentsEnabled:true,collectionOperatorAddress:admin});return response;},signMessage:(message:string,operatorLogin=false)=>{const bytes=Buffer.from(message),key=operatorLogin?keys[1]:keys[0];return{curve:"ed25519",publicKey:key.publicKey(),signature:key.sign(Buffer.concat([Buffer.from(`Cavos Signed Message:\n${bytes.length}\n`),bytes])).toString("base64")};},sign:(encoded:string,who:string)=>{const tx=TransactionBuilder.fromXDR(encoded,Networks.TESTNET);tx.sign(who==="payer"?keys[0]:keys[1]);if(who==="payer")counts.walletSignatures++;else counts.freighterSignatures++;return{signedTxXdr:tx.toXDR(),signerAddress:who==="payer"?admin:operator};},relay:async(encoded:string)=>{counts.relays++;await broadcast(encoded);return TransactionBuilder.fromXDR(encoded,Networks.TESTNET).hash().toString("hex");}};
+ const receiveBankPayment=async(transactionId="01ARZ3NDEKTSV4RRFFQ69G5FAW")=>{
+  const path="/api/collections/webhooks/pey",timestamp=Math.floor(Date.now()/1000),id=randomUUID();
+  const body=JSON.stringify({type:"codi.qr.payment_received",codiQrId:"fixture-qr",bankAccountId:bankId,transactionId,amount:100,datePaid:timestamp,metadata:{externalMetadata:{orderId:seeded.MXN.orderId}}});
+  const signature=createHmac("sha256",webhookKey).update(`${id}.${timestamp}.`).update(body).digest("base64");
+  const result=await handleCollectionRequest(new Request(origin+path,{method:"POST",body,headers:{"webhook-id":id,"webhook-timestamp":String(timestamp),"webhook-signature":"v1,"+signature}}),["webhooks","pey"],{env,runtime:()=>runtime,schedule:()=>assert.fail("The webhook must not schedule a release")});
+  assert.equal(result.status,200);
+ };
+ return{receiveBankPayment,admin,operator,operatorAccount:config.operatorAccount,seeded,counts,close:()=>sqlite.close(),report:async()=>({counts,payments:await payments.list(admin),orders:await Promise.all(Object.values(seeded).map((s:any)=>repository.order(s.orderId)))}),api:async(request:Request,path:string[])=>{const response=await handleCollectionRequest(request,path,{env,runtime:()=>runtime,schedule:task=>{void task();}});if(path.join("/")==="capabilities"&&response.ok)return Response.json({...await response.json(),collectionPaymentsEnabled:true,collectionOperatorAddress:admin});return response;},signMessage:(message:string,operatorLogin=false)=>{const bytes=Buffer.from(message),key=operatorLogin?keys[1]:keys[0];return{curve:"ed25519",publicKey:key.publicKey(),signature:key.sign(Buffer.concat([Buffer.from(`Cavos Signed Message:\n${bytes.length}\n`),bytes])).toString("base64")};},sign:(encoded:string,who:string)=>{const tx=TransactionBuilder.fromXDR(encoded,Networks.TESTNET);tx.sign(who==="payer"?keys[0]:keys[1]);if(who==="payer")counts.walletSignatures++;else counts.freighterSignatures++;return{signedTxXdr:tx.toXDR(),signerAddress:who==="payer"?admin:operator};},relay:async(encoded:string)=>{counts.relays++;await broadcast(encoded);return TransactionBuilder.fromXDR(encoded,Networks.TESTNET).hash().toString("hex");}};
 }
