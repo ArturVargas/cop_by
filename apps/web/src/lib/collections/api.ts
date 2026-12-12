@@ -93,6 +93,11 @@ export async function handleCollectionRequest(request: Request, path: string[], 
         const body=await json(request),method=path[2];
         if(method==="quote"){only(body,["version","operatorFeeBps"]);if(typeof body.version!=="number"||typeof body.operatorFeeBps!=="number")fail("INVALID_REQUEST","Revisa la cotización.");return response(await payments.quote(actor,path[1],body.version,body.operatorFeeBps));}
         if(method==="accept"){only(body,["version","quoteId"]);if(typeof body.version!=="number"||typeof body.quoteId!=="string")fail("INVALID_REQUEST","Revisa el total antes de aceptar.");return response(await payments.accept(actor,path[1],body.version,body.quoteId));}
+        if(method==="renew-bank-qr"){
+          only(body,["version","previousUnpaid"]);
+          if(typeof body.version!=="number"||body.previousUnpaid!==true)fail("INVALID_REQUEST","Comprueba en tu banco que el QR anterior no se pagó.");
+          return response(await payments.renewBankQr(actor,path[1],body.version));
+        }
         if(method==="confirm-mxn"){only(body,["version","reference"]);if(typeof body.version!=="number"||typeof body.reference!=="string")fail("INVALID_REQUEST","Confirma el pago en pesos con su referencia.");return response(await payments.confirmMxn(actor,path[1],body.version,body.reference));}
         if(["prepare","sign","submit","retry","refresh"].includes(method)){
           only(body,method==="refresh"?["relayHash"]:method==="sign"?["version","action","signedXdr"]:method==="submit"||method==="retry"?["version","action","runId","hash"]:["version","action"]);

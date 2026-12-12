@@ -96,10 +96,17 @@ export function CollectionPaymentPanel({payment:p,client,walletAddress,wallet,op
    <Button type="submit" disabled={!!busy} className={`mt-4 ${primary}`}>{p.quote?"Actualizar cotización":"Publicar cotización"}</Button>
   </form>}
   {!p.acceptedAt&&p.quote&&walletAddress===p.payer&&!fundingExpired&&<div><p className="text-sm text-wallet-muted">{p.quote.expiresAt<=now?"La cotización venció. El operador debe actualizarla.":`Acepta antes de ${new Date(p.quote.expiresAt).toLocaleTimeString("es-MX")}. Al aceptar, el total se conserva hasta el plazo de depósito del cobro.`}</p><Button type="button" disabled={!!busy||p.quote.expiresAt<=now} className={`mt-3 ${primary}`} onClick={()=>void perform("Aceptando el total…",()=>client.acceptPayment(p.id,p.version,p.quote!.id))}>Aceptar total de {p.quote.grossUsdc} USDC</Button><p className="mt-2 text-sm text-wallet-muted">Aceptar no envía fondos. Después prepararás y firmarás el depósito.</p></div>}
+  {p.mode==="MXN"&&funded&&!p.manualConfirmation&&operator&&now>=(p.bankQrRetryAt??Infinity)&&<form className="space-y-3" onSubmit={e=>{e.preventDefault();void perform("Renovando el QR…",()=>client.renewPaymentBankQr(p.id,p.version));}}>
+   <label className="flex min-h-12 items-start gap-3 text-sm"><input type="checkbox" required className="mt-1 h-5 w-5 shrink-0 accent-wallet-brand"/><span>Revisé en mi banco que el QR anterior no se pagó.</span></label>
+   <Button type="submit" className={primary} disabled={!!busy}>Renovar QR CoDi</Button>
+  </form>}
   {p.mode==="MXN"&&funded&&!p.manualConfirmation&&operator&&<form aria-labelledby={`${id}-mxn`} onSubmit={confirmSubmit} className="space-y-3">
    <h3 id={`${id}-mxn`} className="font-semibold">Pagar al comercio por CoDi</h3>
    <p className="text-sm leading-6">Escanea el QR desde tu app bancaria y verifica que {p.merchantName} reciba {formatCollectionMxn(p.mxnAmount)} MXN completos.</p>
-   {p.bankQrPayload?<CollectionQrImage payload={p.bankQrPayload} amount={p.mxnAmount}/>:<p role="status" className="text-sm text-wallet-muted">El QR bancario no está disponible. Actualiza el pago para consultar el cobro.</p>}
+   {p.bankQrPayload&&now<(p.bankQrExpiresAt??0)?<>
+    <CollectionQrImage payload={p.bankQrPayload} amount={p.mxnAmount}/>
+    <p className="text-center text-sm text-wallet-muted">Vence a las {new Date(p.bankQrExpiresAt!).toLocaleTimeString("es-MX",{hour:"2-digit",minute:"2-digit"})}.</p>
+   </>:<p role="status" className="text-sm text-wallet-muted">{now<(p.bankQrRetryAt??0)?"El QR está por confirmar. Actualiza este pago antes de intentar generarlo de nuevo.":"Venció el QR bancario. Puedes renovarlo en este mismo cobro."}</p>}
    <label htmlFor={`${id}-reference`} className="block text-sm font-semibold">Referencia o nota del pago (obligatoria)</label><input id={`${id}-reference`} name="reference" required minLength={4} maxLength={120} value={reference} onChange={e=>setReference(e.target.value)} className={field}/>
    <label className="flex min-h-12 items-start gap-3 text-sm leading-6"><input type="checkbox" name="received" required className="mt-1 h-5 w-5 shrink-0 accent-wallet-brand"/><span>Confirmo que el comercio recibió {formatCollectionMxn(p.mxnAmount)} MXN. El depósito en Stellar por sí solo no confirma este pago.</span></label>
    <Button type="submit" disabled={!!busy} className={primary}>Registrar recepción de {formatCollectionMxn(p.mxnAmount)} MXN</Button>

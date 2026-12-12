@@ -92,9 +92,25 @@ export class CollectionPayments{
   if(p.quote.expiresAt<=acceptedAt||p.order.expiresAt<=acceptedAt+30000)fail("La cotización venció durante la verificación. Pide una nueva cotización.","QUOTE_EXPIRED");
   return this.view(address,await this.repository.save({...p,acceptedAt,run:{...p.run,collection,steps:[{action:"trustline",state:"confirmed"}]}},p.version));
  }
+ private awaitingMxn(p: CollectionPayment) {
+  if(p.order.mode!=="MXN"||!p.run.steps.some(s=>s.action==="fund"&&s.state==="confirmed")||p.manualConfirmation||probeAction(p.run)!=="complete") {
+   fail("Esta acción solo está disponible después del depósito confirmado y antes de registrar la recepción en pesos.","MXN_SETTLEMENT_NOT_READY");
+  }
+ }
+ async renewBankQr(address: string, id: string, version: number) {
+  const p=await this.get(address,id);this.operator(address,p);this.version(p,version);this.awaitingMxn(p);
+  if ((p.renewedBankQr?.retryAt ?? p.order.expiresAt) > this.now()) {
+   fail("El QR anterior todavía puede recibir pagos. Comprueba el estado en tu banco.","BANK_QR_STILL_ACTIVE");
+  }
+  // Reserve before calling Pey. If the response is lost, wait out the possible QR lifetime.
+  const pending=await this.repository.save({...p,renewedBankQr:{retryAt:this.now()+16*60_000}},p.version);
+  const result=await this.qr.renewFundedQr(p.order);
+  const receivedAt=this.now();
+  const renewed=await this.repository.save({...pending,renewedBankQr:{payload:result.qrString,providerId:result.id,expiresAt:receivedAt+15*60_000,retryAt:receivedAt+15*60_000}},pending.version);
+  return this.view(address,renewed);
+ }
  async confirmMxn(address:string,id:string,version:number,reference:string){
-  const p=await this.get(address,id);this.operator(address,p);this.version(p,version);
-  if(p.order.mode!=="MXN"||!p.run.steps.some(s=>s.action==="fund"&&s.state==="confirmed")||p.manualConfirmation||!['complete'].includes(probeAction(p.run)??''))fail("Confirma los pesos solo después del depósito confirmado y antes de liberar.");
+  const p=await this.get(address,id);this.operator(address,p);this.version(p,version);this.awaitingMxn(p);
   if(typeof reference!=="string"||reference.trim().length<4||reference.length>120||/[\u0000-\u001f]/.test(reference))fail("Escribe una referencia o nota del pago de 4 a 120 caracteres.");
   return this.view(address,await this.repository.save({...p,manualConfirmation:{actor:address,at:this.now(),reference:reference.trim()}},p.version));
  }
@@ -121,7 +137,10 @@ export class CollectionPayments{
  }
  private async view(address:string,p:CollectionPayment):Promise<CollectionPaymentView>{
   const q=p.quote,action=p.acceptedAt?probeAction(p.run):null;
+  const operatorSettlement=this.isOperator(address,p)&&paymentState(p)==="settling";
+  const renewedQr=p.renewedBankQr;
+  const bankQr=operatorSettlement?{bankQrPayload:renewedQr?renewedQr.payload:(await this.orders.qr(p.order.id))?.payload??undefined,bankQrExpiresAt:renewedQr?.expiresAt??p.order.expiresAt,bankQrRetryAt:renewedQr?.retryAt??p.order.expiresAt}:{};
   const canAct=!!action&&(action==="fund"?address===p.payer:this.isOperator(address,p))&&!(p.order.mode==="MXN"&&["complete","approve","release"].includes(action)&&!p.manualConfirmation);
-  return{operatorAccount:this.operatorAccount(p),operatorSigning:p.operatorSigning??"freighter",id:p.id,orderId:p.order.id,merchantName:p.order.merchantName,mode:p.order.mode,mxnAmount:unitsToAmount(BigInt(p.order.mxnCents),2),concept:p.order.concept,state:paymentState(p),version:p.version,payer:p.payer,operator:p.operator,receiver:p.run.collection?.receiver??null,treasury:p.treasury,temporaryTreasury:true,quote:q&&{...q,principalUsdc:unitsToAmount(BigInt(q.principalUnits),7),bankFeeUsdc:unitsToAmount(BigInt(q.bankFeeUnits),7),netUsdc:unitsToAmount(BigInt(q.netUnits),7),protocolFeeUsdc:unitsToAmount(BigInt(q.protocolFeeUnits),7),grossUsdc:unitsToAmount(BigInt(q.grossUnits),7)},acceptedAt:p.acceptedAt,completedAt:p.completedAt??null,fundingDeadline:p.order.expiresAt,manualConfirmation:p.manualConfirmation&&{at:p.manualConfirmation.at,reference:p.manualConfirmation.reference},contractId:p.run.contractId,action,canAct,step:canAct?p.run.steps.find(s=>s.action===action)??null:null,transactions:p.run.steps.map(s=>({action:s.action,state:s.state,hash:s.relayHash??null})),...(this.isOperator(address,p)&&p.order.mode==="MXN"?{bankQrPayload:(await this.orders.qr(p.order.id))?.payload??undefined}:{})};
+  return{operatorAccount:this.operatorAccount(p),operatorSigning:p.operatorSigning??"freighter",id:p.id,orderId:p.order.id,merchantName:p.order.merchantName,mode:p.order.mode,mxnAmount:unitsToAmount(BigInt(p.order.mxnCents),2),concept:p.order.concept,state:paymentState(p),version:p.version,payer:p.payer,operator:p.operator,receiver:p.run.collection?.receiver??null,treasury:p.treasury,temporaryTreasury:true,quote:q&&{...q,principalUsdc:unitsToAmount(BigInt(q.principalUnits),7),bankFeeUsdc:unitsToAmount(BigInt(q.bankFeeUnits),7),netUsdc:unitsToAmount(BigInt(q.netUnits),7),protocolFeeUsdc:unitsToAmount(BigInt(q.protocolFeeUnits),7),grossUsdc:unitsToAmount(BigInt(q.grossUnits),7)},acceptedAt:p.acceptedAt,completedAt:p.completedAt??null,fundingDeadline:p.order.expiresAt,manualConfirmation:p.manualConfirmation&&{at:p.manualConfirmation.at,reference:p.manualConfirmation.reference},contractId:p.run.contractId,action,canAct,step:canAct?p.run.steps.find(s=>s.action===action)??null:null,transactions:p.run.steps.map(s=>({action:s.action,state:s.state,hash:s.relayHash??null})),...bankQr};
  }
 }

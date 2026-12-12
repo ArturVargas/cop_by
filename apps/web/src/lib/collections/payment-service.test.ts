@@ -24,7 +24,7 @@ async function fixture(mode:"USDC"|"MXN"="USDC",amount="100"){
  const qr={resolve:async()=>orders.order(order.id),refreshBank:async()=>orders.bank(order.owner)};
  const io={account:async(id:string)=>({id,balances:[{asset_type:"credit_alphanum4",asset_code:"USDC",asset_issuer:PROBE_ISSUER,is_authorized:true,balance:"50"}],thresholds:{},signers:[]})};
  const payments=new CollectionPayments(repo,orders,qr as any,config,async()=>parseMarketReference({"usd-coin":{mxn:20,last_updated_at:Math.floor(now/1000)}},now),()=>now,io as any);
- return{...f,setup,orders,repo,payments,order,payer,merchant,admin,operator,io,advance:(ms:number)=>{now+=ms;}};
+ return{...f,qr,setup,orders,repo,payments,order,payer,merchant,admin,operator,io,advance:(ms:number)=>{now+=ms;}};
 }
 test("collection payments cannot be enabled outside the explicit local temporary Testnet path",()=>{
  const payer=Keypair.random().publicKey(),operator=Keypair.random().publicKey();
@@ -155,5 +155,27 @@ test("an unaccepted historical MXN fixed fee requires a new percentage quote",as
   let raw=(await f.repo.read(p.id))!,quote={...raw.quote!,bankFeeUnits:"100000000"};delete quote.operatorFeeBps;
   raw=await f.repo.save({...raw,quote},raw.version);
   await assert.rejects(f.payments.accept(f.payer,p.id,raw.version,quote.id),{code:"OPERATOR_REQUOTE_REQUIRED"});assert.equal((await f.repo.read(p.id))!.acceptedAt,null);
+ }finally{f.close();}
+});
+
+test("only the assigned operator renews an expired CoDi QR on the same funded payment",async()=>{
+ const f=await fixture("MXN");try{
+  let p=await f.payments.request({address:f.payer,network:"testnet"},"code");
+  p=await f.payments.quote(f.admin,p.id,p.version,200);
+  p=await f.payments.accept(f.payer,p.id,p.version,p.quote!.id);
+  await assert.rejects(f.payments.renewBankQr(f.admin,p.id,p.version),{code:"MXN_SETTLEMENT_NOT_READY"});
+  const stored=(await f.repo.read(p.id))!;
+  const funded=await f.repo.save({...stored,run:{...stored.run,contractId:"CBZGKFKOXSO4NZSQUYOKXCQVX2GZ3V33LZUOSE22B2BLMURUQINWKD47",steps:[...stored.run.steps,{action:"deploy",state:"confirmed"},{action:"fund",state:"confirmed"}]}},stored.version);
+  let requests=0;
+  Object.assign(f.qr,{renewFundedQr:async(order:typeof f.order)=>{requests++;assert.deepEqual(order.destination,f.order.destination);assert.equal(order.mxnCents,f.order.mxnCents);return {id:"new-qr",qrString:"new-code"};}});
+  await assert.rejects(f.payments.renewBankQr(f.admin,p.id,funded.version),{code:"BANK_QR_STILL_ACTIVE"});
+  f.advance(901000);
+  await assert.rejects(f.payments.renewBankQr(f.payer,p.id,funded.version),{code:"OPERATOR_REQUIRED"});
+  const attempts=await Promise.allSettled([f.payments.renewBankQr(f.admin,p.id,funded.version),f.payments.renewBankQr(f.admin,p.id,funded.version)]);
+  assert.equal(requests,1);assert.equal(attempts.filter(a=>a.status==="fulfilled").length,1);
+  const renewed=await f.payments.status(f.admin,p.id);
+  assert.equal(renewed.bankQrPayload,"new-code");assert.equal(renewed.contractId,funded.run.contractId);assert.equal(renewed.quote?.id,p.quote?.id);assert.equal(renewed.state,"settling");
+  assert.equal((await f.payments.status(f.payer,p.id)).bankQrPayload,undefined);
+  assert.deepEqual((await f.repo.read(p.id))?.run.steps,funded.run.steps);
  }finally{f.close();}
 });

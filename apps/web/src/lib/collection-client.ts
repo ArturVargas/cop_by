@@ -40,6 +40,7 @@ export class CollectionClient {
   requestPayment(payload:string){return this.request<import("./collections/payment-types").CollectionPaymentView>("payments",{payload});}
   quotePayment(id:string,version:number,operatorFeeBps:number){return this.request<import("./collections/payment-types").CollectionPaymentView>(`payments/${id}/quote`,{version,operatorFeeBps});}
   acceptPayment(id:string,version:number,quoteId:string){return this.request<import("./collections/payment-types").CollectionPaymentView>(`payments/${id}/accept`,{version,quoteId});}
+  renewPaymentBankQr(id:string,version:number){return this.request<import("./collections/payment-types").CollectionPaymentView>(`payments/${id}/renew-bank-qr`,{version,previousUnpaid:true});}
   confirmPaymentMxn(id:string,version:number,reference:string){return this.request<import("./collections/payment-types").CollectionPaymentView>(`payments/${id}/confirm-mxn`,{version,reference});}
   paymentAction(id:string,method:"prepare"|"sign"|"submit"|"retry"|"refresh",body:Record<string,unknown>){return this.request<import("./collections/payment-types").CollectionPaymentView>(`payments/${id}/${method}`,body);}
   probe(){return this.request<import("./escrow-probe-client").ProbeView>("escrow-probe");}

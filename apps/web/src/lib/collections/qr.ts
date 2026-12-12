@@ -115,4 +115,12 @@ export class CollectionQrService {
     if(!order || order.network!==identity.network) throw new RampError("UNKNOWN_COLLECTION_QR","Este QR no corresponde a la red de tu wallet.",404);
     return (await this.eligible(order,true)).order;
   }
+  async renewFundedQr(order: CollectionOrder) {
+    const bank = await this.refreshBankForOwner(order.owner);
+    if (order.destination.kind !== "codi" || bank.id !== order.destination.bankAccountId ||
+        bank.merchantId !== order.merchantId || bank.state !== "registered" || bank.codiStatus !== "ACTIVE" || !bank.providerId) {
+      throw new RampError("BANK_ACCOUNT_NOT_READY", "La cuenta CoDi original del comercio no está activa.", 409);
+    }
+    return this.pey.createQr({bankAccountId:bank.providerId,mxnCents:order.mxnCents,concept:order.concept,expiration:900,orderId:order.id});
+  }
 }
