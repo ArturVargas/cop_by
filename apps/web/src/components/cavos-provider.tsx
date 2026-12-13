@@ -36,7 +36,7 @@ export function AppCavosProvider({ children }: { children: React.ReactNode }) {
       modal={{
         appName: "COP By",
         theme: "light",
-        primaryColor: "#0E7C4F",
+        primaryColor: "#171717",
         providers: ["google", "apple", "email"],
       }}
     >

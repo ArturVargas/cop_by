@@ -39,7 +39,14 @@ function formatAddressPreview(address: string) {
 export function ShareableReceipt({ data }: { data: ShareableReceiptData | StellarReceiptData }) {
   const stellar = data.variant === "stellar-transfer";
   const bank=stellar?data.bankPayment:undefined;
-  const ReceiptIcon=!bank||bank.state==="paid"?Check:bank.state==="refunded"?RotateCcw:["failed","expired"].includes(bank.state)?AlertCircle:Clock3;
+  const { icon: ReceiptIcon, text, background } =
+    bank?.state === "refunded"
+      ? { icon: RotateCcw, text: "text-wallet-purple", background: "bg-[#f0eafb]" }
+      : bank?.state === "failed" || bank?.state === "expired"
+        ? { icon: AlertCircle, text: "text-wallet-negative", background: "bg-wallet-negative-soft" }
+        : (bank && bank.state !== "paid") || (stellar && data.delivery === "claimable")
+          ? { icon: Clock3, text: "text-[#865005]", background: "bg-wallet-warning-soft" }
+          : { icon: Check, text: "text-[#086844]", background: "bg-[#def4e9]" };
   const formattedDate = data.completedAt
     ? new Intl.DateTimeFormat("es-CO", {
         dateStyle: "medium",
@@ -76,12 +83,14 @@ export function ShareableReceipt({ data }: { data: ShareableReceiptData | Stella
       </div>
 
       <div className="px-6 py-5">
-        <div className="mb-4 inline-flex h-10 w-10 items-center justify-center rounded-full bg-wallet-positive-soft text-wallet-brand">
-          <ReceiptIcon className="h-5 w-5" aria-hidden="true"/>
+        <div className={`mb-4 flex items-center gap-2 ${text}`}>
+          <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full ${background}`}>
+            <ReceiptIcon className="h-5 w-5" aria-hidden="true"/>
+          </span>
+          <h2 className="text-lg font-bold leading-tight">{title}</h2>
         </div>
-        <h2 className="text-xl font-bold text-wallet-ink">{title}</h2>
-        <p className="mt-1 text-sm text-wallet-muted">{amountLabel}</p>
-        <p className="mt-3 break-words text-4xl font-bold leading-none text-wallet-brand">
+        <p className="text-sm text-wallet-muted">{amountLabel}</p>
+        <p className={`mt-2 break-words text-4xl font-bold leading-none tabular-nums ${text}`}>
           {amount} <span className="text-lg font-semibold">{bank?bank.currency:stellar ? "USDC" : "pesos"}</span>
         </p>
         <p className="mt-2 text-xs text-wallet-muted">
@@ -89,10 +98,10 @@ export function ShareableReceipt({ data }: { data: ShareableReceiptData | Stella
         </p>
         {stellar && data.delivery === "claimable" && <p className="mt-3 text-sm text-wallet-muted">La operación reservó estos fondos para su reclamación. Consulta su estado actual en Stellar Expert.</p>}
 
-        {bank&&stellar&&<dl className="mt-5 space-y-3 border-t border-wallet-border pt-4 text-sm">
-          <div className="flex justify-between gap-4 font-semibold text-wallet-ink"><dt>Pago</dt><dd className="tabular-nums">{formatUsdcAmount(data.amount)} USDC</dd></div>
-          <div className="flex justify-between gap-4 text-xs text-wallet-muted"><dt>Comisión COP By</dt><dd className="tabular-nums">{formatUsdcAmount(bank.commission)} USDC</dd></div>
-          <div className="flex justify-between gap-4 border-t border-wallet-border pt-3 font-semibold text-wallet-ink"><dt>Total enviado</dt><dd className="tabular-nums">{formatUsdcAmount(bank.total)} USDC</dd></div>
+        {bank&&stellar&&<dl className="mt-5 space-y-3 border-t border-dashed border-wallet-border pt-4 text-sm [overflow-wrap:anywhere]">
+          <div className="flex justify-between gap-4 font-semibold text-wallet-ink"><dt>Pago</dt><dd className="text-right tabular-nums">{formatUsdcAmount(data.amount)} USDC</dd></div>
+          <div className="flex justify-between gap-4 text-xs text-wallet-muted"><dt>Comisión COP By</dt><dd className="text-right tabular-nums">{formatUsdcAmount(bank.commission)} USDC</dd></div>
+          <div className="flex justify-between gap-3 rounded-[8px] bg-[#f2edfb] px-3 py-3 font-bold text-wallet-purple"><dt>Total enviado</dt><dd className="text-right tabular-nums">{formatUsdcAmount(bank.total)} USDC</dd></div>
         </dl>}
         <div className="mt-5 space-y-3 rounded-[8px] bg-wallet-surface p-4 text-sm">
           {stellar && (
@@ -136,7 +145,7 @@ export function ShareableReceipt({ data }: { data: ShareableReceiptData | Stella
             <p className="text-xs font-semibold uppercase tracking-wide text-wallet-muted">
               Transacción
             </p>
-            <p className="mt-1 break-all font-mono text-xs font-semibold text-wallet-brand">
+            <p className="mt-1 break-all font-mono text-xs text-wallet-muted">
               {stellar ? data.txHash : formatAddressPreview(data.txHash)}
             </p>
           </div>

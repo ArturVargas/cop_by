@@ -82,7 +82,7 @@ export default function ActivityPage() {
   },[address,status,bankClient,refresh,bankRetry]);
 
   return (
-    <div className="mx-auto w-full max-w-md px-4 py-6 sm:max-w-lg">
+    <div className="mx-auto w-full max-w-2xl px-4 pb-12 pt-2">
       <Link href="/" className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-wallet-muted">
         <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Volver
       </Link>
@@ -142,15 +142,15 @@ export default function ActivityPage() {
           )}
           {bankLoading&&<p role="status" className="mt-4 text-sm text-wallet-muted">Consultando comprobantes bancarios…</p>}
           {bankError&&<div className="mt-4 text-sm text-wallet-muted"><p>No pudimos cargar el detalle de los pagos bancarios. Los movimientos de Stellar siguen disponibles.</p><button type="button" className="min-h-12 font-semibold text-wallet-brand underline" onClick={()=>setBankRetry(value=>value+1)}>Reintentar comprobantes bancarios</button></div>}
-          <ul className="mt-5 space-y-3" aria-label="Movimientos de USDC" aria-busy={loading}>
+          <ul className="mt-5 divide-y divide-wallet-border rounded-[20px] bg-wallet-card" aria-label="Movimientos de USDC" aria-busy={loading}>
             {(!bankLoading?items:[]).map((item) => {
               const sent = item.direction === "sent";
               const counterparty = sent ? item.to : item.from;
               const Icon = sent ? ArrowUpRight : ArrowDownLeft;
               return (
-                <li key={item.id} className="rounded-[8px] border border-wallet-border bg-wallet-card p-4">
+                <li key={item.id} className="p-4 sm:px-6 [overflow-wrap:anywhere]">
                   <div className="flex items-start gap-3">
-                    <Icon className="mt-0.5 h-5 w-5 shrink-0 text-wallet-brand" aria-hidden="true" />
+                    <Icon className="h-9 w-9 shrink-0 rounded-full bg-wallet-surface p-2 text-wallet-brand" aria-hidden="true" />
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-semibold text-wallet-ink">{item.kind === "bank"&&item.bankPayment?`Pago · ${formatTucopAmount(item.bankPayment.fiatAmount,item.bankPayment.currency)}`:item.kind === "claimable" ? "Saldo reclamable" : item.kind === "conversion" ? (sent ? "Pago en ruta · Salida" : "Pago en ruta · Entrada") : sent ? "Enviaste" : "Recibiste"} {item.kind!=="bank"&&<>{formatUsdcAmount(item.amount)} USDC</>}</p>
                       {item.bankPayment&&<p className="mt-1 text-xs text-wallet-muted">Pago: {formatUsdcAmount(item.amount)} USDC · Comisión: {formatUsdcAmount(item.bankPayment.commission)} USDC</p>}
@@ -159,13 +159,13 @@ export default function ActivityPage() {
                         {new Intl.DateTimeFormat("es-CO", { dateStyle: "medium", timeStyle: "short" }).format(new Date(item.createdAt))}
                       </time>
                     </div>
-                    <span className="max-w-28 shrink-0 text-right text-xs font-semibold text-wallet-brand">{item.bankPayment?bankPaymentTitle(item.bankPayment.state):item.kind === "claimable" ? "Creado" : "Confirmado"}</span>
+                    <span className="max-w-[32%] shrink-0 text-right text-xs font-semibold text-wallet-brand">{item.bankPayment?bankPaymentTitle(item.bankPayment.state):item.kind === "claimable" ? "Creado" : "Confirmado"}</span>
                   </div>
                   {item.memo && <p className="mt-3 break-words text-xs text-wallet-muted">Memo: {item.memo}</p>}
                   {item.kind === "claimable" && <p className="mt-3 text-xs text-wallet-muted">Fondos reservados para reclamar. Revisa el estado actual en el explorador.</p>}
                   <div className="mt-2 flex flex-wrap items-center gap-x-4">
                     {item.kind !== "conversion" && <button type="button" className="min-h-11 text-sm font-semibold text-wallet-purple underline" onClick={() => setSelected(item)}>Ver comprobante</button>}
-                    <a href={stellarTransactionUrl(item.txHash)} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center text-sm font-semibold text-wallet-brand underline">Ver en Stellar Expert</a>
+                    <a href={stellarTransactionUrl(item.txHash)} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center text-xs font-medium text-wallet-muted underline">Ver en Stellar Expert</a>
                   </div>
                 </li>
               );

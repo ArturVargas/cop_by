@@ -2,9 +2,10 @@
 
 import { lazy, Suspense, useEffect, useId, useState } from "react";
 import Link from "next/link";
-import {useRouter} from "next/navigation";
-import {takeCollectionReturn} from "@/lib/collections/auth-return";
-import { Check, Copy, History } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { takeCollectionReturn } from "@/lib/collections/auth-return";
+import { CollectionClient } from "@/lib/collection-client";
+import { Check, Copy, History, Eye, EyeOff, RefreshCw } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -15,7 +16,6 @@ import {
 const StellarReceivePanel = lazy(() => import("@/components/stellar-receive").then((module) => ({ default: module.StellarReceivePanel })));
 const StellarSpendPanel = lazy(() => import("@/components/stellar-spend").then((module) => ({ default: module.StellarSpendPanel })));
 const SendUsdcPanel = lazy(() => import("@/components/send-usdc-panel").then((module) => ({ default: module.SendUsdcPanel })));
-import { CollectionClient } from "@/lib/collection-client";
 import { formatUsdcAmount } from "@/lib/format-usdc";
 import { useStellarWallet } from "@/hooks/use-stellar-wallet";
 import { CAVOS_NETWORK } from "@/lib/cavos-config";
@@ -32,7 +32,7 @@ function formatUsdc(balance: string | null) {
 }
 
 export function StellarHome() {
-  const router=useRouter();
+  const router = useRouter();
   const {
     configured,
     status,
@@ -45,6 +45,7 @@ export function StellarHome() {
     bootstrapError,
     authError,
     openModal,
+    login,
     approveDeviceWithPasskey,
     ensureAccountAndTrustline,
     refreshUsdcBalance,
@@ -53,8 +54,10 @@ export function StellarHome() {
   const tabsBaseId = `stellar-home-${useId().replace(/:/g, "")}`;
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [copyStatus, setCopyStatus] = useState<"idle" | "ok" | "fail">("idle");
+  const [masked, setMasked] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [tab, setTab] = useState<HomeTab>("enviar");
+
   const [collectionAccess,setCollectionAccess]=useState<{address:string|null;enabled:boolean;merchant:boolean}>({address:null,enabled:false,merchant:false});
   const collectionsEnabled=collectionAccess.address===address&&collectionAccess.enabled;
   const collectEnabled=collectionsEnabled&&collectionAccess.merchant;
@@ -143,15 +146,10 @@ export function StellarHome() {
 
   if (status === "signed-out") {
     return (
-      <div className="mx-auto flex w-full max-w-md flex-col gap-5 px-4 py-10 sm:max-w-lg">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-wallet-brand">
-            Stellar · {CAVOS_NETWORK}
-          </p>
-          <h1 className="mt-2 text-2xl font-bold text-wallet-ink">
-            Entra para ver tu USDC
-          </h1>
-        </div>
+      <div className="cash-intro cash-login">
+        <h1>Tu cuenta en<br/><em>dólares digitales.</em></h1>
+        <p>Entra con el mismo correo que usaste para crear tu cuenta.</p>
+        <img src="/landing/barrio-copby.webp" width="1983" height="793" alt="" />
         {authError && (
           <p
             className="rounded-[8px] border border-wallet-negative-border bg-wallet-negative-soft px-3 py-2 text-sm text-wallet-negative"
@@ -164,8 +162,12 @@ export function StellarHome() {
           className="h-12 w-full rounded-[8px] bg-wallet-brand text-base font-semibold text-wallet-on-brand hover:bg-wallet-brand-hover"
           onClick={openModal}
         >
-          Entrar
+          Entrar con correo o Apple
         </Button>
+        <Button variant="outline" className="w-full min-h-12" onClick={() => void login("google").catch(() => undefined)}>
+          Continuar con Google
+        </Button>
+        <small>Piloto CoDi · Stellar Testnet · USDC de prueba</small>
       </div>
     );
   }
@@ -189,8 +191,12 @@ export function StellarHome() {
           className="h-12 w-full rounded-[8px] bg-wallet-brand text-base font-semibold text-wallet-on-brand hover:bg-wallet-brand-hover"
           onClick={openModal}
         >
-          Entrar
+          Entrar con correo o Apple
         </Button>
+        <Button variant="outline" className="w-full min-h-12" onClick={() => void login("google").catch(() => undefined)}>
+          Continuar con Google
+        </Button>
+        <small>Piloto CoDi · Stellar Testnet · USDC de prueba</small>
         {status === "needs-device-approval" && approveDeviceWithPasskey && (
           <Button
             variant="outline"
@@ -205,59 +211,33 @@ export function StellarHome() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-md flex-col gap-5 px-4 py-8 sm:max-w-lg">
-      <div>
-        <p className="text-xs font-semibold uppercase tracking-wide text-wallet-brand">
-          Stellar · {CAVOS_NETWORK}
-        </p>
-        <h1 className="mt-2 text-2xl font-bold text-wallet-ink">Tu USDC</h1>
-      </div>
-
-      <section className="rounded-[8px] border border-wallet-border bg-wallet-card p-4">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <p className="text-sm font-semibold text-wallet-muted">{balanceError ? "Último saldo confirmado" : "Saldo"}</p>
-            <p className="mt-1 break-words text-3xl font-bold tabular-nums text-wallet-ink">
-              {formatUsdc(usdcBalance)}{" "}
-              <span className="text-base font-semibold text-wallet-muted">USDC</span>
-            </p>
+    <div className="cash-home">
+      <section className="cash-summary" aria-label="Saldo de la cuenta">
+        <div className="cash-balance">
+          <svg className="cash-print" viewBox="0 0 220 200" fill="none" aria-hidden="true">
+            {Array.from({length:32},(_,i)=><ellipse key={i} cx={179+i*1.4} cy={138-i*.6} rx={105} ry={46+i*1.6} transform={`rotate(${i*3-70} 179 138)`} stroke="currentColor" strokeWidth=".8"/>)}
+          </svg>
+          <div className="cash-line">
+            <h1>{balanceError ? "Último saldo confirmado" : "Dólares digitales"}</h1>
+            <button type="button" aria-label={masked ? "Mostrar saldo" : "Ocultar saldo"} onClick={()=>setMasked(!masked)}>
+              {masked ? <EyeOff size={18}/> : <Eye size={18}/>}
+            </button>
+            <button className="ml-auto" type="button" aria-label={refreshing ? "Actualizando" : "Actualizar saldo"} onClick={()=>void onRefresh()} disabled={refreshing} aria-busy={refreshing}>
+              <RefreshCw size={17} className={refreshing ? "motion-safe:animate-spin" : ""}/>
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => void onRefresh()}
-            disabled={refreshing}
-            aria-busy={refreshing}
-            className="h-11 min-h-11 shrink-0 rounded-full border border-wallet-border bg-wallet-surface px-3 text-xs font-semibold text-wallet-ink disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wallet-brand"
-          >
-            {refreshing ? "Actualizando…" : "Actualizar"}
-          </button>
+          <p className={`cash-amount ${!masked && formatUsdc(usdcBalance).length > 9 ? "cash-precise" : ""}`} aria-live="polite">
+            <span>{masked ? "••••••" : formatUsdc(usdcBalance)}</span> <small>USDC</small>
+          </p>
+          <div className="cash-line cash-account">
+            <button type="button" disabled={!address} onClick={()=>void copyAddress()} aria-label="Copiar dirección de cuenta" title={address ?? undefined}>
+              {copyStatus==="ok" ? "Copiado" : copyStatus==="fail" ? "Reintentar" : address ? formatShortStellarGAddress(address) : "—"}
+              {copyStatus==="ok" ? <Check size={15}/> : <Copy size={15}/>}
+            </button>
+            <span>Stellar {CAVOS_NETWORK==="testnet" ? "Testnet · Prueba" : "Mainnet"}</span>
+          </div>
         </div>
         {balanceError && <p className="mt-3 text-sm text-wallet-negative" role="alert">{balanceError}{usdcBalance !== null ? " Mostramos el último saldo confirmado." : ""}</p>}
-        <div className="mt-3 flex items-center justify-between gap-2">
-          <p
-            className="font-mono text-xs leading-4 text-wallet-muted"
-            title={address ?? undefined}
-          >
-            {address ? formatShortStellarGAddress(address) : "—"}
-          </p>
-          <button
-            type="button"
-            onClick={() => void copyAddress()}
-            aria-label="Copiar direccion de cuenta"
-            className="inline-flex h-11 min-h-11 shrink-0 items-center gap-1 rounded-full border border-wallet-border bg-wallet-card px-2.5 text-xs font-semibold text-wallet-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wallet-brand"
-          >
-            {copyStatus === "ok" ? (
-              <Check className="h-3.5 w-3.5" aria-hidden="true" />
-            ) : (
-              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-            )}
-            {copyStatus === "ok"
-              ? "Copiado"
-              : copyStatus === "fail"
-                ? "Error"
-                : "Copiar"}
-          </button>
-        </div>
         <p className="sr-only" role="status" aria-live="polite">
           {copyStatus === "ok"
             ? "Direccion copiada"
@@ -287,20 +267,16 @@ export function StellarHome() {
             </Button>
           </>
         )}
-        {status === "ready" && (
-          <Button asChild variant="outline" className="mt-4 h-11 w-full">
-            <Link href="/activity">
-              <History className="mr-2 h-4 w-4" aria-hidden="true" />
-              Historial de transacciones
-            </Link>
-          </Button>
-        )}
       </section>
-
-      {status==="ready"&&collectionsEnabled&&!collectEnabled&&<Button asChild variant="outline" className="mb-4 min-h-12 w-full whitespace-normal text-center"><Link href="/collections/merchant">Quiero cobrar con COP By en mi negocio</Link></Button>}
-
-      <HomeTabs active={tab} onChange={setTab} id={tabsBaseId} collectEnabled={collectEnabled} />
-
+      <div className="cash-tools">
+        <HomeTabs active={tab} onChange={setTab} id={tabsBaseId} collectEnabled={status === "ready" && collectEnabled} />
+        {status === "ready" && <Link className="cash-history" href="/activity"><History size={20} aria-hidden="true"/>Actividad</Link>}
+      </div>
+      {status === "ready" && collectionsEnabled && !collectEnabled && (
+        <Button asChild variant="outline" className="mb-4 min-h-12 w-full self-start whitespace-normal text-center">
+          <Link href="/collections/merchant">Quiero cobrar con COP By en mi negocio</Link>
+        </Button>
+      )}
       <HomeTabPanel tab="recibir" active={tab} baseId={tabsBaseId}>
         {address && <Suspense fallback={<p className="text-sm text-wallet-muted" role="status">Cargando tu cuenta para recibir…</p>}><StellarReceivePanel key={address} address={address} trustlineReady={trustlineReady} copyStatus={copyStatus} onCopy={() => void copyAddress()} /></Suspense>}
       </HomeTabPanel>
@@ -312,7 +288,6 @@ export function StellarHome() {
       <HomeTabPanel tab="gastar" active={tab} baseId={tabsBaseId}>
         <Suspense fallback={<p className="text-sm text-wallet-muted" role="status">Cargando pagos bancarios…</p>}><StellarSpendPanel key={address} collectionsEnabled={collectionsEnabled} /></Suspense>
       </HomeTabPanel>
-
     </div>
   );
 }

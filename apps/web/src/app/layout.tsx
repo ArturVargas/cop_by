@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import { Inter, Newsreader } from "next/font/google";
 import "./globals.css";
+import "./wallet.css";
 
 import { AppCavosProvider } from "@/components/cavos-provider";
 import { Navbar } from "@/components/navbar";
 
 const inter = Inter({ subsets: ["latin"] });
+
+const editorial = Newsreader({ subsets: ["latin"], style: "italic", variable: "--cash-serif" });
 
 export const metadata: Metadata = {
   title: "COP By · Wallet Stellar",
@@ -25,7 +28,7 @@ export default function RootLayout({
   return (
     <html lang="es">
       <body className={inter.className}>
-        <div className="relative flex min-h-screen flex-col bg-wallet-surface">
+        <div className={`cash-shell relative flex min-h-screen flex-col bg-wallet-surface ${editorial.variable}`}>
           <AppCavosProvider>
             <Navbar />
             <main className="flex-1">{children}</main>
