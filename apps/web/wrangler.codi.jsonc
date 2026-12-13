@@ -1,0 +1,48 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "copby-codi-testnet",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-11-25",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "services": [
+    {
+      "binding": "WORKER_SELF_REFERENCE",
+      "service": "copby-codi-testnet"
+    }
+  ],
+  "routes": [
+    {
+      "pattern": "codi.copby.money",
+      "custom_domain": true
+    }
+  ],
+  "vars": {
+    "NEXT_PUBLIC_CAVOS_APP_ID": "cav_107c9b66f25253fcee8cfc3dfe6b0113d908",
+    "NEXT_PUBLIC_CAVOS_ENVIRONMENT": "development",
+    "NEXT_PUBLIC_CAVOS_NETWORK": "testnet",
+    "NEXT_PUBLIC_CAVOS_REDIRECT_URI": "https://codi.copby.money/",
+    "RAMP_WEB_ORIGIN": "https://codi.copby.money",
+    "COLLECTIONS_ENABLED": "true",
+    "COLLECTION_PAYMENTS_TESTNET_ENABLED": "true",
+    "PEY_COLLECTIONS_ENABLED": "true"
+  },
+  "observability": {
+    "enabled": true
+  },
+  "d1_databases": [
+    {
+      "binding": "RAMP_DB",
+      "database_name": "copby-codi-testnet",
+      "database_id": "75edda88-a04b-42c8-892a-37b90e8dd682",
+      "migrations_dir": "migrations/d1"
+    }
+  ]
+}

@@ -72,6 +72,14 @@ The UI stores only the unfinished create request's idempotency key/body in walle
 
 The D1 test uses a disposable local workerd database and simulated Pey responses. It applies the new migrations locally; production/staging Cloudflare databases were not migrated by this implementation.
 
+## Hosted Testnet pilot
+
+`codi.copby.money` uses the separate `copby-codi-testnet` Worker and D1 database configured in `apps/web/wrangler.codi.jsonc`. The Cavos Testnet app must allow the HTTPS origin and the root callback URL with a trailing slash. Access to collections requires a wallet in the pilot allowlist.
+
+Build from a clean checkout without local dotenv files containing credentials. Export the four `NEXT_PUBLIC_CAVOS_*` values from the CoDi configuration before running `opennextjs-cloudflare build --config wrangler.codi.jsonc` from `apps/web`. Use the same configuration when deploying. Store the encryption key, wallet and escrow settings, and provider credentials as Worker secrets. Preserve the encryption key across versions.
+
+The signed Pey webhook is at `https://codi.copby.money/api/collections/webhooks/pey`. Point the pilot's Pey webhook at that endpoint and match its signing secret. Stellar funds are test funds, while any bank payment made from a banking app uses real MXN.
+
 | Method | Route under `/api/collections` | Purpose |
 | --- | --- | --- |
 | GET | `/capabilities` | Setup availability; funding is always false |
