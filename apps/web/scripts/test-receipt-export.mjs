@@ -18,6 +18,7 @@ for (const candidate of candidates) {
 if (!chromePath) throw new Error("Chrome/Chromium is required; set CHROME_PATH to its executable.");
 const directory = await mkdtemp(join(tmpdir(), "copby-receipt-export-"));
 let browser;
+let browserClosed;
 let timer;
 let resolveReport;
 const report = new Promise((resolve) => { resolveReport = resolve; });
@@ -82,6 +83,7 @@ try {
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address();
   browser = spawn(chromePath, ["--headless", "--disable-gpu", "--disable-dev-shm-usage", ...(process.platform === "linux" ? ["--no-sandbox"] : []), "--no-first-run", "--no-default-browser-check", `--user-data-dir=${join(directory, "profile")}`, `http://127.0.0.1:${port}`], { stdio: "ignore" });
+  browserClosed = new Promise((resolve) => browser.once("close", resolve));
   browser.once("error", (error) => resolveReport({ok:false,error:String(error)}));
   browser.once("exit", (code) => resolveReport({ok:false,error:`Chrome exited before export check (${code})`}));
   timer = setTimeout(() => resolveReport({ok:false,error:"Receipt export check timed out"}), 30_000);
@@ -90,11 +92,11 @@ try {
   console.log("Receipt PNG bounds verified:", JSON.stringify(result.checked));
 } finally {
   clearTimeout(timer);
-  if (browser && browser.exitCode === null) {
-    const closed = new Promise((resolve) => browser.once("exit", resolve));
+  if (browser?.pid && browser.exitCode === null && browser.signalCode === null) {
     browser.kill();
-    await closed;
   }
+  await browserClosed;
   await new Promise((resolve) => server.close(resolve));
-  await rm(directory, { recursive: true, force: true });
+  // Chrome helpers can finish writing the profile after the main process closes.
+  await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }
