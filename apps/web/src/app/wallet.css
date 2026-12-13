@@ -100,3 +100,17 @@
   .cash-tools svg { padding: 12px; }
   .cash-tabs button,.cash-history { font-size: 12px; }
 }
+
+.cash-workspace > header h1 { font-size: 2rem; font-weight: 600; letter-spacing: -.04em; }
+.cash-workspace > header a { color: rgb(var(--wallet-purple)); text-underline-offset: 4px; }
+.cash-workspace :is(section,form).border-wallet-border {
+  border-radius: 20px;
+  background: white;
+  padding: clamp(16px, 4vw, 24px);
+}
+.cash-workspace h2 { letter-spacing: -.025em; overflow-wrap: anywhere; }
+.cash-costs { overflow-wrap: anywhere; }
+.cash-costs .flex { flex-wrap: wrap; row-gap: 4px; }
+.cash-costs .flex dd { margin-left: auto; text-align: right; font-variant-numeric: tabular-nums; }
+.cash-costs .flex:not(.cash-total) dt { color: rgb(var(--wallet-muted)); }
+.cash-total { color: rgb(var(--wallet-purple)); background: #f2edfb; padding: 12px; border-radius: 10px; }
