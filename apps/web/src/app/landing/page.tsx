@@ -18,6 +18,7 @@ export const metadata:Metadata={
 
 const questions=[
   {question:"¿Qué son los dólares digitales?",answer:"COP By utiliza USDC en Stellar. USDC es un activo digital emitido por Circle y diseñado para mantener un valor equivalente a un dólar estadounidense. No es efectivo ni un depósito en una cuenta bancaria; está sujeto a los riesgos del activo, su emisor y la red."},
+  {question:"¿Qué son los pesos digitales?",answer:"Son una forma de tener y usar pesos colombianos desde tu celular. En COP By usamos COPm, un activo digital diseñado para mantener el valor de un peso colombiano. Puedes recibir pesos digitales y usarlos para pagar a una llave Bre-B."},
   {question:"¿Necesito otra wallet o una extensión?",answer:"No. Puedes abrir tu cuenta en COP By con tu correo electrónico, Google o Apple y recibir o enviar dólares digitales desde la app, sin instalar una extensión."},
   {question:"¿Cuánto cuesta hacer un pago?",answer:"Cada operación muestra su cotización, las comisiones aplicables y el total antes de confirmar. Los costos y mínimos dependen de la ruta. El ejemplo de esta página es una demostración, no una cotización vigente."},
   {question:"¿La otra persona necesita tener COP By?",answer:"No. La otra persona puede recibir pesos colombianos, pesos mexicanos o reales brasileños en su cuenta bancaria, sin tener COP By. Si prefiere recibir dólares digitales, puede abrir una cuenta en COP By de forma sencilla con su correo electrónico."},

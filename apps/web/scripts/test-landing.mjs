@@ -39,6 +39,7 @@ try{
   await page.getByRole("button",{name:"En camino",exact:true}).click();await receipt.getByText("Entrega bancaria en proceso",{exact:true}).waitFor();assert.equal(await receipt.getByText("Pago completado",{exact:true}).count(),0);
   await page.getByRole("button",{name:"Comprobante",exact:true}).click();await receipt.getByText("Pago completado",{exact:true}).waitFor();await receipt.getByText("5.05 USDC",{exact:true}).waitFor();assert.match(await receipt.innerText(),/no representa una operación real/);
   checked.push("demo stages distinguish review, Stellar send and bank completion; illustrative costs remain labeled");
+  assert.deepEqual((await page.locator(".landing-faq summary").allTextContents()).slice(0,2),["¿Qué son los dólares digitales?","¿Qué son los pesos digitales?"]);
   for(const summary of await page.locator(".landing-faq summary").all()){
     await summary.press("Enter");assert.equal(await summary.evaluate(el=>el.parentElement.open),true);
     await summary.press("Enter");assert.equal(await summary.evaluate(el=>el.parentElement.open),false);
