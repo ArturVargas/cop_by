@@ -3,8 +3,8 @@
   --wallet-brand-hover: 52 52 54;
   --wallet-ink: 20 20 21;
   --wallet-muted: 92 92 97;
-  --wallet-purple: 35 35 38;
-  --wallet-purple-hover: 64 64 67;
+  --wallet-purple: 109 69 184;
+  --wallet-purple-hover: 86 53 154;
   --wallet-border: 217 217 220;
   --wallet-surface: 246 246 245;
   --wallet-positive-soft: 236 241 237;
@@ -48,9 +48,27 @@
 .cash-tools { margin:22px 0; }
 .cash-tabs { flex:3; }
 .cash-tabs button,.cash-history { flex:1; display:flex; align-items:center; flex-direction:column; gap:8px; font-size:13px; font-weight:560; border-radius:12px; min-width:0; }
-.cash-tools svg { box-sizing:content-box; padding:15px; border-radius:50%; background:white; box-shadow:0 1px 3px #10101414,0 0 0 1px #1010140a; transition:background .16s; }
-.cash-tools :is(button,a):hover svg { background:#e7e7e8; }
-.cash-tabs button[aria-selected=true] svg { background:#161617; color:white; }
+.cash-tools { --action: #222225; --tint: #e3e3e6; }
+.cash-tabs [data-action="recibir"] { --action: #086844; --tint: #d6efe3; }
+.cash-tabs [data-action="enviar"] { --action: #6640ae; --tint: #ece3fc; }
+.cash-tabs [data-action="gastar"] { --action: #174d68; --tint: #dcecf4; }
+.cash-tools svg {
+  box-sizing: content-box;
+  padding: 16px;
+  border-radius: 50%;
+  color: var(--action);
+  background: var(--tint);
+  stroke-width: 2.2;
+  transition: background .16s, color .16s;
+}
+.cash-tools :is(button,a):hover svg { box-shadow: inset 0 0 0 1px var(--action); }
+.cash-tabs button[aria-selected=true] { font-weight: 700; color: var(--action); }
+.cash-tabs button[aria-selected=true] svg {
+  color: white;
+  background: var(--action);
+  box-shadow: 0 0 0 2px white, 0 0 0 4px var(--action);
+}
+@media (prefers-reduced-motion: reduce) { .cash-tools svg { transition: none; } }
 .cash-home [role=tabpanel]:not([hidden]) { background:white; border-radius:20px; padding:22px; }
 .cash-home [role=tabpanel] > :is(section,div).border-wallet-border { padding:0; border:0; }
 .cash-shell input:not([type=radio],[type=checkbox]),.cash-shell textarea { border-radius:12px; font-size:16px; }

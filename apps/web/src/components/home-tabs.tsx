@@ -71,6 +71,7 @@ export function HomeTabs({
         return (
           <button
             key={tab.id}
+            data-action={tab.id}
             type="button"
             role="tab"
             id={homeTabId(tab.id, baseId)}
