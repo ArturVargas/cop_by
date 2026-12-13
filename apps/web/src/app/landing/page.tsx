@@ -1,3 +1,4 @@
+import { MiniPayEntry } from "./minipay";
 import type { Metadata } from "next";
 import Image from "next/image";
 import { Newsreader } from "next/font/google";
@@ -27,6 +28,7 @@ const questions=[
 
 export default function LandingPage() {
   return <div className={`copby-landing ${editorial.variable}`}>
+    <MiniPayEntry/>
     <a className="landing-skip" href="#contenido">Saltar al contenido</a>
     <header className="landing-header">
       <div className="landing-container landing-header-inner">
