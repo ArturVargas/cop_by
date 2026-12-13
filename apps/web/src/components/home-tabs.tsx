@@ -2,6 +2,8 @@
 
 import { useId, useRef, type ReactNode } from "react";
 
+import { ArrowDownLeft, ArrowUpRight, Landmark } from "lucide-react";
+
 export type HomeTab = "recibir" | "enviar" | "gastar";
 
 const TABS: { id: HomeTab; label: string }[] = [
@@ -46,7 +48,7 @@ export function HomeTabs({
       ref={listRef}
       role="tablist"
       aria-label="Acciones"
-      className="grid grid-cols-3 gap-1 rounded-[8px] border border-wallet-border bg-wallet-card p-1"
+      className="cash-tabs"
       onKeyDown={(event) => {
         if (event.key === "ArrowRight") {
           event.preventDefault();
@@ -64,10 +66,12 @@ export function HomeTabs({
       }}
     >
       {TABS.map((tab) => {
+        const Icon = { recibir: ArrowDownLeft, enviar: ArrowUpRight, gastar: Landmark }[tab.id];
         const selected = tab.id === active;
         return (
           <button
             key={tab.id}
+            data-action={tab.id}
             type="button"
             role="tab"
             id={homeTabId(tab.id, baseId)}
@@ -75,12 +79,8 @@ export function HomeTabs({
             aria-controls={homeTabPanelId(tab.id, baseId)}
             tabIndex={selected ? 0 : -1}
             onClick={() => onChange(tab.id)}
-            className={
-              selected
-                ? "h-11 min-h-11 rounded-[6px] bg-wallet-brand text-sm font-semibold text-wallet-on-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wallet-brand"
-                : "h-11 min-h-11 rounded-[6px] text-sm font-semibold text-wallet-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wallet-brand"
-            }
           >
+            <Icon size={20} aria-hidden="true"/>
             {tab.label}
           </button>
         );

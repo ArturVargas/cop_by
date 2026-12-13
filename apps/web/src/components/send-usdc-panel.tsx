@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 const StellarReceipt = lazy(() => import("@/components/stellar-receipt").then((module) => ({ default: module.StellarReceipt })));
 import type { StellarReceiptData } from "@/components/shareable-receipt";
 import { useStellarWallet } from "@/hooks/use-stellar-wallet";
-import { formatUsdcAmount, formatUsdcAmountLabel, formatUsdcInputAmount } from "@/lib/format-usdc";
+import { formatUsdcAmount, formatUsdcInputAmount } from "@/lib/format-usdc";
 import { CAVOS_NETWORK } from "@/lib/cavos-config";
 import {
   getSavedRecipients,
@@ -301,11 +301,26 @@ export function SendUsdcPanel() {
 
   return (
     <form className="flex flex-col gap-4" onSubmit={(event) => void onFormSubmit(event)} noValidate aria-busy={step === "preparing"}>
+      <h2 className="text-xl font-semibold tracking-tight">Enviar a otra wallet</h2>
       <fieldset disabled={step === "preparing"} className="flex min-w-0 flex-col gap-4">
       <div>
+        <div className="flex items-center justify-between gap-2">
         <label htmlFor={amountId} className="text-sm font-semibold text-wallet-muted">
           Monto USDC <span aria-hidden="true">*</span>
         </label>
+        <button
+          type="button"
+          className="min-h-11 underline underline-offset-4 text-sm font-semibold text-wallet-brand"
+          onClick={() => {
+            if (usdcBalance && Number(usdcBalance) > 0) {
+              setAmount(formatUsdcInputAmount(usdcBalance));
+              setAmountTouched(true);
+            }
+          }}
+        >
+          Usar todo
+        </button>
+        </div>
         <input
           id={amountId}
           name="amount"
@@ -326,18 +341,6 @@ export function SendUsdcPanel() {
           placeholder="0.00"
           className="mt-1 h-12 w-full rounded-[8px] border border-wallet-border bg-wallet-card px-3 text-base text-wallet-ink outline-none focus:border-wallet-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wallet-brand aria-[invalid=true]:border-wallet-negative"
         />
-        <button
-          type="button"
-          className="mt-1 min-h-11 text-sm font-semibold text-wallet-brand"
-          onClick={() => {
-            if (usdcBalance && Number(usdcBalance) > 0) {
-              setAmount(formatUsdcInputAmount(usdcBalance));
-              setAmountTouched(true);
-            }
-          }}
-        >
-          Usar todo ({formatUsdcAmountLabel(usdcBalance ?? "0")} USDC)
-        </button>
         {showAmountError ? (
           <p id={amountErrorId} className="mt-1 text-xs text-wallet-negative" role="alert">
             {amountError}

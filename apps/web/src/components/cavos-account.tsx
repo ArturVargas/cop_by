@@ -1,23 +1,15 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { LogOut, Wallet } from "lucide-react";
+import { LogOut, User, ArrowLeftRight } from "lucide-react";
 
-import { formatUsdcAmount } from "@/lib/format-usdc";
+
 import { useStellarWallet } from "@/hooks/use-stellar-wallet";
-
-function formatUsdc(balance: string | null) {
-  return balance === null ? "—" : formatUsdcAmount(balance);
-}
 
 export function CavosAccountControls() {
   const {
     configured,
     status,
-    usdcBalance,
-    balanceError,
-    openModal,
-    login,
     logout,
     isAuthenticated,
   } = useStellarWallet();
@@ -60,37 +52,10 @@ export function CavosAccountControls() {
     );
   }
 
-  if (!isAuthenticated) {
-    return (
-      <div className="flex items-center gap-1.5">
-        <button
-          type="button"
-          onClick={() => {
-            void login("google").catch((err: unknown) => {
-              console.error("cavos login google", err);
-            });
-          }}
-          className="inline-flex h-11 items-center gap-1.5 rounded-full border border-wallet-border bg-wallet-card px-3 text-xs font-semibold text-wallet-ink"
-        >
-          <Wallet className="h-3.5 w-3.5" />
-          Google
-        </button>
-        <button
-          type="button"
-          onClick={openModal}
-          className="inline-flex h-11 items-center rounded-full border border-wallet-border bg-wallet-ink px-3 text-xs font-semibold text-wallet-on-brand"
-        >
-          Entrar
-        </button>
-      </div>
-    );
-  }
+  if (!isAuthenticated) return null;
 
   return (
     <div ref={accountRef} className="relative flex items-center gap-1.5" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setMenuOpen(false); }}>
-      <span className="inline-flex h-11 max-w-[140px] items-center truncate rounded-full border border-wallet-positive-border bg-wallet-positive-soft px-2.5 text-xs font-semibold text-wallet-brand">
-        {balanceError ? "Saldo pendiente" : `${formatUsdc(usdcBalance)} USDC`}
-      </span>
       <button
         type="button"
         ref={buttonRef}
@@ -100,10 +65,13 @@ export function CavosAccountControls() {
         onClick={() => setMenuOpen((open) => !open)}
         className="inline-flex h-11 items-center rounded-full border border-wallet-border bg-wallet-card px-3 text-xs font-semibold text-wallet-ink"
       >
-        Cuenta
+        <User size={18} aria-hidden="true"/>
       </button>
       {menuOpen && (
-        <div id={menuId} className="absolute right-0 top-11 z-50 w-44 rounded-[8px] border border-wallet-border bg-wallet-card p-1 shadow-sm">
+        <div id={menuId} className="absolute right-0 top-12 z-50 w-52 rounded-[8px] border border-wallet-border bg-wallet-card p-1 shadow-sm">
+          <a href="https://copby.money/empezar" className="flex min-h-11 items-center gap-2 rounded-md px-3 text-sm hover:bg-wallet-surface">
+            <ArrowLeftRight size={16} aria-hidden="true"/> Cambiar de versión
+          </a>
           <button
             type="button"
             onClick={() => {
