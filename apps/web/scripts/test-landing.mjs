@@ -16,23 +16,16 @@ try{
   const response=await page.goto(url,{waitUntil:"networkidle",timeout:60000});assert.equal(response.status(),200);
   await page.getByRole("heading",{level:1}).waitFor();await page.evaluate(()=>document.fonts.ready);
   assert.match(await page.getByRole("heading",{level:1}).innerText(),/dólares digitales/);
-  assert.equal(await page.locator('meta[name="robots"]').getAttribute("content"),"noindex, nofollow");
+  if(new URL(url).pathname==="/landing") assert.equal(await page.locator('meta[name="robots"]').getAttribute("content"),"noindex, nofollow");
   const appLinks=page.getByRole("link",{name:"Ir a la app",exact:true});
-  assert.equal(await appLinks.count(),3);
+  assert.equal(await appLinks.count(),2);
   for(const link of await appLinks.all()){
-    assert.equal(await link.getAttribute("href"),"https://stellar.copby.money/");
+    assert.equal(await link.getAttribute("href"),"/empezar");
     assert.equal(await link.getAttribute("target"),null);
   }
   assert.equal(await page.locator(".landing-hero-copy .landing-button, .landing-hero-copy a svg").count(),0);
-  assert.equal(await page.locator(".landing-hero-copy a").count(),process.env.NEXT_PUBLIC_CELO_APP_URL?1:0);
-  const celoLink=page.getByRole("link",{name:"Usar pesos colombianos digitales",exact:true});
-  if(process.env.NEXT_PUBLIC_CELO_APP_URL){
-    assert.equal(await celoLink.getAttribute("href"),process.env.NEXT_PUBLIC_CELO_APP_URL);
-    assert.equal(await celoLink.getAttribute("target"),null);
-  }else{
-    assert.equal(await celoLink.count(),0);
-  }
-  checked.push("direct same-tab Stellar entry and optional Celo link");
+  assert.equal(await page.locator(".landing-hero-copy a").count(),0);
+  checked.push("Single primary entry and no competing hero links");
   const receipt=page.locator(".landing-receipt");
   await page.getByRole("button",{name:"Revisar",exact:true}).click();await receipt.getByText("Todo claro antes de pagar",{exact:true}).waitFor();await receipt.getByText("Total a enviar",{exact:true}).waitFor();
   assert.equal(await page.getByRole("button",{name:"Revisar",exact:true}).getAttribute("aria-pressed"),"true");
@@ -70,11 +63,10 @@ try{
   checked.push("desktop and mobile (390/320) have visible CTAs, reserved art space and no horizontal overflow");
   await page.setViewportSize({width:390,height:844});
   await page.emulateMedia({reducedMotion:"reduce"});assert.equal(await page.evaluate(()=>matchMedia('(prefers-reduced-motion: reduce)').matches),true);
-  await page.route("https://stellar.copby.money/",route=>route.fulfill({body:"Stellar"}));
   await appLinks.first().press("Enter");
-  await page.waitForURL("https://stellar.copby.money/");
+  await page.waitForURL(new URL("/empezar",url).href);
   assert.equal(page.context().pages().length,1);
-  checked.push("keyboard navigation reaches Stellar in the same tab");
+  checked.push("keyboard opens the selector in the same tab");
   assert.deepEqual(errors,[]);assert.deepEqual(failed,[]);
   assert.equal(requests.some(value=>/cavos\.xyz|\/api\//.test(value)),false,"Landing initialized wallet or backend activity");
   checked.push("no wallet/API initialization, browser errors or failed assets on the landing");
