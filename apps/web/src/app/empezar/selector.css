@@ -1,0 +1,20 @@
+.selector { padding:clamp(24px,7vh,90px) 20px 40px; text-align:center; }
+.selector h1 { margin:32px auto 12px; font-size:clamp(36px,5vw,64px); line-height:1.04; text-wrap:balance; }
+.selector h1 em { color:var(--landing-green-dark); }
+.selector p { color:var(--landing-muted); text-wrap:pretty; }
+.selector .choices { display:grid; grid-template-columns:repeat(2,1fr); gap:24px; margin:38px auto; max-width:840px; text-align:left; }
+.choices section { display:flex; flex-direction:column; padding:32px; background:var(--landing-paper-light); border:1px solid var(--landing-line); border-radius:14px; }
+.selector .choices h2 { font-size:28px; line-height:1.15; }
+.selector .choices p { margin:12px 0 20px; flex:1; }
+.choices small { margin-bottom:14px; color:var(--landing-green-dark); font-weight:500; }
+.selector .choice-note { font-size:14px; margin:6px auto; }
+@media(max-width:740px) {
+  .selector { padding-top:14px; font-size:15px; line-height:1.4; }
+  .selector h1 { margin:14px auto 12px; }
+  .selector .choices { grid-template-columns:1fr; gap:12px; max-width:440px; margin:20px auto; }
+  .choices section { padding:18px; }
+  .selector .choices h2 { font-size:23px; }
+  .selector .choices p { margin:6px 0 10px; }
+  .choices small { margin-bottom:10px; }
+  .choices .landing-button { min-height:46px; padding:10px; }
+}

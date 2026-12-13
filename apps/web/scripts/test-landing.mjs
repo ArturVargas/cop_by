@@ -16,27 +16,23 @@ try{
   const response=await page.goto(url,{waitUntil:"networkidle",timeout:60000});assert.equal(response.status(),200);
   await page.getByRole("heading",{level:1}).waitFor();await page.evaluate(()=>document.fonts.ready);
   assert.match(await page.getByRole("heading",{level:1}).innerText(),/dólares digitales/);
-  assert.equal(await page.locator('meta[name="robots"]').getAttribute("content"),"noindex, nofollow");
+  if(new URL(url).pathname==="/landing") assert.equal(await page.locator('meta[name="robots"]').getAttribute("content"),"noindex, nofollow");
   const appLinks=page.getByRole("link",{name:"Ir a la app",exact:true});
-  assert.equal(await appLinks.count(),4);
+  assert.equal(await appLinks.count(),2);
   for(const link of await appLinks.all()){
-    assert.equal(await link.getAttribute("href"),"https://stellar.copby.money/");
+    assert.equal(await link.getAttribute("href"),"/empezar");
     assert.equal(await link.getAttribute("target"),null);
   }
-  const celoLink=page.getByRole("link",{name:"Usar pesos colombianos digitales",exact:true});
-  if(process.env.NEXT_PUBLIC_CELO_APP_URL){
-    assert.equal(await celoLink.getAttribute("href"),process.env.NEXT_PUBLIC_CELO_APP_URL);
-    assert.equal(await celoLink.getAttribute("target"),null);
-  }else{
-    assert.equal(await celoLink.count(),0);
-  }
-  checked.push("direct same-tab Stellar entry and optional Celo link");
+  assert.equal(await page.locator(".landing-hero-copy .landing-button, .landing-hero-copy a svg").count(),0);
+  assert.equal(await page.locator(".landing-hero-copy a").count(),0);
+  checked.push("Single primary entry and no competing hero links");
   const receipt=page.locator(".landing-receipt");
   await page.getByRole("button",{name:"Revisar",exact:true}).click();await receipt.getByText("Todo claro antes de pagar",{exact:true}).waitFor();await receipt.getByText("Total a enviar",{exact:true}).waitFor();
   assert.equal(await page.getByRole("button",{name:"Revisar",exact:true}).getAttribute("aria-pressed"),"true");
   await page.getByRole("button",{name:"En camino",exact:true}).click();await receipt.getByText("Entrega bancaria en proceso",{exact:true}).waitFor();assert.equal(await receipt.getByText("Pago completado",{exact:true}).count(),0);
   await page.getByRole("button",{name:"Comprobante",exact:true}).click();await receipt.getByText("Pago completado",{exact:true}).waitFor();await receipt.getByText("5.05 USDC",{exact:true}).waitFor();assert.match(await receipt.innerText(),/no representa una operación real/);
   checked.push("demo stages distinguish review, Stellar send and bank completion; illustrative costs remain labeled");
+  assert.deepEqual((await page.locator(".landing-faq summary").allTextContents()).slice(0,2),["¿Qué son los dólares digitales?","¿Qué son los pesos digitales?"]);
   for(const summary of await page.locator(".landing-faq summary").all()){
     await summary.press("Enter");assert.equal(await summary.evaluate(el=>el.parentElement.open),true);
     await summary.press("Enter");assert.equal(await summary.evaluate(el=>el.parentElement.open),false);
@@ -52,7 +48,7 @@ try{
   await page.getByRole("link",{name:"Cómo funciona",exact:true}).first().click();assert.match(page.url(),/#como-funciona$/);
   const image=page.getByAltText(/Ilustración de una compra cotidiana/);await image.waitFor();assert.equal(await image.evaluate(el=>el.complete&&el.naturalWidth>0),true);
   if(captures)await mkdir(captures,{recursive:true});
-  for(const [name,width,height] of [["desktop",1440,1000],["mobile",390,844],["small-mobile",320,760]]){
+  for(const [name,width,height] of [["desktop",1440,1000],["compact",532,768],["mobile",390,844],["small-mobile",320,760]]){
     await page.setViewportSize({width,height});await page.evaluate(async()=>{document.activeElement?.blur();window.scrollTo(0,0);await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);});
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,`${name} overflows`);
     assert.ok(await page.getByRole("heading",{level:1}).isVisible());
@@ -67,11 +63,10 @@ try{
   checked.push("desktop and mobile (390/320) have visible CTAs, reserved art space and no horizontal overflow");
   await page.setViewportSize({width:390,height:844});
   await page.emulateMedia({reducedMotion:"reduce"});assert.equal(await page.evaluate(()=>matchMedia('(prefers-reduced-motion: reduce)').matches),true);
-  await page.route("https://stellar.copby.money/",route=>route.fulfill({body:"Stellar"}));
   await appLinks.first().press("Enter");
-  await page.waitForURL("https://stellar.copby.money/");
+  await page.waitForURL(new URL("/empezar",url).href);
   assert.equal(page.context().pages().length,1);
-  checked.push("keyboard navigation reaches Stellar in the same tab");
+  checked.push("keyboard opens the selector in the same tab");
   assert.deepEqual(errors,[]);assert.deepEqual(failed,[]);
   assert.equal(requests.some(value=>/cavos\.xyz|\/api\//.test(value)),false,"Landing initialized wallet or backend activity");
   checked.push("no wallet/API initialization, browser errors or failed assets on the landing");

@@ -40,16 +40,12 @@
 .landing-button { display: inline-flex; min-height: 54px; padding: 12px 23px; align-items: center; justify-content: center; gap: 20px; border-radius: 8px; color: #fff; background: var(--landing-green); font-size: 15px; font-weight: 600; text-decoration: none; transition: background-color .18s; }
 .landing-button:hover { background: var(--landing-green-dark); }
 .landing-button-small { min-height: 48px; padding: 10px 17px; gap: 16px; font-size: 14px; }
-.landing-text-link { display: inline-flex; min-height: 48px; align-items: center; gap: 16px; color: var(--landing-green-dark); font-size: 15px; font-weight: 600; text-decoration: none; }
-.landing-text-link:hover { text-decoration: underline; }
 .landing-hero { padding-top: 72px; }
 .landing-hero-grid { display: grid; grid-template-columns: 1.35fr 1fr; align-items: center; gap: 84px; }
 .landing-hero h1 { font-size: clamp(3rem, 1.2rem + 4.3vw, 4.5rem); line-height: 1.02; max-width: 18ch; }
 .landing-hero h1 em { color: var(--landing-green-dark); }
 .landing-hero h1 > span { display: block; }
 .landing-lead { margin-top: 26px !important; max-width: 46ch; color: var(--landing-muted); font-size: 17px; line-height: 1.7; }
-.landing-actions { display: flex; gap: 28px; align-items: center; flex-wrap: wrap; margin-top: 30px; }
-.landing-celo-link { margin-top: 10px; }
 .landing-hero-detail { display: flex; align-items: start; gap: 8px; margin-top: 20px !important; font-size: 12px; color: var(--landing-muted); }
 .landing-hero-detail svg { width: 16px; height: 16px; margin-top: 2px; color: var(--landing-green); }
 .landing-illustration { margin-top: 42px !important; }
@@ -142,8 +138,6 @@
   .landing-hero-grid { gap: 38px; grid-template-columns: 1.15fr 1fr; }
   .landing-hero h1 { font-size: clamp(2.8rem, 1rem + 4.2vw, 3.6rem); }
   .landing-lead { font-size: 15px; }
-  .landing-actions { gap: 16px; }
-  .landing-text-link { font-size: 13px; }
   .landing-section-heading, .landing-routes-grid, .landing-faq-grid { gap: 50px; }
   .landing-control-grid { gap: 35px; }
   .landing-footer > div { grid-template-columns: auto 1fr; }
@@ -160,10 +154,6 @@
   .landing-hero-grid { grid-template-columns: 1fr; gap: 36px; }
   .landing-hero h1 { font-size: clamp(2.9rem, 1.5rem + 6vw, 4rem); max-width: 18ch; }
   .landing-lead { margin-top: 22px !important; font-size: 15px; line-height: 1.7; }
-  .landing-actions { gap: 12px; margin-top: 24px; }
-  .landing-actions .landing-button { flex: 1; padding-inline: 17px; font-size: 13px; gap: 16px; }
-  .landing-actions .landing-text-link { flex: 1; justify-content: center; gap: 8px; font-size: 12px; }
-  .landing-actions .landing-button, .landing-actions .landing-text-link { white-space: nowrap; }
   .landing-hero-detail { font-size: 10px; margin-top: 15px !important; }
   .landing-demo { max-width: 405px; justify-self: center; }
   .landing-demo-tabs { margin-bottom: 13px; }
@@ -206,8 +196,6 @@
   .landing-footer nav { flex-wrap: wrap; column-gap: 24px; row-gap: 0; font-size: 11px; }
 }
 @media (max-width: 359px) {
-  .landing-actions { flex-direction: column; align-items: stretch; }
-  .landing-actions .landing-button, .landing-actions .landing-text-link { flex: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
   .copby-landing *, .copby-landing *::before, .copby-landing *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
