@@ -6,8 +6,8 @@ colors:
   brand-hover: "#343436"
   ink: "#141415"
   muted: "#5C5C61"
-  purple: "#232326"
-  purple-hover: "#404043"
+  purple: "#6D45B8"
+  purple-hover: "#56359A"
   border: "#D9D9DC"
   surface: "#F6F6F5"
   card: "#FFFFFF"
@@ -46,7 +46,7 @@ components:
 ---
 
 ## Identidad
-La firma copby. y la ilustración del barrio enlazan la wallet con la portada. Reservar el punto violeta para la marca y distinguir las acciones mediante contraste. Los estados de error mantienen su mensaje y su color.
+La firma copby. y la ilustración del barrio enlazan la wallet con la portada. El violeta une la marca, Enviar y los comprobantes. Recibir usa verde, Gastar azul y Actividad gris. La selección añade un anillo y texto en negrita. Los estados de error mantienen su mensaje y su color.
 
 ## Tipografía
 Inter para controles, saldos y formularios. Newsreader en cursiva para el saludo. Usar cifras tabulares y conservar la precisión del saldo. Usar todo rellena el campo sin duplicar el saldo en la etiqueta.
@@ -64,3 +64,6 @@ Gastar usa una sola barra «Forma de pago» con Brasil · PIX, Colombia · Bre-B
 
 ## Do's and Don'ts
 Usar tokens en las pantallas Stellar. No introducir colores literales para variantes de estados existentes. No confundir errores de consulta con saldo cero ni reservas reclamables con dinero recibido. No prometer pagos a pesos como disponibles mientras Gastar sea informativo.
+
+## Comprobantes
+El estado combina texto, icono y color. Verde para pagos completados, ámbar para pendientes y reservas, morado para devoluciones y rojo para operaciones fallidas o vencidas. Mostrar el monto local primero, la comisión en gris y el total enviado en una fila violeta. Conservar los importes exactos al exportar.
