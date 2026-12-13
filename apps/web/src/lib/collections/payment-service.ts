@@ -3,7 +3,7 @@ import {randomUUID} from "node:crypto";
 import {amountToUnits,unitsToAmount} from "../ramp/domain";
 import {RampError} from "../ramp/errors";
 import {grossCollection} from "./escrow-terms";
-import {isSettlementAction,probeConfig,probeAction,PROBE_ISSUER,type ProbeConfig,type ProbeIntent,type ProbeRun} from "./escrow-probe";
+import {isSettlementAction,probeConfig,probeAction,PROBE_ISSUER,testnetEscrowConfig,type ProbeConfig,type ProbeIntent,type ProbeRun} from "./escrow-probe";
 import {EscrowProbeService,liveIO,type ProbeIO} from "./escrow-probe-service";
 import {CollectionPaymentRepository,newPayment,paymentState} from "./payment-repository";
 import {parseMarketReference,previewCollection,type MarketReference} from "./pricing";
@@ -15,7 +15,8 @@ import {BANK_EVIDENCE_MAX_BYTES,type BankEvidence} from "./bank-evidence";
 export type PaymentConfig=ProbeConfig&{operatorAccount:string;operatorSigning?:"cavos"|"freighter";settlementKey?:Keypair;wasmHash:string;factoryWasmHash:string;temporaryTreasury:true;treasury:string};
 function fail(message:string,code="COLLECTION_PAYMENT_INVALID",status=409):never{throw new RampError(code,message,status);}
 export function collectionPaymentConfig(env:Record<string,string|undefined>,origin:string):PaymentConfig{
- const config=probeConfig(env,origin);
+ const hosted=origin==="https://codi.copby.money"&&env.RAMP_WEB_ORIGIN===origin&&env.COLLECTIONS_ENABLED==="true";
+ const config=hosted?testnetEscrowConfig(env):probeConfig(env,origin);
  if(env.COLLECTION_PAYMENTS_TESTNET_ENABLED!=="true"||!config.temporaryTreasury||!config.treasury||!config.wasmHash||!config.factoryWasmHash)fail("El pago con QR todavía no está habilitado en esta prueba.","COLLECTION_PAYMENTS_DISABLED",503);
  const operator=env.COLLECTION_OPERATOR_CAVOS_WALLET;
  if(operator&&(!StrKey.isValidEd25519PublicKey(operator)||operator===config.payer||operator===config.treasury))fail("Configura una cuenta Cavos independiente para el operador.","INVALID_OPERATOR_ACCOUNT",503);

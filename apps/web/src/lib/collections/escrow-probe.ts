@@ -15,6 +15,10 @@ export type ProbeAccount={id:string;sequence?:string;thresholds:{low_threshold:n
 export function probeFail(message:string,code="ESCROW_PROBE_INVALID",status=409):never{throw new RampError(code,message,status);}
 export function probeConfig(env:Record<string,string|undefined>,origin:string):ProbeConfig{
  if(env.NODE_ENV!=="development"||env.NEXT_PUBLIC_CAVOS_NETWORK!=="testnet"||env.ESCROW_TESTNET_ENABLED!=="true"||origin!=="http://localhost:3000")probeFail("Esta prueba está disponible solo en localhost y Stellar Testnet.","ESCROW_PROBE_DISABLED",503);
+ return testnetEscrowConfig(env);
+}
+export function testnetEscrowConfig(env:Record<string,string|undefined>):ProbeConfig{
+ if(env.NEXT_PUBLIC_CAVOS_NETWORK!=="testnet")probeFail("El escrow del piloto requiere Stellar Testnet.","ESCROW_PROBE_DISABLED",503);
  const payer=env.ESCROW_TESTNET_PAYER??"",operator=env.ESCROW_TESTNET_OPERATOR??"";
  if(!StrKey.isValidEd25519PublicKey(payer)||!StrKey.isValidEd25519PublicKey(operator)||payer===operator||!env.TRUSTLESS_WORK_TESTNET_API_KEY)probeFail("Falta configurar las dos wallets de la prueba.","ESCROW_PROBE_NOT_CONFIGURED",503);
  const temporary=env.ESCROW_TESTNET_TEMPORARY_FEE_RECIPIENT||null;

@@ -28,11 +28,16 @@ async function fixture(mode:"USDC"|"MXN"="USDC",amount="100"){
  const payments=new CollectionPayments(repo,orders,qr as any,config,async()=>parseMarketReference({"usd-coin":{mxn:20,last_updated_at:Math.floor(now/1000)}},now),()=>now,io as any);
  return{...f,qr,setup,orders,repo,payments,order,payer,merchant,admin,operator,io,advance:(ms:number)=>{now+=ms;}};
 }
-test("collection payments cannot be enabled outside the explicit local temporary Testnet path",()=>{
+test("collection payments require the local probe or the configured CoDi Testnet host",()=>{
  const payer=Keypair.random().publicKey(),operator=Keypair.random().publicKey();
  const env={NODE_ENV:"development",NEXT_PUBLIC_CAVOS_NETWORK:"testnet",ESCROW_TESTNET_ENABLED:"true",COLLECTION_PAYMENTS_TESTNET_ENABLED:"true",ESCROW_TESTNET_PAYER:payer,ESCROW_TESTNET_OPERATOR:operator,ESCROW_TESTNET_TEMPORARY_FEE_RECIPIENT:payer,ESCROW_TESTNET_WASM_HASH:"a".repeat(64),ESCROW_TESTNET_FACTORY_WASM_HASH:"b".repeat(64),TRUSTLESS_WORK_TESTNET_API_KEY:"fixture"};
  assert.equal(collectionPaymentConfig(env,"http://localhost:3000").operatorAccount,payer);
  for(const change of [{NODE_ENV:"production"},{NEXT_PUBLIC_CAVOS_NETWORK:"mainnet"},{COLLECTION_PAYMENTS_TESTNET_ENABLED:"false"},{ESCROW_TESTNET_TEMPORARY_FEE_RECIPIENT:""}])assert.throws(()=>collectionPaymentConfig({...env,...change},"http://localhost:3000"));
+ const host="https://codi.copby.money";
+ const hosted={...env,NODE_ENV:"production",RAMP_WEB_ORIGIN:host,COLLECTIONS_ENABLED:"true",ESCROW_TESTNET_ENABLED:"false",COLLECTION_OPERATOR_CAVOS_WALLET:operator};
+ assert.equal(collectionPaymentConfig(hosted,host).operatorAccount,operator);
+ for(const change of [{NEXT_PUBLIC_CAVOS_NETWORK:"mainnet"},{COLLECTIONS_ENABLED:"false"},{COLLECTION_PAYMENTS_TESTNET_ENABLED:"false"},{RAMP_WEB_ORIGIN:"https://stellar.copby.money"}])assert.throws(()=>collectionPaymentConfig({...hosted,...change},host));
+ for(const origin of ["http://localhost:3000","https://stellar.copby.money","https://codi.copby.money.example.com"])assert.throws(()=>collectionPaymentConfig(hosted,origin));
 });
 test("payer accepts an exact operator quote and cannot change its recipient, net or fees afterward",async()=>{
  const f=await fixture();try{
