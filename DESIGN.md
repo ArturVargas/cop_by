@@ -2,18 +2,18 @@
 name: COP By Stellar
 description: Sistema visual actual de la wallet Stellar.
 colors:
-  brand: "#0E7C4F"
-  brand-hover: "#0A5F3C"
-  ink: "#17211B"
-  muted: "#66736B"
-  purple: "#6D45B8"
-  purple-hover: "#56359A"
-  border: "#DDE4DC"
-  surface: "#F7F8F5"
+  brand: "#151516"
+  brand-hover: "#343436"
+  ink: "#141415"
+  muted: "#5C5C61"
+  purple: "#232326"
+  purple-hover: "#404043"
+  border: "#D9D9DC"
+  surface: "#F6F6F5"
   card: "#FFFFFF"
   on-brand: "#FFFFFF"
-  positive-soft: "#E6F4EE"
-  positive-border: "#D5EADF"
+  positive-soft: "#ECF1ED"
+  positive-border: "#C2D4C8"
   negative: "#9B1C1C"
   negative-soft: "#FDECEE"
   negative-border: "#F5C6CB"
@@ -31,7 +31,7 @@ typography:
     fontSize: "24px"
     fontWeight: 700
 rounded:
-  control: "8px"
+  control: "12px"
   receipt: "12px"
 spacing:
   compact: "8px"
@@ -45,23 +45,17 @@ components:
     height: "44px"
 ---
 
-## Overview
-Wallet de operación, en español. Conservar la identidad actual: superficies claras, texto oscuro, acciones verdes y comprobantes morados. Este documento registra decisiones existentes; no propone otra identidad.
+## Identidad
+La firma copby. y la ilustración del barrio enlazan la wallet con la portada. Reservar el punto violeta para la marca y distinguir las acciones mediante contraste. Los estados de error mantienen su mensaje y su color.
 
-## Colors
-Los valores normativos están en el frontmatter. La implementación está en `apps/web/src/app/globals.css` (`--wallet-*`) y Tailwind los expone como `wallet-*`. Verde identifica acciones y resultados; morado identifica compartir y comprobantes. Los errores combinan mensaje y color. Cavos necesita el valor de marca literal en su configuración externa.
+## Tipografía
+Inter para controles, saldos y formularios. Newsreader en cursiva para el saludo. Usar cifras tabulares y conservar la precisión del saldo. Usar todo rellena el campo sin duplicar el saldo en la etiqueta.
 
-## Typography
-Inter en la app; system-ui en la imagen del comprobante para exportar sin depender de fuentes remotas. Inputs a 16px. Direcciones y hashes en monospace; montos conservan los siete decimales de Stellar. El label de Usar todo muestra dos decimales con punto; la operación conserva el valor original.
+## Composición
+En móvil se muestra una sola columna. Desde 900 px el saldo y las acciones comparten el espacio con el panel activo en la segunda columna. Fondo gris claro, tarjeta de saldo negra y paneles blancos. Las acciones usan iconos de línea y texto. Actividad navega a una página propia.
 
-## Layout
-Una columna centrada, hasta 448px y 512px desde 640px. Padding de contenido 16px. Comprobante hasta 360px, siempre adaptable al ancho disponible. Onboarding modal con desplazamiento vertical en pantallas bajas.
-
-## Elevation & Depth
-Bordes suaves separan superficies. La sombra pequeña se reserva para el onboarding y el desplegable de cuenta.
-
-## Shapes
-Controles y superficies con radios de 8px; comprobante de 12px. Cápsulas para cuenta y saldo de cabecera.
+## Implementación
+Los colores de la wallet se aplican dentro de .cash-shell en apps/web/src/app/(wallet)/wallet.css. Los campos tienen un mínimo de 16 px de letra. Mantener el contraste del saldo y la información de red por encima de la trama del fondo.
 
 ## Components
 Acciones táctiles de al menos 44px; foco visible con contorno de marca. Usar el componente Button existente. Menú Cuenta con estado expandido y cierre por Escape; pestañas con flechas, Home y End. Comprobante exportado con fondo blanco, direcciones y hash completos. Mantener identificable Stellar Testnet y los fondos de prueba. En Recibir, el QR codifica solo la dirección G completa, se genera localmente en blanco y negro y conserva cuatro módulos de margen; compartir añade la red en el texto.
