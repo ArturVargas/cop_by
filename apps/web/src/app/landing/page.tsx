@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import { Newsreader } from "next/font/google";
-import { ArrowDown,ArrowDownLeft,ArrowUpRight,Check,CheckCheck,ChevronDown,MoveRight } from "lucide-react";
+import { ArrowDownLeft,ArrowUpRight,Check,CheckCheck,ChevronDown,MoveRight } from "lucide-react";
 import { PaymentDemo } from "@/components/landing/payment-demo";
 import "./landing.css";
 
@@ -40,8 +40,7 @@ export default function LandingPage() {
           <div className="landing-hero-copy">
             <h1 id="landing-title">Recibe <em>dólares digitales.</em><span>Paga en moneda local.</span></h1>
             <p className="landing-lead">Tus dólares digitales, más cerca de lo que haces cada día. Recibe, envía y paga a cuentas bancarias en los países habilitados.</p>
-            <div className="landing-actions"><a className="landing-button" href={stellarAppUrl}>Ir a la app<MoveRight aria-hidden="true"/></a><a className="landing-text-link" href="#como-funciona">Ver cómo funciona<ArrowDown aria-hidden="true"/></a></div>
-            {celoAppUrl && <a className="landing-text-link landing-celo-link" href={celoAppUrl}>Usar pesos colombianos digitales<MoveRight aria-hidden="true"/></a>}
+            {celoAppUrl && <a className="landing-celo-link" href={celoAppUrl}>Usar pesos colombianos digitales</a>}
             <p className="landing-hero-detail"><Check aria-hidden="true"/>Sin instalar una extensión. Tú autorizas tus movimientos.</p>
           </div>
           <PaymentDemo/>

@@ -18,11 +18,13 @@ try{
   assert.match(await page.getByRole("heading",{level:1}).innerText(),/dólares digitales/);
   assert.equal(await page.locator('meta[name="robots"]').getAttribute("content"),"noindex, nofollow");
   const appLinks=page.getByRole("link",{name:"Ir a la app",exact:true});
-  assert.equal(await appLinks.count(),4);
+  assert.equal(await appLinks.count(),3);
   for(const link of await appLinks.all()){
     assert.equal(await link.getAttribute("href"),"https://stellar.copby.money/");
     assert.equal(await link.getAttribute("target"),null);
   }
+  assert.equal(await page.locator(".landing-hero-copy .landing-button, .landing-hero-copy a svg").count(),0);
+  assert.equal(await page.locator(".landing-hero-copy a").count(),process.env.NEXT_PUBLIC_CELO_APP_URL?1:0);
   const celoLink=page.getByRole("link",{name:"Usar pesos colombianos digitales",exact:true});
   if(process.env.NEXT_PUBLIC_CELO_APP_URL){
     assert.equal(await celoLink.getAttribute("href"),process.env.NEXT_PUBLIC_CELO_APP_URL);
@@ -52,7 +54,7 @@ try{
   await page.getByRole("link",{name:"Cómo funciona",exact:true}).first().click();assert.match(page.url(),/#como-funciona$/);
   const image=page.getByAltText(/Ilustración de una compra cotidiana/);await image.waitFor();assert.equal(await image.evaluate(el=>el.complete&&el.naturalWidth>0),true);
   if(captures)await mkdir(captures,{recursive:true});
-  for(const [name,width,height] of [["desktop",1440,1000],["mobile",390,844],["small-mobile",320,760]]){
+  for(const [name,width,height] of [["desktop",1440,1000],["compact",532,768],["mobile",390,844],["small-mobile",320,760]]){
     await page.setViewportSize({width,height});await page.evaluate(async()=>{document.activeElement?.blur();window.scrollTo(0,0);await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);});
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,`${name} overflows`);
     assert.ok(await page.getByRole("heading",{level:1}).isVisible());
