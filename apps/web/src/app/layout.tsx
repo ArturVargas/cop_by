@@ -2,9 +2,6 @@ import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
 
-import { AppCavosProvider } from "@/components/cavos-provider";
-import { Navbar } from "@/components/navbar";
-
 const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
@@ -25,12 +22,7 @@ export default function RootLayout({
   return (
     <html lang="es">
       <body className={inter.className}>
-        <div className="relative flex min-h-screen flex-col bg-wallet-surface">
-          <AppCavosProvider>
-            <Navbar />
-            <main className="flex-1">{children}</main>
-          </AppCavosProvider>
-        </div>
+        {children}
       </body>
     </html>
   );
