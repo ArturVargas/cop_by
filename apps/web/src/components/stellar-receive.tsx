@@ -5,6 +5,7 @@ import { create } from "qrcode";
 import { Copy, Share2 } from "lucide-react";
 import { shareStellarAccount } from "@/lib/stellar-account-share";
 import { Button } from "@/components/ui/button";
+import { StellarTestnetFaucet } from "@/components/stellar-testnet-faucet";
 import { CAVOS_NETWORK, getStellarUsdc } from "@/lib/cavos-config";
 import { formatShortStellarGAddress } from "@/lib/stellar-address";
 
@@ -29,8 +30,9 @@ export function StellarAccountQr({ address }: { address: string }) {
   );
 }
 
-export function StellarReceivePanel({ address, copyStatus, onCopy }: {
+export function StellarReceivePanel({ address, trustlineReady, copyStatus, onCopy }: {
   address: string;
+  trustlineReady: boolean;
   copyStatus: "idle" | "ok" | "fail";
   onCopy: () => void;
 }) {
@@ -78,6 +80,7 @@ export function StellarReceivePanel({ address, copyStatus, onCopy }: {
         {copyStatus === "ok" ? "Cuenta copiada" : copyStatus === "fail" ? "Reintentar copia" : "Copiar cuenta"}
       </Button>
       <p className="mt-2 min-h-5 text-sm text-wallet-muted" role="status" aria-live="polite">{feedback}</p>
+      {CAVOS_NETWORK === "testnet" && trustlineReady && <div className="mt-3"><StellarTestnetFaucet network={CAVOS_NETWORK} /></div>}
       <p className="mt-3 text-xs text-wallet-muted">{CAVOS_NETWORK === "testnet" ? "Usa solo USDC de prueba en Stellar Testnet." : "Envía únicamente USDC de la red Stellar a esta cuenta."}</p>
       <p className="mt-1 break-all font-mono text-xs text-wallet-muted" title={usdc.issuer}>{usdc.code}:{formatShortStellarGAddress(usdc.issuer)}</p>
     </section>

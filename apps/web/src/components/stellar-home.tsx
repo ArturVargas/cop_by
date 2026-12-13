@@ -302,7 +302,7 @@ export function StellarHome() {
       <HomeTabs active={tab} onChange={setTab} id={tabsBaseId} collectEnabled={collectEnabled} />
 
       <HomeTabPanel tab="recibir" active={tab} baseId={tabsBaseId}>
-        {address && <Suspense fallback={<p className="text-sm text-wallet-muted" role="status">Cargando tu cuenta para recibir…</p>}><StellarReceivePanel key={address} address={address} copyStatus={copyStatus} onCopy={() => void copyAddress()} /></Suspense>}
+        {address && <Suspense fallback={<p className="text-sm text-wallet-muted" role="status">Cargando tu cuenta para recibir…</p>}><StellarReceivePanel key={address} address={address} trustlineReady={trustlineReady} copyStatus={copyStatus} onCopy={() => void copyAddress()} /></Suspense>}
       </HomeTabPanel>
 
       <HomeTabPanel tab="enviar" active={tab} baseId={tabsBaseId}>
