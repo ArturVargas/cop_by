@@ -67,6 +67,9 @@ try{
   await page.goto(origin);await page.waitForFunction(()=>typeof window.renderAccount==="function");await page.evaluate(()=>{localStorage.setItem("cop_by_onboarding_seen","true");window.renderAccount(0,"home");});
   await page.getByRole("link",{name:"Quiero cobrar con COP By en mi negocio",exact:true}).waitFor();assert.equal(await page.getByRole("link",{name:"Cobrar",exact:true}).count(),0);assert.equal(await page.getByRole("link",{name:/Operar cobros|Abrir prueba de escrow/}).count(),0);
   assert.equal(await page.getByRole("tab").count(),3);await shot("wallet-personal-mobile");await shot("wallet-personal-desktop",1440);checked.push("personal wallet hides merchant and operator actions until explicit merchant setup");
+  await page.getByRole("tab",{name:"Recibir",exact:true}).click();
+  assert.equal(await page.getByRole("link",{name:"Obtener USDC de prueba"}).getAttribute("href"),"https://faucet.circle.com/");
+  await shot("mobile-testnet-faucet");
   await page.evaluate(()=>window.renderAccount(0));await button("Abrir mi comercio").click();
   await page.getByLabel("Nombre del comercio").fill("Café del Parque");await page.getByLabel("USDC en mi wallet").check();
   await button("Crear comercio").click();await page.getByRole("heading",{name:"Cobrar en pesos"}).waitFor();checked.push("signed wallet proof and durable profile");
@@ -79,12 +82,13 @@ try{
   await button("Volver a cobrar").click();await button("Editar comercio").click();await page.getByLabel("MXN en mi cuenta").check();await button("Guardar cambios").click();
   assert.equal((await service.order({address:keys[0].publicKey(),network:"testnet"},first)).mode,"USDC");checked.push("default change preserves old order");
   const existingBank=process.env.COLLECTION_BANK_SETUP==="existing";
+  assert.match(await page.getByRole("link",{name:"cuenta de prueba de Pey"}).getAttribute("href"),/^https:\/\/docs\.pey\.mx\//);
   if(existingBank){await page.getByLabel("Identificador de cuenta bancaria en Pey",{exact:true}).fill("01JBAVWE4NS5TGXHWGMX3KH23Q");await shot("mobile-link-existing");await shot("desktop-link-existing",1440);}else await page.getByLabel("Registrar una cuenta nueva",{exact:true}).check();
   await page.getByLabel("Titular de la cuenta").fill(bank.name);await page.getByLabel("CLABE").fill(bank.clabe);await page.getByLabel("Alias de la cuenta").fill(bank.alias);await page.getByLabel("Empresa").check();
-  await button(existingBank?"Vincular mi cuenta Pey":"Registrar cuenta CoDi").click();assert.equal(controls.bankPosts,existingBank?0:1);await page.getByText("Registro pendiente",{exact:true}).waitFor();await shot("mobile-bank-pending");
+  await button(existingBank?"Vincular mi cuenta Pey":"Registrar cuenta CoDi").click();await page.getByText("Registro pendiente",{exact:true}).waitFor();assert.equal(controls.bankPosts,existingBank?0:1);await shot("mobile-bank-pending");
   controls.bankStatus="ACTIVE";await button("Actualizar cuenta CoDi").click();await page.getByText("Cuenta CoDi activa",{exact:true}).waitFor();checked.push("owned bank registration and canonical ACTIVE refresh");
   await page.getByLabel("Monto en MXN").fill("100");await page.getByLabel("Concepto").fill("Compra CoDi");controls.dropQr=true;
-  await button("Generar QR").click();await button("Actualizar estado del QR").waitFor();await button("Actualizar estado del QR").click();await page.getByRole("img",{name:/QR del cobro/}).waitFor();assert.equal(controls.qrPosts,1);checked.push("unknown QR response resumes read without second Pey creation");
+  await button("Generar QR").click();await button("Actualizar estado del QR").waitFor();await button("Actualizar estado del QR").click();await page.getByRole("img",{name:/QR del cobro/}).waitFor();assert.equal(controls.qrPosts,0);checked.push("unknown checkout QR response resumes without issuing a bank QR before funding");
   controls.bankStatus="ERROR";await button("Actualizar cuenta CoDi").click();await page.getByText("Revisar cuenta CoDi",{exact:true}).waitFor();assert.equal(await page.getByRole("img",{name:/QR del cobro/}).count(),0);assert.equal(await button("Copiar código").count(),0);
   controls.bankStatus="ACTIVE";await button("Actualizar cuenta CoDi").click();await button("Actualizar estado del QR").click();await page.getByRole("img",{name:/QR del cobro/}).waitFor();
   controls.bankGetFails=true;await button("Actualizar cuenta CoDi").click();await page.getByRole("alert").waitFor();assert.equal(await page.getByRole("img",{name:/QR del cobro/}).count(),0);controls.bankGetFails=false;await button("Actualizar cuenta CoDi").click();await button("Actualizar estado del QR").click();await page.getByRole("img",{name:/QR del cobro/}).waitFor();checked.push("inactive bank and failed bank refresh suppress QR and copy control");await shot("mobile-codi-qr");
