@@ -19,17 +19,19 @@ const clock=new Intl.DateTimeFormat("es-MX",{timeZone:"America/Mexico_City",hour
 const tabs=["Cobrar","Pagar","Abono","Recibo"];
 const phases=["open","deposited","received","completed"];
 
-export function GuestCheckout(){
+type GuestInput={action:string;id?:string;concept?:GuestConcept};
+type Preview={request:(input:GuestInput)=>Promise<Response>;fragment:(order:GuestOrder)=>string};
+export function GuestCheckout({preview}:{preview?:Preview}){
   const [concept,setConcept]=useState<GuestConcept>("coffee");
   const [order,setOrder]=useState<GuestOrder|null>(null);
   const [review,setReview]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState("");
   const [copied,setCopied]=useState(false),[loading,setLoading]=useState(true);
   const serial=useRef(0);
-  const load=useCallback(async(input:{action:string;id?:string;concept?:GuestConcept},background=false)=>{
+  const load=useCallback(async(input:GuestInput,background=false)=>{
     const serialNow=++serial.current;
     if(!background)setBusy(true);
     try{
-      const response=await fetch("/api/guest-collections",{method:"POST",credentials:"omit",
+      const response=preview?await preview.request(input):await fetch("/api/guest-collections",{method:"POST",credentials:"omit",
         headers:{"Content-Type":"application/json"},body:JSON.stringify(input),signal:AbortSignal.timeout(12000)});
       if(serialNow!==serial.current)return;
       if(response.status===410){
@@ -40,18 +42,18 @@ export function GuestCheckout(){
       const next:GuestOrder=await response.json();
       if(serialNow!==serial.current||!next.simulation)return;
       setError("");
-      if(input.action==="create")window.history.replaceState(null,"",guestPath+"#"+next.id);
+      if(input.action==="create")window.history.replaceState(null,"",guestPath+"#"+(preview?.fragment(next)??next.id));
       setOrder(previous=>previous?.id===next.id&&phases.indexOf(previous.stage)>phases.indexOf(next.stage)?previous:next);
     }catch{
       if(serialNow===serial.current)setError("No se pudo consultar la prueba. Revisa tu conexión y vuelve a intentarlo.");
     }finally{
       if(serialNow===serial.current){setBusy(false);setLoading(false);}
     }
-  },[]);
+  },[preview]);
   useEffect(()=>{
     function resume(){
       serial.current++;
-      const id=window.location.hash.slice(1);
+      const id=window.location.hash.slice(1).split(".")[0];
       setOrder(null);setReview(true);setBusy(false);setError("");setCopied(false);
       if(!guestId.test(id)){setLoading(false);if(id)setError("Enlace de prueba inválido. Genera otro QR.");return;}
       setLoading(true);void load({action:"read",id});
@@ -61,7 +63,7 @@ export function GuestCheckout(){
   },[load]);
   const id=order?.id,stage=order?.stage;
   useEffect(()=>{
-    if(!id||busy||stage==="completed")return;
+    if(preview||!id||busy||stage==="completed")return;
     let reading=false;
     const refresh=async()=>{
       if(document.hidden||reading)return;
@@ -70,9 +72,9 @@ export function GuestCheckout(){
     const timer=setInterval(refresh,5000);
     document.addEventListener("visibilitychange",refresh);
     return ()=>{clearInterval(timer);document.removeEventListener("visibilitychange",refresh);};
-  },[id,stage,busy,load]);
+  },[id,stage,busy,load,preview]);
   const step=stage==="completed"?3:stage==="received"||stage==="deposited"?2:order&&review?1:0;
-  const link=order?window.location.origin+guestPath+"#"+order.id:"";
+  const link=order?window.location.origin+guestPath+"#"+(preview?.fragment(order)??order.id):"";
   function reset(){
     serial.current++;window.history.replaceState(null,"",guestPath);
     setOrder(null);setReview(false);setCopied(false);setError("");setBusy(false);setLoading(false);
@@ -103,7 +105,7 @@ export function GuestCheckout(){
         <small>{step===1?"Cliente":"Comercio"} · {guestMenu[order.concept]}</small>
         {step===0&&<>
           <h1>Tu QR está listo</h1>
-          <p>Escanéalo con la cámara de otro celular o continúa aquí como cliente.</p>
+          <p>Escanéalo con la cámara de otro celular o continúa aquí como cliente.{preview?" La prueba sigue en el dispositivo que elijas.":""}</p>
           <div className={css.qr}><CollectionQrImage payload={link} amount="1.00"/></div>
           <p className={css.center}>$1.00 MXN · QR de COP By · Válido 15 min</p>
           {cta("Continuar como cliente",()=>setReview(true))}
@@ -148,7 +150,7 @@ export function GuestCheckout(){
       <p>{history.date} · Ciudad de México</p>
       <p>Registro del piloto con un pago bancario real por CoDi y dólares de prueba en Stellar Testnet.</p>
       <ol>{evidence.map(([time,label])=><li key={time}><time>{clock.format(time)}</time>{label}</li>)}</ol>
-      <a href="https://demo-copby-pey-jurado.elartur.workers.dev/#video" className={css.link}>Ver video de 1:40 <ArrowRight size={16}/></a>
+      <a href={preview?"/#video":"https://demo-copby-pey-jurado.elartur.workers.dev/#video"} className={css.link}>Ver video de 1:40 <ArrowRight size={16}/></a>
     </details>
   </div>;
 }

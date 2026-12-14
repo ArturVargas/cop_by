@@ -13,12 +13,12 @@ const lifetime=15*60_000;
 const observed=1797113885000;
 const reference=parseMarketReference({"usd-coin":{mxn:19.82734223,last_updated_at:observed/1000}},observed);
 const {principal,bankFee,charge}=collectionAmounts("100",reference,200,observed);
-const quote={principal:unitsToAmount(principal,7),operator:unitsToAmount(bankFee,7),
+export const guestQuote={principal:unitsToAmount(principal,7),operator:unitsToAmount(bankFee,7),
   escrow:unitsToAmount(charge.fee,7),total:unitsToAmount(charge.gross,7),rate:reference.mxnPerUsdc};
 
 // Exercise the real signature verifier and parser with an ephemeral, unrelated test key.
 // No outbound requests. Neither the event nor its signature can reach a live payment.
-function simulateReceipt(orderId:string) {
+export function simulateReceipt(orderId:string) {
   const timestamp=Math.floor(Date.now()/1000),id=randomUUID(),key=randomBytes(32);
   const raw=Buffer.from(JSON.stringify({
     type:"codi.qr.payment_received",metadata:{externalMetadata:{orderId}},
@@ -66,5 +66,5 @@ export async function guestRequest(request:Request,db:RampDatabase,now=Date.now(
     if(!order)return reply({},410);
   }
   return reply({id:order.id,concept:order.concept,stage:order.stage,expiresAt:order.created_at+lifetime,
-    quote,simulation:true} satisfies GuestOrder);
+    quote:guestQuote,simulation:true} satisfies GuestOrder);
 }
