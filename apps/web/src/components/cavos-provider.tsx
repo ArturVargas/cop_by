@@ -1,5 +1,7 @@
 "use client";
 
+import {usePathname} from "next/navigation";
+import {guestPath} from "@/lib/collections/guest";
 import { StellarWalletProvider } from "@/hooks/use-stellar-wallet";
 
 import { CavosProvider } from "@cavos/kit/react";
@@ -14,10 +16,11 @@ import {
 } from "@/lib/cavos-config";
 
 /**
- * Always mounts CavosProvider so `useCavos` is safe under the tree.
+ * Outside the isolated demo, mount CavosProvider so `useCavos` is safe under the tree.
  * Without NEXT_PUBLIC_CAVOS_APP_ID, login/relayer will not work — UI shows setup.
  */
 export function AppCavosProvider({ children }: { children: React.ReactNode }) {
+  if(usePathname()===guestPath)return <>{children}</>;
   const appId = isCavosConfigured() ? CAVOS_APP_ID : "unconfigured";
 
   return (

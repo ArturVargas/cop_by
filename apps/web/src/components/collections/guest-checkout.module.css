@@ -1,0 +1,38 @@
+.container { max-width:510px; margin:auto; padding:0 18px 48px; color:#19191b; }
+.container header,.evidence summary,.card dl div {display:flex;align-items:center;justify-content:space-between;gap:12px}
+.container header {height:74px}
+.badge {border-radius:30px;background:#ece5fa;color:#603697;padding:6px 12px;font-size:13px;font-weight:650}
+.tip,.link,.primary,.check {display:flex;align-items:center;justify-content:center;gap:8px}
+.tip {color:#12674b;font-size:14px;font-weight:550;margin:12px auto 26px}
+.steps {display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-bottom:20px}
+.steps li {padding-top:9px;border-top:3px solid #dedee0;color:#67676c;font-size:13px;text-align:center}
+.steps .active {border-color:#7145b9;color:#6735ae;font-weight:650}
+.card,.evidence {background:white;border-radius:22px;padding:clamp(18px,5vw,28px);border:1px solid #e3e3e3}
+.card small,.card .reference {font-size:13px;color:#68686c}
+.card h1 {font-size:clamp(25px,6vw,32px);line-height:1.14;letter-spacing:-.04em;font-weight:630;margin-top:9px;text-wrap:balance}
+.value {font-size:clamp(30px,8vw,42px);line-height:1.1;letter-spacing:-.04em;font-weight:620;margin:20px 0;overflow-wrap:anywhere}
+.value span {font-size:17px;letter-spacing:0;color:#6d45b8}
+.container p {font-size:15px;line-height:1.55;margin-top:14px;color:#55555a}
+.options {display:flex;gap:7px;flex-wrap:wrap;margin-top:20px}
+.options button {border:1px solid #d6d6da;padding:10px 13px;border-radius:12px;font-size:14px;min-height:44px}
+.options button[aria-pressed=true] {color:#6437ac;border-color:#7345bb;background:#f4f0fa;font-weight:600}
+.primary {background:#171719;color:white;font-weight:600;line-height:1.35;font-size:16px;border-radius:15px;width:100%;padding:15px 12px;min-height:54px;margin-top:24px}
+.primary:hover {background:#303033}
+.primary svg,.tip svg {flex-shrink:0}
+.container button:disabled {opacity:.6;cursor:wait}
+.link {color:#643ba9;font-size:14px;min-height:46px;margin:6px auto 0;font-weight:600}
+.link:hover {text-decoration:underline}
+.qr {max-width:210px;margin:16px auto 0}
+.card .center,.card .reference {font-size:13px;text-align:center;margin-top:10px}
+.card dl {margin-top:20px;border-top:1px solid #e2e2e2}
+.card dl div {font-size:14px;padding:12px 0;flex-wrap:wrap;border-bottom:1px solid #e2e2e2}
+.card dd {font-weight:600}
+.check {color:#096846;border-radius:50%;height:48px;width:48px;background:#e5f5ed;margin:22px 0 14px}
+.card .error {color:#aa3434}
+.evidence {margin-top:16px;padding-block:10px}
+.evidence summary {min-height:46px;font-weight:600;cursor:pointer;font-size:15px}
+.evidence summary::-webkit-details-marker{display:none}
+.evidence[open] summary svg {transform:rotate(180deg)}
+.evidence ol {margin:18px 0 0}
+.evidence li {display:flex;gap:14px;border-top:1px solid #e4e4e4;padding:12px 0;font-size:14px}
+.evidence time {color:#096846;font-weight:600}

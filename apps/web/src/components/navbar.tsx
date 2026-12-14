@@ -1,11 +1,14 @@
 "use client";
 
+import {usePathname} from "next/navigation";
+import {guestPath} from "@/lib/collections/guest";
 import { HelpCircle } from "lucide-react";
 
 import { CavosAccountControls } from "@/components/cavos-account";
 import { OPEN_ONBOARDING_EVENT } from "@/components/onboarding-screen";
 
 export function Navbar() {
+  if(usePathname()===guestPath)return null;
   return (
     <header className="cash-header">
       <div>
