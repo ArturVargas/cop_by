@@ -142,6 +142,10 @@ export function CollectionPaymentPanel({payment:p,client,walletAddress,wallet,op
    {p.agentAvailable&&<Button type="button" variant="outline" className="min-h-12 w-full" disabled={!!busy} onClick={()=>void perform("Recuperando la liberación…",()=>client.resumeMxnRelease(p.id))}>Reintentar liberación</Button>}
   </div>}
   {fundingExpired&&<p role="status" className="text-sm text-wallet-negative">El plazo para un nuevo depósito venció. Conserva este pago y consulta cualquier envío ya firmado.</p>}
+  {p.autoMxn&&p.action==="deploy"&&!fundingExpired&&<div role="status" className="space-y-2 text-sm">
+   <p>{p.transactions.some(t=>t.action==="deploy"&&t.state==="failed")?"No se pudo crear la garantía. Reintenta en este mismo cobro.":"Estamos creando la garantía en Testnet. Después, el pagador autoriza el depósito en su wallet."}</p>
+   {walletAddress===p.payer&&p.quote&&now-(p.acceptedAt??now)>30000&&<Button type="button" variant="outline" disabled={!!busy} onClick={()=>void perform("Revisando la garantía…",()=>client.acceptPayment(p.id,p.version,p.quote!.id))}>Recuperar garantía</Button>}
+  </div>}
   {p.canAct&&!done&&<div className="space-y-3">
    {cavosAction&&(!p.step||p.step.state==="prepared"||p.step.state==="signed")&&!fundingExpired&&<><p className="text-sm leading-6 text-wallet-muted">{p.action==="fund"?"Cavos te pedirá autorizar este importe. Después enviaremos tu pago y mostraremos su estado.":"Revisa esta acción en Cavos. La app prepara y envía únicamente la transacción que autorices."}</p><Button type="button" className={primary} disabled={!!busy} onClick={()=>void authorize()}>{p.step?.state==="signed"?"Enviar autorización guardada":actionLabel}</Button></>}
    {!cavosAction&&<>

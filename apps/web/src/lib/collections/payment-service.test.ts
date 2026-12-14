@@ -303,3 +303,24 @@ test("Testnet pilot fixes MXN to one peso, auto-quotes 2% and requires explicit 
   assert.equal(refreshed.acceptedAt,null);
  }finally{f.close();}
 });
+
+import {paymentBrowserFixture} from "./payment-browser.fixture";
+test("agent can deploy exactly once for an accepted demo quote but cannot fund or settle it",async()=>{
+ const f=await paymentBrowserFixture("http://localhost:3000",true,true,true);
+ try{
+  const service=f.payments;
+  const p=await service.request({address:f.admin,network:"testnet"},f.seeded.MXN.payload);
+  await assert.rejects(service.deployMxn(f.admin,p.id),{code:"DEMO_ACCEPTANCE_REQUIRED"});
+  const accepted=await service.accept(f.admin,p.id,p.version,p.quote!.id);
+  assert.equal(accepted.receiver,f.operator);
+  assert.equal((await service.status(f.operator,p.id)).canAct,false);
+  await assert.rejects(service.act(f.operator,p.id,"prepare",{version:accepted.version,action:"deploy"}),{code:"DEMO_AGENT_REQUIRED"});
+  await Promise.all([service.deployMxn(f.admin,p.id),service.deployMxn(f.admin,p.id)]);
+  await service.deployMxn(f.admin,p.id,true);
+  const fundedNext=await service.status(f.admin,p.id);
+  assert.ok(fundedNext.contractId);assert.equal(fundedNext.action,"fund");assert.equal(fundedNext.canAct,true);
+  assert.equal(f.counts.broadcasts,1);assert.equal(f.counts.fundingPrepares,0);assert.equal(f.counts.walletSignatures,0);
+  await assert.rejects(service.advanceMxnRelease(f.operator,p.id),{code:"MXN_CONFIRMATION_REQUIRED"});
+  assert.equal(f.counts.bankQrCreations,0);
+ }finally{f.close();}
+});

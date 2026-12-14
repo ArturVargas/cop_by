@@ -100,6 +100,13 @@ export async function handleCollectionRequest(request: Request, path: string[], 
     if(path[0]==="payments"){
       if(!runtime.payments)fail("COLLECTION_PAYMENTS_DISABLED","El pago con QR todavía no está habilitado.",503);
       const payments=runtime.payments(),actor=session.address;
+      const scheduleDeploy=(payment:CollectionPaymentView,recover=false)=>{
+        if(payment.autoMxn&&payment.payer===actor&&payment.action==="deploy"&&payment.acceptedAt&&payment.agentAvailable){
+          const step=payment.transactions.find(t=>t.action==="deploy");
+          if(!recover&&step&&["preparing","failed"].includes(step.state))return;
+          options.schedule?.(()=>payments.deployMxn(actor,payment.id,recover).catch(()=>{console.warn("CoDi Testnet: escrow deployment pending recovery");}));
+        }
+      };
       const scheduleSettlement=(payment:CollectionPaymentView,recover=false)=>{
         if(payment.agentAvailable&&payment.bankEvidenceAttached&&isSettlementAction(payment.action)){
           options.schedule?.(()=>payments.advanceMxnRelease(actor,payment.id,recover).catch(()=>{}));
@@ -113,7 +120,9 @@ export async function handleCollectionRequest(request: Request, path: string[], 
       if(path.length===3&&request.method==="POST"){
         const method=path[2],body=await json(request,method==="confirm-mxn"?4*Math.ceil(BANK_EVIDENCE_MAX_BYTES/3)+4096:undefined);
         if(method==="quote"){only(body,["version","operatorFeeBps"]);if(typeof body.version!=="number"||typeof body.operatorFeeBps!=="number")fail("INVALID_REQUEST","Revisa la cotización.");return response(await payments.quote(actor,path[1],body.version,body.operatorFeeBps));}
-        if(method==="accept"){only(body,["version","quoteId"]);if(typeof body.version!=="number"||typeof body.quoteId!=="string")fail("INVALID_REQUEST","Revisa el total antes de aceptar.");return response(await payments.accept(actor,path[1],body.version,body.quoteId));}
+        if(method==="accept"){only(body,["version","quoteId"]);if(typeof body.version!=="number"||typeof body.quoteId!=="string")fail("INVALID_REQUEST","Revisa el total antes de aceptar.");const payment=await payments.accept(actor,path[1],body.version,body.quoteId);
+          scheduleDeploy(payment,true);
+          return response(payment);}
         if(method==="renew-bank-qr"){
           only(body,["version","previousUnpaid"]);
           if(typeof body.version!=="number"||body.previousUnpaid!==undefined&&body.previousUnpaid!==true)fail("INVALID_REQUEST","Actualiza el QR antes de continuar.");
@@ -142,7 +151,7 @@ export async function handleCollectionRequest(request: Request, path: string[], 
           if(body.relayHash!==undefined&&(typeof body.relayHash!=="string"||!/^([a-f\d]{64})$/.test(body.relayHash)))fail("INVALID_REQUEST","El hash no es válido.");
           const intent=method==="submit"||method==="retry"?probeIntent({runId:body.runId,action:body.action,hash:body.hash}):undefined;
           const payment=await payments.act(actor,path[1],method as "prepare"|"sign"|"submit"|"retry"|"refresh",{version:body.version as number,action:body.action as string,signedXdr:body.signedXdr as string,relayHash:body.relayHash as string,intent});
-          if(method==="refresh"&&payment.state!=="recovery_required")scheduleSettlement(payment);
+          if(method==="refresh"&&payment.state!=="recovery_required"){scheduleDeploy(payment);scheduleSettlement(payment);}
           return response(payment);
         }
       }

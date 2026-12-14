@@ -3,7 +3,7 @@ import { escrowTerms } from "./escrow-terms";
 import { unitsToAmount } from "../ramp/domain";
 import { EscrowProbeRepository } from "./escrow-probe-repository";
 import { readBytes } from "../ramp/body";
-import { PROBE_ASSET, PROBE_ISSUER, PROBE_SAC, PROBE_FACTORY, isSettlementAction, probeAction, probeFail, probeRoles, probeSigner, validateProbeEnvelope, validateProbeEscrow, verifyProbeSignature, verifyProbeRelease, type ProbeAccount, type ProbeAction, type ProbeConfig, type ProbeRun, type ProbeIntent } from "./escrow-probe";
+import { PROBE_ASSET, PROBE_ISSUER, PROBE_SAC, PROBE_FACTORY, agentDeploy, isSettlementAction, probeAction, probeFail, probeRoles, probeSigner, validateProbeEnvelope, validateProbeEscrow, verifyProbeSignature, verifyProbeRelease, type ProbeAccount, type ProbeAction, type ProbeConfig, type ProbeRun, type ProbeIntent } from "./escrow-probe";
 
 const API="https://dev.api.trustlesswork.com",HORIZON="https://horizon-testnet.stellar.org",RPC="https://soroban-testnet.stellar.org";
 export type ProbeIO={account:(address:string)=>Promise<ProbeAccount>;prepare:(action:ProbeAction,run:ProbeRun)=>Promise<string>;transaction:(hash:string)=>Promise<any>;submit:(xdr:string,classic:boolean)=>Promise<any>;escrow:(run:ProbeRun)=>Promise<any>;balance:(run:ProbeRun)=>Promise<bigint>;history:(source:string,hash:string)=>Promise<string|null>;executable:(id:string)=>Promise<string>;auth:(unsignedXdr:string)=>Promise<string[]>;closedAt:()=>Promise<number>};
@@ -41,7 +41,7 @@ export function liveIO(config:ProbeConfig):ProbeIO{
     return (await server.prepareTransaction(tx)).toXDR();
    }
    const roles=probeRoles(run),endpoint:Record<string,string>={deploy:"/deployer/single-release",fund:"/escrow/single-release/fund-escrow",complete:"/escrow/single-release/change-milestone-status",approve:"/escrow/single-release/approve-milestone",release:"/escrow/single-release/release-funds"};
-   const body:Record<string,unknown>=action==="deploy"?{signer:run.operator,engagementId:terms.engagementId,title:terms.title,description:terms.description,roles:{approver:roles.approver,serviceProvider:roles.service_provider,releaseSigner:roles.release_signer,receiver:roles.receiver,platformAddress:roles.platform,disputeResolver:roles.dispute_resolver},amount:Number(unitsToAmount(terms.amount,7)),platformFee:0,milestones:[{description:terms.milestone}],trustline:{address:PROBE_ISSUER,symbol:"USDC"}}:
+   const body:Record<string,unknown>=action==="deploy"?{signer:probeSigner(action,run),engagementId:terms.engagementId,title:terms.title,description:terms.description,roles:{approver:roles.approver,serviceProvider:roles.service_provider,releaseSigner:roles.release_signer,receiver:roles.receiver,platformAddress:roles.platform,disputeResolver:roles.dispute_resolver},amount:Number(unitsToAmount(terms.amount,7)),platformFee:0,milestones:[{description:terms.milestone}],trustline:{address:PROBE_ISSUER,symbol:"USDC"}}:
     action==="fund"?{contractId:run.contractId,signer:run.payer,amount:Number(unitsToAmount(terms.amount,7))}:action==="complete"?{contractId:run.contractId,milestoneIndex:"0",newStatus:"completed",newEvidence:terms.evidence,serviceProvider:roles.service_provider}:action==="approve"?{contractId:run.contractId,milestoneIndex:"0",approver:roles.approver}:{contractId:run.contractId,releaseSigner:roles.release_signer};
    const result=await request(endpoint[action],body);if(typeof result.unsignedTransaction!=="string"||result.unsignedTransaction.length>12000)probeFail("El proveedor no devolvió una transacción válida para el límite de esta prueba.");return result.unsignedTransaction;
   },
@@ -93,7 +93,7 @@ export class EscrowProbeService {
  }
  async retryAgentSettlement(address:string){
   const run=await this.run(address),action=probeAction(run),step=run.steps.find(s=>s.action===action);
-  if(!run.settlementSigner||!isSettlementAction(action)||!step?.signedXdr||!step.hash) return false;
+  if(!run.settlementSigner||!(isSettlementAction(action)||agentDeploy(action,run))||!step?.signedXdr||!step.hash) return false;
   const tx=parsed(step.signedXdr);
   if(!(tx instanceof Transaction)||tx.source!==run.settlementSigner||tx.hash().toString("hex")!==step.hash)probeFail("La firma guardada no corresponde al agente de este cobro.");
   // Agent settlements submit directly to RPC, so the saved envelope hash is canonical.
@@ -146,7 +146,7 @@ export class EscrowProbeService {
   if(action!=="trustline")await this.verifyCode(run);
   if(expires(step.signedXdr)<=Date.now())probeFail("La transacción venció. Consulta su resultado; no prepares otro depósito.");
   if(step.state!=="submitted"){step.state="submitted";run=await this.repo.save(run);}
-  if(action!=="fund"&&(!this.config.operatorSponsored||run.settlementSigner&&isSettlementAction(action))){
+  if(action!=="fund"&&(!this.config.operatorSponsored||agentDeploy(action,run)||run.settlementSigner&&isSettlementAction(action))){
    // Persist before any broadcast. An unknown response is reconciled, never re-prepared.
    const result=await this.io.submit(step.signedXdr,action==="trustline");
    if(result.status==="ERROR")probeFail("Stellar rechazó el envío. Conserva su hash y consulta el resultado.","ESCROW_PROBE_CHAIN_REJECTED");

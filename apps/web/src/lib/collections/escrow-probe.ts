@@ -29,8 +29,11 @@ export function testnetEscrowConfig(env:Record<string,string|undefined>):ProbeCo
 }
 export function probeAction(run:ProbeRun):ProbeAction|null{return PROBE_ACTIONS.find(action=>!run.steps.some(step=>step.action===action&&step.state==="confirmed"))??null;}
 export function isSettlementAction(action:ProbeAction|null){return action==="complete"||action==="approve"||action==="release";}
-export function probeSigner(action:ProbeAction,run:Pick<ProbeRun,"payer"|"operator"|"settlementSigner">){
- return action==="fund"?run.payer:isSettlementAction(action)?run.settlementSigner??run.operator:run.operator;
+export function agentDeploy(action:ProbeAction|null,run:Pick<ProbeRun,"collection"|"settlementSigner">){
+ return action==="deploy"&&run.collection?.mode==="MXN"&&run.collection.autoDeploy===true&&!!run.settlementSigner;
+}
+export function probeSigner(action:ProbeAction,run:Pick<ProbeRun,"payer"|"operator"|"settlementSigner"|"collection">){
+ return action==="fund"?run.payer:isSettlementAction(action)||agentDeploy(action,run)?run.settlementSigner??run.operator:run.operator;
 }
 export function probeRoles(run:Pick<ProbeRun,"payer"|"operator"|"collection"|"settlementSigner">){
  const signer=run.settlementSigner??run.operator;
@@ -38,7 +41,7 @@ export function probeRoles(run:Pick<ProbeRun,"payer"|"operator"|"collection"|"se
 }
 export function validateProbeEscrow(value:any,run:ProbeRun,initial=false){
  const terms=escrowTerms(run);
- if(!value||BigInt(value.amount)!==terms.amount||value.platform_fee!==0||value.trustline?.address!==PROBE_SAC||value.engagement_id!==terms.engagementId||value.title!==terms.title||value.description!==terms.description||value.receiver_memo!==0)probeFail("El escrow no coincide con la prueba de 1 USDC de Circle.");
+ if(!value||BigInt(value.amount)!==terms.amount||value.platform_fee!==0||value.trustline?.address!==PROBE_SAC||value.engagement_id!==terms.engagementId||value.title!==terms.title||value.description!==terms.description||value.receiver_memo!==0)probeFail("El escrow no coincide con los términos acordados en Testnet.");
  if(Object.keys(value.roles??{}).length!==6||Object.entries(probeRoles(run)).some(([name,address])=>value.roles[name]!==address))probeFail("Los roles del escrow cambiaron.");
  if(value.milestones?.length!==1||value.milestones[0].description!==terms.milestone)probeFail("La condición del escrow cambió.");
  if(value.flags?.disputed!==false||value.flags?.released!==false||value.flags?.resolved!==false)probeFail("El escrow no está disponible para este paso.");
@@ -58,7 +61,7 @@ export function validateProbeEnvelope(xdr:string,action:ProbeAction,run:ProbeRun
  const call=op.func.invokeContract(),target=Address.fromScAddress(call.contractAddress()).toString(),method=call.functionName().toString(),args=call.args().map(scValToNative);
  const same=(actual:unknown,expected:unknown)=>{if(JSON.stringify(actual)!==JSON.stringify(expected))probeFail("Los argumentos no coinciden con el paso revisado.");};
  if(action==="deploy"){
-  if(target!==PROBE_FACTORY||method!=="tw_new_single_release_escrow"||args.length!==6||!config.wasmHash||Buffer.from(args[1]).toString("hex")!==config.wasmHash||Buffer.from(args[2]).length!==32||args[0]!==run.operator||args[3]!=="initialize_escrow"||args[4]?.length!==1||args[5]?.length!==0)probeFail("El factory o el código del escrow no coincide con la versión revisada.");
+  if(target!==PROBE_FACTORY||method!=="tw_new_single_release_escrow"||args.length!==6||!config.wasmHash||Buffer.from(args[1]).toString("hex")!==config.wasmHash||Buffer.from(args[2]).length!==32||args[0]!==probeSigner(action,run)||args[3]!=="initialize_escrow"||args[4]?.length!==1||args[5]?.length!==0)probeFail("El factory o el código del escrow no coincide con la versión revisada.");
   validateProbeEscrow(args[4][0],run,true);return tx;
  }
  if(!run.contractId||target!==run.contractId)probeFail("La transacción llama a otro contrato.");
