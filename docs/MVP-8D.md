@@ -71,7 +71,7 @@ Objetivo: off-ramp COP al Bre-B de un tercero.
 
 UI:
 
-1. Monto en pesos (o USDC con estimate `GET /ramp/rates`).
+1. Monto en pesos (o USDC con estimate `GET /direct/rates`).
 2. Llave Bre-B → register destination → mostrar holder → confirm.
 3. Quote (2 min TTL) → crear payment → firmar envio exacto `deposit.amount` desde `G…` del user.
 4. Estados: awaiting_funds / processing / completed / failed (copy 15–30 min).
@@ -87,7 +87,7 @@ Objetivo: mismos flujos con rail distinto.
 - Destinos Pix (BRL) y CLABE SPEI (MXN); `destination_amount` en moneda del rail.
 - Endorsements `pix_offramp` / `spei`; copy de errores `currency_not_enabled`.
 - Selector de pais/riel en Gastar.
-- Limits por moneda (`GET /ramp/limits?currency=`).
+- Limits por moneda (`GET /direct/limits?currency=`).
 
 Done: al menos un rail extra E2E en sandbox (Pix o SPEI); el otro con UI + mock si falta enable.
 

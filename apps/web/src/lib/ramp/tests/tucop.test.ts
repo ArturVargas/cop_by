@@ -16,7 +16,7 @@ test("TuCOP pay creates once at acceptance, preserves exact Stellar memo/issuer 
  const accepted=await Promise.all([service.accept("alice",op.id),service.accept("alice",op.id)]);assert.equal(f.creations(),1);const q=accepted[0].quote!;assert.equal(q.providerPaymentId,externalPayment);assert.equal(q.totalAmount,"5.025");
  assert.equal(q.funding.kind,"stellar_payment");if(q.funding.kind==="stellar_payment"){assert.equal(q.funding.memo,"123456789");assert.equal(q.funding.amount,"5");assert.equal(q.funding.network,"testnet");assert.ok(q.funding.memolessDestination?.startsWith("M"));}
  f.setAmount("5.02");const latest=await service.getForClient("alice",op.id);assert.equal(latest.quote!.sourceAmount,"5.02");assert.equal(latest.quote!.totalAmount,"5.045");
- const posts=f.calls.filter(v=>v.path==="/ramp/payments"&&v.method==="POST");assert.equal(new Set(posts.map(v=>v.key)).size,1);assert.equal(posts[0].body!.source_chain,"stellar");assert.equal(posts[0].body!.return_memo,"copby-return");
+ const posts=f.calls.filter(v=>v.path==="/direct/payments"&&v.method==="POST");assert.equal(new Set(posts.map(v=>v.key)).size,1);assert.equal(posts[0].body!.source_chain,"stellar");assert.equal(posts[0].body!.return_memo,"copby-return");
 });
 test("Stellar funding rejects wrong network, issuer, memo and return account",async()=>{
  const f=await tucopFixture();await f.confirm();const q=await f.provider.createQuote(f.request,context);
@@ -30,7 +30,7 @@ test("TuCOP Standard Webhooks authenticates raw bytes, event id, timestamp and s
 
 test("TuCOP in-progress idempotency responses stay retryable and never disclose provider detail",async()=>{
  const {TucopClient}=await import("../tucop/client");const client=new TucopClient({apiKey:"tcr_test_sk_fixture",environment:"sandbox",fetcher:async()=>Response.json({code:"idempotency_in_progress",detail:"private secret"},{status:409})});
- await assert.rejects(()=>client.request("/ramp/payments",{post:true,idempotencyKey:"same-key"}),(error:unknown)=>error instanceof Error&&"retryable" in error&&error.retryable===true&&!error.message.includes("private"));
+ await assert.rejects(()=>client.request("/direct/payments",{post:true,idempotencyKey:"same-key"}),(error:unknown)=>error instanceof Error&&"retryable" in error&&error.retryable===true&&!error.message.includes("private"));
 });
 
 test("TuCOP published Standard Webhooks signature fixture verifies",()=>{
@@ -51,7 +51,7 @@ test("known payment ids survive a failed follow-up GET and recover without a sec
  f.mutatePayment(v=>({...v,deposit:null}));await assert.rejects(()=>service.accept("alice",op.id));
  const pending=await service.get("alice",op.id);assert.equal(pending.quote!.providerPaymentId,externalPayment);assert.equal(pending.quote!.providerActionId,externalPayment);assert.equal(pending.acceptancePending,true);
  f.setHolder("Changed Holder");f.mutatePayment(v=>v);time+=24*60*60*1000;
- const accepted=await service.reconcile("alice",op.id);assert.ok(accepted.acceptedAt);assert.equal(f.calls.filter(v=>v.path==="/ramp/payments"&&v.method==="POST").length,1);
+ const accepted=await service.reconcile("alice",op.id);assert.ok(accepted.acceptedAt);assert.equal(f.calls.filter(v=>v.path==="/direct/payments"&&v.method==="POST").length,1);
 });
 test("canonical failed and canceled payments reconcile nullable deposit/quote data and preserve failure codes",async()=>{
  for(const status of ["failed","canceled"]){
@@ -63,14 +63,14 @@ test("canonical failed and canceled payments reconcile nullable deposit/quote da
 
 test("canonical creating resumes the exact same POST inside retention without a duplicate payment",async()=>{
  const f=await tucopFixture();await f.confirm();const service=new RampService(new MemoryRepository(),()=>f.provider,f.codec,()=>now),op=await service.create("alice","creating-resume-key",f.request);
- const posts=()=>f.calls.filter(v=>v.path==="/ramp/payments"&&v.method==="POST");
+ const posts=()=>f.calls.filter(v=>v.path==="/direct/payments"&&v.method==="POST");
  f.mutatePayment(v=>posts().length<2?{...v,status:"creating",deposit:null}:v);await assert.rejects(()=>service.accept("alice",op.id));
  assert.ok((await service.accept("alice",op.id)).acceptedAt);assert.equal(posts().length,2);assert.equal(new Set(posts().map(v=>v.key)).size,1);assert.deepEqual(posts()[0].body,posts()[1].body);assert.equal(f.creations(),1);
 });
 test("known creating payments never resume POST after the retention safety window",async()=>{
  const f=await tucopFixture();await f.confirm();let time=now;const service=new RampService(new MemoryRepository(),()=>f.provider,f.codec,()=>time),op=await service.create("alice","creating-expired-key",f.request);
  f.mutatePayment(v=>({...v,status:"creating",deposit:null}));await assert.rejects(()=>service.accept("alice",op.id));time+=23*60*60*1000+1;
- await assert.rejects(()=>service.accept("alice",op.id),(error:unknown)=>error instanceof Error&&"code" in error&&error.code==="ACCEPTANCE_REVIEW_REQUIRED");assert.equal(f.calls.filter(v=>v.path==="/ramp/payments"&&v.method==="POST").length,1);
+ await assert.rejects(()=>service.accept("alice",op.id),(error:unknown)=>error instanceof Error&&"code" in error&&error.code==="ACCEPTANCE_REVIEW_REQUIRED");assert.equal(f.calls.filter(v=>v.path==="/direct/payments"&&v.method==="POST").length,1);
 });
 
 

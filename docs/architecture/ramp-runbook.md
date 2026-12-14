@@ -84,6 +84,8 @@ The live adapter uses GET /v2/swap/quote; no new /bytecode integration or invent
 
 ## TuCOP pay on Stellar
 
+In sandbox and production, use [TuCOP's route layout](https://integradores.tucop.xyz/docs/services#route-layout). The adapter calls `/direct/parties/me`, `/direct/limits`, `/direct/destinations`, `/direct/quotes` and `/direct/payments`. Keep `/consumer`, `/events` and `/webhook-endpoints` at the API root. COP By routes under `/api/ramp` and `/api/wallet-ramp` are unchanged.
+
 This provider uses COP By's own verified provider account and product pay, not withdraw. Cavos login and Pods KYC are independent; no per-user TuCOP session/OTP is required in this model. Private API identity restrictions above still apply.
 
 On 2026-11-27, after the user replaced the key, production GET /consumer and GET /ramp/parties/me returned 200. The adapter's own readiness check also passed: environment live/production, pay enabled, KYC approved, terms accepted, PIX offramp approved, unrestricted. The previous key's 401 is resolved. No destination, quote, payment or production funding transaction was created during this verification. Neither these reads nor fixture tests prove the Stellar payout corridor is operational.
