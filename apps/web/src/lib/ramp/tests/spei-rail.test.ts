@@ -19,7 +19,7 @@ test("SPEI preserves leading zeroes, normalizes whitespace and validates 18-digi
 });
 test("SPEI creates exact third-party fields, retains only masked CLABE, and confirms current holder locally",async()=>{
  const f=await tucopFixture(now,"MXN");
- const post=f.calls.find(c=>c.path==="/ramp/destinations"&&c.method==="POST")!;
+ const post=f.calls.find(c=>c.path==="/direct/destinations"&&c.method==="POST")!;
  assert.deepEqual(post.body,{ownership:"third_party",rail:"spei",clabe,owner_name:"Test Recipient"});
  assert.equal(f.destinations.view(f.registered).confirmed,false);assert.ok(!JSON.stringify([...f.store.rows.values()]).includes(clabe));
  await assert.rejects(()=>f.destinations.requireConfirmed("bob",f.registered.id,"MXN"));

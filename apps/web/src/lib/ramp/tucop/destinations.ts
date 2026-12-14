@@ -42,12 +42,12 @@ export class TucopDestinations {
     this.enabled();
     await this.client.account(input.currency);
     const body=input.currency==="BRL"?{ownership:"third_party",rail:"pix",pix_key:input.key,owner_name:input.ownerName,...(input.documentNumber?.trim()?{document_number:input.documentNumber.trim()}:{})}:input.currency==="MXN"?{ownership:"third_party",rail:"spei",clabe:input.key,owner_name:input.ownerName}:{ownership:"third_party",bre_b_key:input.key,...(input.ownerName?{owner_name:input.ownerName}:{})};
-    const snapshot=normalize(await this.client.request("/ramp/destinations",{body,idempotencyKey:this.codec.fingerprintParts("tucop-destination-create",[customer,key])}));
+    const snapshot=normalize(await this.client.request("/direct/destinations",{body,idempotencyKey:this.codec.fingerprintParts("tucop-destination-create",[customer,key])}));
     if(snapshot.currency!==input.currency)return invalidTucop();const own=await this.store.put(customer,snapshot);return this.refresh(customer,own.id);
   }
   async refresh(customer:string,id:string):Promise<OwnedDestination>{
     for(let attempt=0;attempt<3;attempt++){
-      const value=await this.get(customer,id),version=value.version;const latest=normalize(await this.client.request(`/ramp/destinations/${encodeURIComponent(value.snapshot.externalId)}`));
+      const value=await this.get(customer,id),version=value.version;const latest=normalize(await this.client.request(`/direct/destinations/${encodeURIComponent(value.snapshot.externalId)}`));
       if(latest.externalId!==value.snapshot.externalId||latest.currency!==value.snapshot.currency)return invalidTucop();
       if(latest.updatedAt!==undefined&&value.snapshot.updatedAt!==undefined&&latest.updatedAt<value.snapshot.updatedAt)throw new RampError("DESTINATION_STALE","TuCOP respondió con un destino anterior. Consulta de nuevo.",409,true);
       if(!latest.holder&&value.snapshot.holder)latest.holder=value.snapshot.holder;
@@ -59,7 +59,7 @@ export class TucopDestinations {
     const value=await this.refresh(customer,id),version=value.version;
     if(!value.snapshot.active||value.snapshot.status!=="verified"||!value.snapshot.holder)throw new RampError("DESTINATION_NOT_VERIFIED","Espera la verificación del destinatario.",409);
     if(revision!==this.hash(value.snapshot))throw new RampError("HOLDER_CHANGED","Los datos del titular cambiaron. Revísalos antes de confirmar.",409);
-    const latest=value.snapshot.currency==="MXN"&&value.snapshot.confirmedAt?value.snapshot:normalize(await this.client.request(`/ramp/destinations/${encodeURIComponent(value.snapshot.externalId)}/confirm`,{post:true,idempotencyKey:this.codec.fingerprintParts("tucop-destination-confirm",[customer,key])}));
+    const latest=value.snapshot.currency==="MXN"&&value.snapshot.confirmedAt?value.snapshot:normalize(await this.client.request(`/direct/destinations/${encodeURIComponent(value.snapshot.externalId)}/confirm`,{post:true,idempotencyKey:this.codec.fingerprintParts("tucop-destination-confirm",[customer,key])}));
     if(latest.externalId!==value.snapshot.externalId||this.hash(latest)!==revision||!latest.confirmedAt||latest.status!=="verified"||!latest.active)return invalidTucop();
     value.snapshot=latest;value.confirmedHash=revision;value.version++;if(!await this.store.save(value,version))throw new RampError("DESTINATION_BUSY","El titular cambió durante la confirmación. Revísalo de nuevo.",409,true);return value;
   }

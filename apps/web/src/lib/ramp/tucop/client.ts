@@ -31,14 +31,14 @@ export class TucopClient {
   }
   async payLimits(currency:FiatCurrency):Promise<TucopPayLimits>{
     if(!["COP","BRL","MXN"].includes(currency))throw new RampError("INVALID_CURRENCY","Moneda no válida.");
-    const body=await this.request(`/ramp/limits?currency=${currency}`),pay=tucopObject(body.pay);
+    const body=await this.request(`/direct/limits?currency=${currency}`),pay=tucopObject(body.pay);
     const read=(value:unknown)=>{const m=tucopObject(value);if(m.asset!==currency)return invalidTucop();try{return unitsToAmount(amountToUnits(tucopText(m.amount,48),2),2);}catch{return invalidTucop();}};
     const minimum=read(pay.minimum_per_operation),maximum=pay.maximum_per_operation==null?undefined:read(pay.maximum_per_operation);
     if(amountToUnits(minimum,2)<=0n||maximum!==undefined&&amountToUnits(maximum,2)<amountToUnits(minimum,2))return invalidTucop();
     return {currency,minimum,...(maximum===undefined?{}:{maximum})};
   }
   async account(currency:FiatCurrency="BRL"){
-    const [identity,profile]=await Promise.all([this.request("/consumer"),this.request("/ramp/parties/me")]);
+    const [identity,profile]=await Promise.all([this.request("/consumer"),this.request("/direct/parties/me")]);
     const consumer=tucopObject(identity.consumer),party=tucopObject(profile.party??profile),status=tucopObject(party.status);
     const apiKey=identity.api_key==null?null:tucopObject(identity.api_key);
     const expected=this.config.environment==="sandbox"?["sandbox","test"]:["production","live"];

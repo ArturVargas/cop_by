@@ -30,7 +30,7 @@ export class TucopRampProvider implements RampProvider {
     const [limits]=await Promise.all([this.options!.client.payLimits(request.currency),this.options!.client.account(request.currency)]),amountError=tucopAmountError(request.amount,request.currency,limits);
     if(amountError)throw new RampError(amountToUnits(request.amount,2)<amountToUnits(limits.minimum,2)?"TUCOP_AMOUNT_BELOW_MINIMUM":"TUCOP_PAY_LIMIT_EXCEEDED",amountError,422);
     const destination=await this.options!.destinations.requireConfirmed(context.customerId,request.destinationId,request.currency);
-    const body=await this.options!.client.request("/ramp/quotes",{body:{product:"pay",destination_id:destination.externalId,destination_amount:{amount:request.amount,asset:request.currency}},idempotencyKey:context.idempotencyKey});
+    const body=await this.options!.client.request("/direct/quotes",{body:{product:"pay",destination_id:destination.externalId,destination_amount:{amount:request.amount,asset:request.currency}},idempotencyKey:context.idempotencyKey});
     if(body.product!=="pay"||tucopId(body.destination_id,"dst")!==destination.externalId||money(body.destination_amount,request.currency,2)!==request.amount)return invalidTucop();
     const source=money(body.source_amount,"USDC",2),fees=this.fees(body),total=this.totals(source,fees),expiry=time(body.expires_at),now=this.options!.client.config.now?.()??Date.now();
     if(amountToUnits(source,7)<=0n||expiry<=now||expiry>now+180000||money(body.total_amount,"USDC")!==total)return invalidTucop();
@@ -61,21 +61,21 @@ export class TucopRampProvider implements RampProvider {
   async prepareFunding(input:QuoteRequest,quote:RampQuote,context:ProviderContext):Promise<RampQuote>{
     const request=this.request(input);const knownId=quote.providerPaymentId;
     if(!quote.providerPaymentId){if(!context.recovery)assertTucopStellarMinimum(request.currency,quote.sourceAmount,quote.fees);await this.options!.client.account(request.currency);await this.options!.destinations.requireConfirmed(context.customerId,request.destinationId,request.currency);const account=await (this.options!.loadAccount??checkStellarAccount)(request.network,request.sourceAddress);if(!account.trustsUsdc)throw new RampError("STELLAR_ACCOUNT_NOT_READY","La cuenta de devolución debe existir y tener trustline USDC.",422);if(!context.recovery&&amountToUnits(account.balance,7)<amountToUnits(quote.totalAmount??quote.sourceAmount,7))throw new RampError("INSUFFICIENT_USDC","El saldo USDC no cubre el pago y la comisión.",422);
-      const body=await this.options!.client.request("/ramp/payments",{body:{quote_id:quote.providerQuoteId,source_chain:"stellar",return_address:request.sourceAddress,return_memo:request.returnMemo},idempotencyKey:context.idempotencyKey});
+      const body=await this.options!.client.request("/direct/payments",{body:{quote_id:quote.providerQuoteId,source_chain:"stellar",return_address:request.sourceAddress,return_memo:request.returnMemo},idempotencyKey:context.idempotencyKey});
       const id=tucopId(body.id,"op");await context.rememberPayment?.(id);quote={...quote,providerPaymentId:id,providerActionId:id};
     }
-    let body=await this.options!.client.request(`/ramp/payments/${encodeURIComponent(quote.providerPaymentId!)}`);
+    let body=await this.options!.client.request(`/direct/payments/${encodeURIComponent(quote.providerPaymentId!)}`);
     if(knownId&&body.status==="creating") {
       if(!context.mayRetryCreation)throw new RampError("ACCEPTANCE_REVIEW_REQUIRED","La creación requiere revisión antes de reintentar fuera de la ventana segura.",409);
-      const resumed=await this.options!.client.request("/ramp/payments",{body:{quote_id:quote.providerQuoteId,source_chain:"stellar",return_address:request.sourceAddress,return_memo:request.returnMemo},idempotencyKey:context.idempotencyKey});
+      const resumed=await this.options!.client.request("/direct/payments",{body:{quote_id:quote.providerQuoteId,source_chain:"stellar",return_address:request.sourceAddress,return_memo:request.returnMemo},idempotencyKey:context.idempotencyKey});
       if(tucopId(resumed.id,"op")!==knownId)return invalidTucop();
-      body=await this.options!.client.request(`/ramp/payments/${encodeURIComponent(knownId)}`);
+      body=await this.options!.client.request(`/direct/payments/${encodeURIComponent(knownId)}`);
     }
     return this.payment(body,request,quote);
   }
   async getStatus(input:QuoteRequest,quote:RampQuote):Promise<ProviderObservation>{
     const request=this.request(input);if(!quote.providerPaymentId)throw new RampError("TUCOP_PAYMENT_NOT_CREATED","Acepta la cotización antes de consultar el pago.",409);
-    const body=await this.options!.client.request(`/ramp/payments/${encodeURIComponent(quote.providerPaymentId)}`),latest=this.payment(body,request,quote);
+    const body=await this.options!.client.request(`/direct/payments/${encodeURIComponent(quote.providerPaymentId)}`),latest=this.payment(body,request,quote);
     if(latest.providerPaymentId!==quote.providerPaymentId)return invalidTucop();const observedAt=time(body.updated_at),now=this.options!.client.config.now?.()??Date.now();if(observedAt>now+300000)return invalidTucop();
     return {state:latest.paymentState!,providerStatus:latest.providerStatus,observedAt,...(latest.consumerFeeWallet!==undefined?{consumerFeeWallet:latest.consumerFeeWallet}:{}),funding:latest.funding,sourceAmount:latest.sourceAmount,totalAmount:latest.totalAmount,fees:latest.fees,...(typeof body.error_code==="string"&&/^[a-z0-9_]{1,80}$/i.test(body.error_code)?{failureCode:body.error_code}:{})};
   }
