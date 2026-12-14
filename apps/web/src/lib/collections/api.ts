@@ -65,7 +65,7 @@ export async function handleCollectionRequest(request: Request, path: string[], 
       let escrowProbeEnabled=false,collectionPaymentsEnabled=false,collectionOperatorAddress:string|null=null;
       if(enabled) { try { probeConfig(env,url.origin); escrowProbeEnabled=true; } catch {} }
       if(enabled) { try { const c=collectionPaymentConfig(env,url.origin); collectionPaymentsEnabled=true;collectionOperatorAddress=c.operatorAccount; } catch {} }
-      return response({ enabled, network:network ?? null, fundingEnabled:false, escrowProbeEnabled,collectionPaymentsEnabled,collectionOperatorAddress, reason:!enabled ? "COLLECTIONS_DISABLED" : "FUNDING_NOT_QUALIFIED" });
+      return response({ enabled, ...(enabled&&env.COLLECTION_AUTO_MXN_TESTNET_ENABLED==="true"?{autoMxn:true}:{}), network:network ?? null, fundingEnabled:false, escrowProbeEnabled,collectionPaymentsEnabled,collectionOperatorAddress, reason:!enabled ? "COLLECTIONS_DISABLED" : "FUNDING_NOT_QUALIFIED" });
     }
     if (!enabled) fail("COLLECTIONS_DISABLED","Los cobros están disponibles solo en el piloto de testnet.",503);
     const invites=(env.COLLECTIONS_PILOT_WALLETS ?? "").split(",").map(value=>value.trim()).filter(Boolean);

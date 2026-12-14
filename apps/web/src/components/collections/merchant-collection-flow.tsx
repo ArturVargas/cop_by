@@ -26,6 +26,8 @@ export function MerchantCollectionFlow({wallet,network}:{wallet:RampSigningWalle
   const [access,setAccess]=useState<"loading"|"disabled"|"locked"|"ready"|"error">("loading");
   const [profile,setProfile]=useState<CollectionProfile|null>(null),[bank,setBank]=useState<CollectionBankView|null>(null),[orders,setOrders]=useState<CollectionOrderView[]>([]);
   const [name,setName]=useState(""),[mode,setMode]=useState<SettlementMode>("MXN"),[editing,setEditing]=useState(false);
+  const [autoMxn,setAutoMxn]=useState(false);
+  const fixedAmount=autoMxn&&profile?.defaultMode==="MXN";
   const [amount,setAmount]=useState(""),[concept,setConcept]=useState(""),[pending,setPending]=useState<CollectionIntent|null>(null);
   const [selected,setSelected]=useState<CollectionOrderView|null>(null),[qr,setQr]=useState<CollectionQrView|null>(null),[qrLoading,setQrLoading]=useState(false);
   const [busy,setBusy]=useState(""),[error,setError]=useState(""),[notice,setNotice]=useState(""),[now,setNow]=useState(Date.now),[attempt,setAttempt]=useState(0),[focus,setFocus]=useState(0);
@@ -51,7 +53,7 @@ export function MerchantCollectionFlow({wallet,network}:{wallet:RampSigningWalle
     const guard=()=>{signing();if(epoch.current!==lease||signer.current.address!==wallet.address)throw new CollectionClientError("ACCOUNT_CHANGED","La cuenta cambió. Abre Cobrar de nuevo.",409);};activeGuard.current=guard;
     setAccess("loading");
     void(async()=>{try{
-      const cap=await c.capability();guard();if(!cap.enabled||cap.network!==network){setAccess("disabled");return;}
+      const cap=await c.capability();guard();setAutoMxn(!!cap.autoMxn);if(!cap.enabled||cap.network!==network){setAccess("disabled");return;}
       if(await c.restore(wallet.address,network)){guard();await load(c,guard);}else{guard();setAccess("locked");}
     }catch(value){if(epoch.current===lease){setAccess("error");setError(errorText(value));}}})();
     return()=>{epoch.current++;c.dispose();client.current=null;lock.current=false;};
@@ -105,7 +107,7 @@ export function MerchantCollectionFlow({wallet,network}:{wallet:RampSigningWalle
   });};
   const orderSubmit=(event:FormEvent<HTMLFormElement>)=>{
     event.preventDefault();const input=event.currentTarget.elements.namedItem("mxnAmount") as HTMLInputElement;
-    const normalized=amount.trim().replace(",",".");
+    const normalized=fixedAmount?"1.00":amount.trim().replace(",",".");
     if(!/^\d{1,14}(?:\.\d{1,2})?$/.test(normalized)||!/[1-9]/.test(normalized)){input.setCustomValidity("Indica un monto mayor a cero, con hasta dos decimales.");input.reportValidity();return;}
     void perform("Guardando cobro…",async(c,guard)=>{
       if(profile?.defaultMode==="MXN"){const account=await c.refreshBank();guard();setBank(account);if(account.codiStatus!=="ACTIVE"||account.state!=="registered")throw new Error("La cuenta CoDi todavía no está activa. Actualiza su estado antes de cobrar.");}
@@ -172,7 +174,8 @@ export function MerchantCollectionFlow({wallet,network}:{wallet:RampSigningWalle
         <Button type="button" className={`mt-3 ${primary}`} disabled={!!busy} onClick={()=>{currentOrder.current=null;setSelected(null);setQr(null);setError("");setNotice("");setFocus(value=>value+1);}}>Volver a cobrar</Button>
       </section>:profile.defaultMode==="MXN"&&!bankActive?<p className="text-sm text-wallet-muted">Completa la conexión de tu cuenta CoDi para crear un cobro nuevo.</p>:<form className={surface} aria-labelledby={`${id}-order`} onSubmit={orderSubmit}>
         <h2 ref={heading} tabIndex={-1} id={`${id}-order`} className="text-xl font-bold">Cobrar en pesos</h2><p className="mt-2 text-sm leading-6 text-wallet-muted">Indica el precio en MXN.{profile.defaultMode==="MXN"?" Recibirás el importe completo en tu cuenta; los costos externos se mostrarán al pagador.":" La app cotiza el equivalente en USDC y muestra los costos al pagador."}</p>
-        <label htmlFor={`${id}-amount`} className="mt-5 block text-sm font-semibold">Monto en MXN</label><input id={`${id}-amount`} name="mxnAmount" required inputMode="decimal" maxLength={17} className={field} value={amount} onChange={event=>{event.target.setCustomValidity("");setAmount(event.target.value);}}/>
+        <label htmlFor={`${id}-amount`} className="mt-5 block text-sm font-semibold">Monto en MXN</label><input id={`${id}-amount`} name="mxnAmount" required inputMode="decimal" maxLength={17} className={field} readOnly={fixedAmount} value={fixedAmount?"1.00":amount} onChange={event=>{event.target.setCustomValidity("");setAmount(event.target.value);}}/>
+        {fixedAmount&&<p className="mt-2 text-sm text-wallet-muted">Demo CoDi · Monto fijo de $1 MXN. El pago bancario es real y los dólares son de prueba.</p>}
         <label htmlFor={`${id}-concept`} className="mt-4 block text-sm font-semibold">Concepto</label><input id={`${id}-concept`} name="concept" required pattern=".*\S.*" maxLength={profile.defaultMode==="MXN"?40:100} className={field} value={concept} onChange={event=>setConcept(event.target.value)}/>
         <p className="mt-3 text-sm text-wallet-muted">Vigencia: 15 minutos. Recibirás {profile.defaultMode==="MXN"?"MXN en tu cuenta":"USDC en tu wallet"}.</p>
         {storageIssue&&<p className="mt-3 text-sm text-wallet-negative">{storageIssue}</p>}

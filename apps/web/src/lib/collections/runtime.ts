@@ -23,7 +23,7 @@ export async function createCollectionRuntime(env: Record<string,string|undefine
   const codec = new RampCodec(env.RAMP_ENCRYPTION_KEY);
   const origin = new URL(env.RAMP_WEB_ORIGIN ?? env.NEXT_PUBLIC_CAVOS_REDIRECT_URI ?? "http://localhost:3000/").origin;
   const sessions = new WalletSessions(new D1ChallengeStore(database,codec),codec,{ origin, network: "testnet", appId: env.NEXT_PUBLIC_CAVOS_APP_ID, environment: env.NEXT_PUBLIC_CAVOS_ENVIRONMENT });
-  const repository=new D1CollectionRepository(database,codec), service=new CollectionService(repository,codec);
+  const repository=new D1CollectionRepository(database,codec), service=new CollectionService(repository,codec,Date.now,env.COLLECTION_AUTO_MXN_TESTNET_ENABLED==="true");
   const pey=new PeyClient({enabled:env.PEY_COLLECTIONS_ENABLED==="true",apiKey:env.PEY_API_KEY});
   const qr=new CollectionQrService(repository,service,codec,pey);
   const payments=new CollectionPaymentRepository(database,codec,repository);

@@ -284,3 +284,22 @@ test("a signed Pey payment updates the exact order once and never confirms the e
   assert.equal(scheduled,0);
  }finally{f.close();}
 });
+
+test("Testnet pilot fixes MXN to one peso, auto-quotes 2% and requires explicit acceptance of refreshed totals",async()=>{
+ const f=await fixture("MXN","1");
+ try{
+  Object.assign(f.payments.config,{autoMxn:true,settlementKey:Keypair.random()});
+  const setup=new CollectionService(f.orders,new RampCodec(Buffer.alloc(32,18).toString("base64")),Date.now,true);
+  await assert.rejects(setup.createOrder(f.merchant,"different-price",{mxnAmount:"1.01",concept:"Test",expiresInMinutes:15,merchantVersion:0}),{code:"DEMO_AMOUNT_REQUIRED"});
+  const p=await f.payments.request({address:f.payer,network:"testnet"},"qr");
+  assert.equal(p.quote?.operatorFeeBps,200);
+  assert.equal(p.quote?.principalUsdc,"0.05");assert.equal(p.quote?.bankFeeUsdc,"0.001");
+  assert.equal(p.quote?.operator,f.admin);assert.equal(p.acceptedAt,null);
+  await assert.rejects(f.payments.quote(f.admin,p.id,p.version,600),{code:"DEMO_QUOTE_LOCKED"});
+  f.advance(61000);
+  await assert.rejects(f.payments.accept(f.payer,p.id,p.version,p.quote!.id),{code:"QUOTE_EXPIRED"});
+  const refreshed=await f.payments.quote(f.payer,p.id,p.version,200);
+  assert.notEqual(refreshed.quote?.id,p.quote?.id);
+  assert.equal(refreshed.acceptedAt,null);
+ }finally{f.close();}
+});

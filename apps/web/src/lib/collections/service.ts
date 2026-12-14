@@ -16,7 +16,7 @@ function settings(input: { name: string; defaultMode: string }) {
   return { name: input.name.trim(), defaultMode: input.defaultMode as Merchant["defaultMode"] };
 }
 export class CollectionService {
-  constructor(readonly repository: D1CollectionRepository, private readonly codec: RampCodec, private readonly now = Date.now) {}
+  constructor(readonly repository: D1CollectionRepository, private readonly codec: RampCodec, private readonly now = Date.now, private readonly autoMxn = false) {}
   merchant(identity: CollectionIdentity) { return this.repository.merchant(collectionOwner(identity)); }
   async createMerchant(identity: CollectionIdentity, input: { name: string; defaultMode: string }) {
     const owner = collectionOwner(identity), values = settings(input);
@@ -48,6 +48,7 @@ export class CollectionService {
     const now = this.now();
     let destination: CollectionDestination={kind:"stellar",address:identity.address};
     if (merchant.defaultMode === "MXN") {
+      if (this.autoMxn && cents !== 100n) throw new RampError("DEMO_AMOUNT_REQUIRED", "En esta demo el cobro CoDi es de $1 MXN.",400);
       const bank=await this.repository.bank(owner);
       if (!bank || bank.state!=="registered" || bank.codiStatus!=="ACTIVE" || bank.checkedAt===null || bank.checkedAt<now-60_000 || bank.checkedAt>now+5000) throw new RampError("BANK_ACCOUNT_NOT_READY", "Actualiza y activa la cuenta del comercio en CoDi antes de cobrar en pesos.", 409);
       // Reserve one minute to issue a QR with Pey's minimum 360-second expiration.
