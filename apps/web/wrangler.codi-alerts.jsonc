@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "copby-codi-alerts-testnet",
+  "main": "workers/codi-alerts.mjs",
+  "compatibility_date": "2026-11-25",
+  "workers_dev": false,
+  "preview_urls": false,
+  "triggers": { "crons": ["* * * * *"] },
+  "observability": { "enabled": true },
+  "d1_databases": [{
+    "binding": "DB",
+    "database_name": "copby-codi-testnet",
+    "database_id": "75edda88-a04b-42c8-892a-37b90e8dd682",
+    "migrations_dir": "migrations/d1"
+  }]
+}

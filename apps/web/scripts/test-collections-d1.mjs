@@ -13,7 +13,7 @@ let proxy;
 try {
   proxy = await getPlatformProxy({ configPath, persist: false });
   const db = proxy.env.DB;
-  for (const name of ["0006_collections.sql","0007_collection_qr.sql","0008_escrow_probe.sql","0009_collection_payments.sql"]) for (const sql of readFileSync(join(root, "migrations/d1",name), "utf8").split("-- statement-breakpoint").filter(s => s.trim())) await db.prepare(sql).run();
+  for (const name of ["0006_collections.sql","0007_collection_qr.sql","0008_escrow_probe.sql","0009_collection_payments.sql","0010_codi_alerts.sql"]) for (const sql of readFileSync(join(root, "migrations/d1",name), "utf8").split("-- statement-breakpoint").filter(s => s.trim())) await db.prepare(sql).run();
   const out = join(directory, "contract.cjs");
   buildSync({ entryPoints: [join(root, "src/lib/collections/persistence.contract.ts")], outfile: out, bundle: true, platform: "node", format: "cjs", packages: "external", logLevel: "silent" });
   await require(out).collectionPersistenceContract(db);

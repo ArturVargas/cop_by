@@ -236,6 +236,8 @@ test("a signed Pey payment updates the exact order once and never confirms the e
   const stored=(await f.repo.read(p.id))!;
   const funded=await f.repo.save({...stored,run:{...stored.run,contractId:"CBZGKFKOXSO4NZSQUYOKXCQVX2GZ3V33LZUOSE22B2BLMURUQINWKD47",steps:[...stored.run.steps,{action:"deploy",state:"confirmed"},{action:"fund",state:"confirmed"}]}},stored.version);
   const qr=await f.payments.renewBankQr(f.admin,p.id,funded.version);
+  const due=()=>f.db.prepare("SELECT liquidation_due FROM collection_payments WHERE id=?1").bind(p.id).first();
+  assert.deepEqual({...await due()},{liquidation_due:1});
   const key=Buffer.alloc(32,27),secret="whsec_"+key.toString("base64");
   const event={type:"codi.qr.payment_received",codiQrId:"first-qr",bankAccountId:"01ARZ3NDEKTSV4RRFFQ69G5FAV",transactionId:"01ARZ3NDEKTSV4RRFFQ69G5FAW",amount:100,datePaid:Math.floor(Date.now()/1000),metadata:{clabe:"private bank data",externalMetadata:{orderId:f.order.id}}};
   let scheduled=0;
@@ -263,6 +265,7 @@ test("a signed Pey payment updates the exact order once and never confirms the e
   assert.equal(reported.version,qr.version+3);
   assert.equal((await f.orders.order(f.order.id))!.bankReceivedAt,reported.bankReceivedAt);
   assert.equal(reported.state,"settling");
+  assert.deepEqual({...await due()},{liquidation_due:0});
   assert.equal(reported.manualConfirmation,null);
   assert.equal(reported.canAct,false);
   assert.equal(JSON.stringify(reported).includes(event.transactionId),false);
