@@ -33,6 +33,7 @@
     "COLLECTIONS_ENABLED": "true",
     "COLLECTION_PAYMENTS_TESTNET_ENABLED": "true",
     "COLLECTION_AUTO_MXN_TESTNET_ENABLED": "true",
+    "COLLECTION_GUEST_DEMO": "true",
     "PEY_COLLECTIONS_ENABLED": "true"
   },
   "observability": {

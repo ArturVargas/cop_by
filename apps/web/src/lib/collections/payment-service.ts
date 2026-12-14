@@ -1,12 +1,11 @@
 import {Keypair,Networks,StrKey,Transaction,TransactionBuilder} from "@stellar/stellar-sdk";
 import {randomUUID} from "node:crypto";
-import {amountToUnits,unitsToAmount} from "../ramp/domain";
+import {unitsToAmount} from "../ramp/domain";
 import {RampError} from "../ramp/errors";
-import {grossCollection} from "./escrow-terms";
 import {isSettlementAction,probeConfig,probeAction,PROBE_ISSUER,testnetEscrowConfig,type ProbeConfig,type ProbeIntent,type ProbeRun} from "./escrow-probe";
 import {EscrowProbeService,liveIO,type ProbeIO} from "./escrow-probe-service";
 import {CollectionPaymentRepository,newPayment,paymentState} from "./payment-repository";
-import {parseMarketReference,previewCollection,type MarketReference} from "./pricing";
+import {parseMarketReference,collectionAmounts,type MarketReference} from "./pricing";
 import type {CollectionPayment,CollectionPaymentView} from "./payment-types";
 import type {CollectionIdentity} from "./types";
 import type {D1CollectionRepository} from "./repository";
@@ -102,8 +101,8 @@ export class CollectionPayments{
   if(p.acceptedAt!==null||p.run.steps.length||p.order.expiresAt<=this.now())fail("La cotización ya fue aceptada o el cobro venció.");
   if(!Number.isInteger(operatorFeeBps)||(p.order.mode==="MXN"?(operatorFeeBps<200||operatorFeeBps>600):operatorFeeBps!==0))fail("La comisión del operador debe estar entre 2 % y 6 %. Para recepción USDC debe ser cero.","INVALID_OPERATOR_FEE",400);
   await this.bank(p);
-  const rate=await this.rate(),preview=previewCollection({mxnAmount:unitsToAmount(BigInt(p.order.mxnCents),2),rate,feesUsdc:[]},this.now());
-  const principal=amountToUnits(preview.merchantUsdc,7),bankFee=principal*BigInt(operatorFeeBps)/10000n,charge=grossCollection(principal+bankFee);
+  const rate=await this.rate();
+  const {principal,bankFee,charge}=collectionAmounts(p.order.mxnCents,rate,operatorFeeBps,this.now());
   const quote={id:randomUUID(),rate,operatorFeeBps,principalUnits:String(principal),bankFeeUnits:String(bankFee),netUnits:String(charge.net),protocolFeeUnits:String(charge.fee),grossUnits:String(charge.gross),expiresAt:Math.min(rate.expiresAt,p.order.expiresAt),operator:this.operatorAccount(p),publishedAt:this.now()};
   return quote;
  }

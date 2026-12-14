@@ -1,3 +1,4 @@
+import {grossCollection} from "./escrow-terms";
 import {amountToUnits,unitsToAmount} from "../ramp/domain";
 
 export const MARKET_MAX_AGE_MS=120_000;
@@ -26,4 +27,11 @@ export function previewCollection(input:{mxnAmount:string;rate:MarketReference;f
  const feeUnits=input.feesUsdc.reduce((sum,value)=>sum+amountToUnits(value,7),0n),total=merchantUnits+feeUnits;
  if(total>MAX_UNITS)throw new Error("Collection total exceeds supported precision");
  return {kind:"reference_only",merchantMxn:unitsToAmount(centavos,2),merchantUsdc:unitsToAmount(merchantUnits,7),externalFeesUsdc:unitsToAmount(feeUnits,7),copbyFeeUsdc:"0",totalUsdc:unitsToAmount(total,7),expiresAt:rate.expiresAt,rate:{...rate}};
+}
+
+export function collectionAmounts(mxnCents:string,rate:MarketReference,operatorFeeBps:number,now:number){
+  const preview=previewCollection({mxnAmount:unitsToAmount(BigInt(mxnCents),2),rate,feesUsdc:[]},now);
+  const principal=amountToUnits(preview.merchantUsdc,7);
+  const bankFee=principal*BigInt(operatorFeeBps)/10000n;
+  return {principal,bankFee,charge:grossCollection(principal+bankFee)};
 }
