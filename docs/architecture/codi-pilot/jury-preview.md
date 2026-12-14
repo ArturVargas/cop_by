@@ -1,15 +1,13 @@
-# Acceso para el jurado de Pey
+# COP By · Prueba para el jurado de Pey
 
-[Portada y video](https://demo-copby-pey-jurado.elartur.workers.dev/) · [Acceso directo](https://demo-copby-pey-jurado.elartur.workers.dev/collections/demo)
+[Probar sin cuenta](https://codi.copby.money/collections/demo) · [Ver el cobro real de $50 MXN en video](https://demo-copby-pey-jurado.elartur.workers.dev/copby-pey-demo.mp4)
 
-## Instrucciones para la entrega
+Puedes probar el recorrido en una sola pantalla, sin registrarte, conectar una wallet ni abrir tu banco.
 
-1. Elige **Probar sin cuenta**. No necesitas correo, wallet, saldo ni app bancaria.
-2. Como comercio, elige un concepto y genera el QR de prueba de $1 MXN. Es un QR de COP By. Puedes escanearlo con la cámara de otro teléfono o pulsar **Continuar como cliente**.
-3. Revisa el total y las comisiones con la tasa de ejemplo. Pulsa **Simular depósito**.
-4. Pulsa **Simular aviso de Pey** para ver cómo cambia el estado del cobro. Pulsa **Simular confirmación y liberación** para ver el recibo de demostración.
-5. Abre **Ver cobro real de $50 MXN** y consulta el video de 1:40 para revisar la integración del piloto.
+1. Elige un concepto y pulsa **Generar QR de prueba**. El cobro simulado de $1 MXN dura 15 minutos.
+2. Pulsa **Continuar como cliente** o escanea el QR de COP By con la cámara de otro teléfono. Si usas dos dispositivos, deja abierta la primera pantalla para ver cómo cambia el cobro.
+3. Revisa el total y pulsa **Simular depósito**. El cobro queda pendiente de abono.
+4. Pulsa **Simular aviso de Pey**. COP By verifica la firma del evento de prueba y actualiza el cobro.
+5. Pulsa **Simular confirmación y liberación** para ver el comprobante.
 
-La prueba interactiva es una simulación sin dinero real. Usa el cálculo de comisiones del proyecto y verifica un evento de ejemplo firmado con una clave temporal. El enlace vence a los 15 minutos. Continúa en la misma pestaña del dispositivo elegido.
-
-El registro del 12 de diciembre corresponde a una operación independiente. El operador generó el QR bancario con la API de Pey y pagó $50 MXN reales desde su banco. El webhook de Pey actualizó el cobro. La liberación de USDC de prueba en Stellar Testnet ocurrió después de la confirmación manual.
+La prueba de $1 MXN no mueve dinero ni llama a Pey. En **Ver cobro real de $50 MXN** puedes consultar el registro del piloto del 12 de diciembre. En ese piloto, COP By generó el QR bancario CoDi mediante la API de Pey. El operador pagó desde su banco y el webhook firmado de Pey actualizó el cobro. Tras la confirmación manual se liberaron los USDC de prueba en Stellar Testnet.
