@@ -18,6 +18,10 @@ async function device(width){
   page.on("pageerror",e=>errors.push(e.message));
   page.on("request",req=>{
     const url=new URL(req.url());
+    // Cloudflare injects this static analytics script on the public CoDi domain.
+    // Keep checking every API call, including any requests made by the script.
+    if(origin==="https://codi.copby.money"&&req.resourceType()==="script"&&
+       url.origin==="https://static.cloudflareinsights.com"&&url.pathname.startsWith("/beacon.min.js/"))return;
     if(url.pathname.startsWith("/api/")||url.protocol==="https:"&&url.origin!==origin)calls.push(url.origin+url.pathname);
   });
   return page;
