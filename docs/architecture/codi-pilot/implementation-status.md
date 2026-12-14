@@ -1,5 +1,26 @@
 # CoDi backend implementation status
 
+## Piloto de un peso en Cloudflare · 14 de diciembre de 2026
+
+El piloto de [CoDi](https://codi.copby.money) sigue restringido a wallets invitadas. Los USDC son de Stellar Testnet. El pago CoDi desde el banco usa pesos reales. El tope de $1 MXN es por cobro, sin límite acumulado de liquidaciones manuales.
+
+1. En [Cobrar](https://codi.copby.money/collections/merchant), selecciona recepción en pesos y crea un cobro nuevo. Con `COLLECTION_AUTO_MXN_TESTNET_ENABLED=true` el servidor exige $1 MXN. Los cobros con recepción en USDC conservan su flujo anterior.
+2. En [Pagar](https://codi.copby.money/collections/pay), solicita la cotización. La comisión del operador es del 2 % sobre el equivalente en USDC. La comisión del contrato aparece por separado. Revisa el total y acéptalo. El agente crea la garantía y el pagador firma el depósito con Cavos.
+3. En [Operador](https://codi.copby.money/collections/operator), verifica el depósito confirmado, revisa si Pey o el banco ya registraron el pago y genera el QR bancario solo si corresponde. Paga una vez, comprueba el abono, adjunta el comprobante y confirma. Solo así queda habilitada la liberación por el agente.
+
+### Avisos privados
+
+Aplica la migración `0010_codi_alerts.sql` en D1 de CoDi antes de actualizar los Workers. El monitor `copby-codi-alerts-testnet` se ejecuta cada minuto sin ruta pública. Revisa depósitos confirmados de $1 MXN que aún requieren liquidación. Al registrar el abono de Pey o la confirmación del operador, la app desactiva el aviso pendiente en la misma escritura. El monitor reserva cada aviso antes del envío y guarda su entrega. Ante un error de red puede repetirse el mensaje. Verifica siempre la misma operación antes de pagar.
+
+Para activar Telegram, abre un chat privado con tu bot, envía `/start` y configura estos dos secretos desde `apps/web` en el Worker del monitor. Introduce los valores en los prompts privados de Wrangler.
+
+```sh
+node_modules/.bin/wrangler secret put CODI_TELEGRAM_BOT_TOKEN --config wrangler.codi-alerts.jsonc
+node_modules/.bin/wrangler secret put CODI_TELEGRAM_CHAT_ID --config wrangler.codi-alerts.jsonc
+```
+
+Usa el ID numérico positivo de tu chat privado. Sin ambos secretos el monitor consulta los pendientes y conserva su elegibilidad para una entrega posterior. Verifica la primera alerta antes de pausar el respaldo local. Nunca subas el archivo de entorno completo al monitor.
+
 ## Actualización: integración QR + escrow, 10 de diciembre de 2026
 
 Ya están conectados los cobros registrados con pagos por QR, cotización aceptada, escrow independiente por cobro, depósito de Cavos, operación con Freighter y comprobantes. Incluye recepción USDC y MXN con confirmación manual del operador antes de liberar. Solo está habilitado localmente en Testnet con comisión temporal; no se desplegó. La información anterior describe las etapas previas.
