@@ -92,6 +92,6 @@ export default function LandingPage() {
 
       <section className="landing-final" aria-labelledby="final-title"><div className="landing-container"><h2 id="final-title">Tus dólares digitales.<br/><em>Tu próximo movimiento.</em></h2><AppEntry className="landing-button" /><p>Recibe, envía y consulta tus movimientos desde la app.</p></div></section>
     </main>
-    <footer className="landing-footer"><div className="landing-container"><a href="#inicio" className="landing-wordmark" aria-label="COP By, volver al inicio">copby<span>.</span></a><p>Dólares digitales en Stellar.</p><nav aria-label="Enlaces del pie de página"><a href="#como-funciona">Cómo funciona</a><a href="#preguntas">Preguntas frecuentes</a><a href="/empezar">Cambiar de versión</a></nav><small>© {new Date().getFullYear()} COP By</small></div></footer>
+    <footer className="landing-footer"><div className="landing-container"><a href="#inicio" className="landing-wordmark" aria-label="COP By, volver al inicio">copby<span>.</span></a><p>Dólares y pesos digitales en tu wallet.</p><nav aria-label="Enlaces del pie de página"><a href="#como-funciona">Cómo funciona</a><a href="#preguntas">Preguntas frecuentes</a><a href="/empezar">Cambiar de versión</a></nav><small>© {new Date().getFullYear()} COP By</small></div></footer>
   </div>;
 }
