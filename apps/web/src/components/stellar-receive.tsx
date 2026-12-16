@@ -64,8 +64,11 @@ export function StellarReceivePanel({ address, copyStatus, onCopy }: {
   };
   return (
     <section className="rounded-[8px] border border-wallet-border bg-wallet-card p-4">
-      <h2 className="text-base font-semibold text-wallet-ink">Recibir USDC</h2>
-      <p className="mt-1 text-sm text-wallet-muted">Escanea el QR o comparte tu cuenta para recibir USDC en Stellar{CAVOS_NETWORK === "testnet" ? " Testnet" : ""}.</p>
+      <h2 className="text-base font-semibold text-wallet-ink">Recibe dólares digitales</h2>
+      <p className="mt-1 text-sm text-wallet-muted">Comparte tu código QR o la dirección de tu wallet para recibir dinero.</p>
+      <p className="mt-3 text-sm font-semibold text-wallet-ink">
+        {CAVOS_NETWORK === "testnet" ? "Usa solo USDC de prueba en Stellar Testnet." : "Envía únicamente USDC por la red Stellar. Si usas otra red o moneda, podrías perder tus fondos."}
+      </p>
       <div className="mt-4"><StellarAccountQr address={address} /></div>
       <p className="mt-3 text-center text-sm font-semibold text-wallet-ink">Stellar {CAVOS_NETWORK === "testnet" ? "Testnet · Fondos de prueba" : "Mainnet"}</p>
       <p className="mt-4 select-all break-all font-mono text-xs leading-5 text-wallet-ink">{address}</p>
@@ -78,7 +81,6 @@ export function StellarReceivePanel({ address, copyStatus, onCopy }: {
         {copyStatus === "ok" ? "Cuenta copiada" : copyStatus === "fail" ? "Reintentar copia" : "Copiar cuenta"}
       </Button>
       <p className="mt-2 min-h-5 text-sm text-wallet-muted" role="status" aria-live="polite">{feedback}</p>
-      <p className="mt-3 text-xs text-wallet-muted">{CAVOS_NETWORK === "testnet" ? "Usa solo USDC de prueba en Stellar Testnet." : "Envía únicamente USDC de la red Stellar a esta cuenta."}</p>
       <p className="mt-1 break-all font-mono text-xs text-wallet-muted" title={usdc.issuer}>{usdc.code}:{formatShortStellarGAddress(usdc.issuer)}</p>
     </section>
   );
