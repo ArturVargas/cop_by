@@ -56,7 +56,7 @@ export function ShareableReceipt({ data }: { data: ShareableReceiptData | Stella
   const amount = bank?formatTucopAmount(bank.fiatAmount,bank.currency).replace(/\s(?:COP|BRL|MXN)$/u,""):stellar
     ? formatUsdcAmount(data.amount)
     : formatPesoAmountFromString(data.receivedCopm);
-  const title = bank?bankPaymentTitle(bank.state):stellar ? (data.delivery === "claimable" ? "Saldo reclamable creado" : data.direction === "received" ? "USDC recibido" : "Envío completado") : data.title;
+  const title = bank?bankPaymentTitle(bank.state):stellar ? (data.delivery === "claimable" ? "Saldo reclamable creado" : data.direction === "received" ? "Dinero recibido" : "Envío completado") : data.title;
   const amountLabel = bank?(bank.state==="paid"?"Recibió el destinatario":"Monto del pago"):stellar ? (data.delivery === "claimable" ? "Monto reservado" : data.direction === "received" ? "Recibiste" : "Enviaste") : data.amountLabel;
   const destination = data.recipientAddress
     ? stellar ? data.recipientAddress : data.recipientAlias
@@ -94,14 +94,14 @@ export function ShareableReceipt({ data }: { data: ShareableReceiptData | Stella
           {amount} <span className="text-lg font-semibold">{bank?bank.currency:stellar ? "USDC" : "pesos"}</span>
         </p>
         <p className="mt-2 text-xs text-wallet-muted">
-          {stellar ? `Stellar ${data.network === "testnet" ? "Testnet · Fondos de prueba" : "Mainnet"}` : "Equivalente en COPm onchain"}
+          {stellar && bank ? (data.network === "testnet" ? "Dólares digitales · Fondos de prueba" : "Dólares digitales") : stellar ? `Stellar ${data.network === "testnet" ? "Testnet · Fondos de prueba" : "Mainnet"}` : "Equivalente en COPm onchain"}
         </p>
-        {stellar && data.delivery === "claimable" && <p className="mt-3 text-sm text-wallet-muted">La operación reservó estos fondos para su reclamación. Consulta su estado actual en Stellar Expert.</p>}
+        {stellar && data.delivery === "claimable" && <p className="mt-3 text-sm text-wallet-muted">La operación reservó estos fondos para su reclamación. Verifica la transacción para consultar su estado.</p>}
 
         {bank&&stellar&&<dl className="mt-5 space-y-3 border-t border-dashed border-wallet-border pt-4 text-sm [overflow-wrap:anywhere]">
-          <div className="flex justify-between gap-4 font-semibold text-wallet-ink"><dt>Pago</dt><dd className="text-right tabular-nums">{formatUsdcAmount(data.amount)} USDC</dd></div>
-          <div className="flex justify-between gap-4 text-xs text-wallet-muted"><dt>Comisión COP By</dt><dd className="text-right tabular-nums">{formatUsdcAmount(bank.commission)} USDC</dd></div>
-          <div className="flex justify-between gap-3 rounded-[8px] bg-[#f2edfb] px-3 py-3 font-bold text-wallet-purple"><dt>Total enviado</dt><dd className="text-right tabular-nums">{formatUsdcAmount(bank.total)} USDC</dd></div>
+          <div className="flex justify-between gap-4 font-semibold text-wallet-ink"><dt>Pago</dt><dd className="text-right tabular-nums">{formatUsdcAmount(data.amount)} USD</dd></div>
+          <div className="flex justify-between gap-4 text-xs text-wallet-muted"><dt>Comisión COP By</dt><dd className="text-right tabular-nums">{formatUsdcAmount(bank.commission)} USD</dd></div>
+          <div className="flex justify-between gap-3 rounded-[8px] bg-[#f2edfb] px-3 py-3 font-bold text-wallet-purple"><dt>Total enviado</dt><dd className="text-right tabular-nums">{formatUsdcAmount(bank.total)} USD</dd></div>
         </dl>}
         <div className="mt-5 space-y-3 rounded-[8px] bg-wallet-surface p-4 text-sm">
           {stellar && (
@@ -137,13 +137,13 @@ export function ShareableReceipt({ data }: { data: ShareableReceiptData | Stella
           )}
           {stellar && data.memo && (
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-wallet-muted">Memo</p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-wallet-muted">Referencia</p>
               <p className="mt-1 break-words text-sm text-wallet-ink">{data.memo}</p>
             </div>
           )}
           <div>
             <p className="text-xs font-semibold uppercase tracking-wide text-wallet-muted">
-              Transacción
+              {stellar ? "ID de la operación" : "Transacción"}
             </p>
             <p className="mt-1 break-all font-mono text-xs text-wallet-muted">
               {stellar ? data.txHash : formatAddressPreview(data.txHash)}
