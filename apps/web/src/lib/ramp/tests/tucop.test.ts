@@ -81,3 +81,14 @@ test("Stellar funding rejects a malformed or missing canonical fee wallet instea
   await assert.rejects(()=>f.provider.prepareFunding(f.request,quote,{...context,idempotencyKey:"payment:canonical-fee"}),(error:any)=>error.code==="TUCOP_INVALID_RESPONSE");
  }
 });
+
+test("rejects empty or unauthorized balances before contacting the quote provider",async()=>{
+ const f=await tucopFixture();
+ await f.confirm();
+ const {TucopRampProvider}=await import("../providers/tucop");
+ f.client.payLimits=async()=>assert.fail("must not contact provider");
+ for(const account of [{trustsUsdc:true,balance:"0.0000000"},{trustsUsdc:false,balance:"100"}]){
+  const provider=new TucopRampProvider({client:f.client,destinations:f.destinations,loadAccount:async()=>account});
+  await assert.rejects(()=>provider.createQuote(f.request,context),{code:account.trustsUsdc?"INSUFFICIENT_USDC":"STELLAR_ACCOUNT_NOT_READY"});
+ }
+});

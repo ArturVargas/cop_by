@@ -9,7 +9,7 @@ export type HomeTab = "recibir" | "enviar" | "gastar";
 const TABS: { id: HomeTab; label: string }[] = [
   { id: "recibir", label: "Recibir" },
   { id: "enviar", label: "Enviar" },
-  { id: "gastar", label: "Gastar" },
+  { id: "gastar", label: "Pagar" },
 ];
 
 export function homeTabPanelId(tab: HomeTab, baseId: string) {

@@ -2,7 +2,7 @@
 
 import { lazy, Suspense, useEffect, useId, useState } from "react";
 import Link from "next/link";
-import { Check, Copy, History, Eye, EyeOff, RefreshCw } from "lucide-react";
+import { History, Eye, EyeOff, RefreshCw } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -33,7 +33,6 @@ export function StellarHome() {
     configured,
     status,
     address,
-    usdc,
     usdcBalance,
     balanceError,
     trustlineReady,
@@ -106,11 +105,9 @@ export function StellarHome() {
   if (!configured) {
     return (
       <div className="mx-auto flex w-full max-w-md flex-col gap-4 px-4 py-8 sm:max-w-lg">
-        <h1 className="text-2xl font-bold text-wallet-ink">Falta configurar Cavos</h1>
+        <h1 className="text-2xl font-bold text-wallet-ink">La cuenta no está disponible</h1>
         <p className="text-sm text-wallet-muted">
-          Crea una app en el dashboard de Cavos, registra el origin local, y define
-          `NEXT_PUBLIC_CAVOS_APP_ID` (y opcional `NEXT_PUBLIC_CAVOS_NETWORK=testnet|mainnet`).
-        </p>
+          Intenta entrar de nuevo más tarde.</p>
       </div>
     );
   }
@@ -129,27 +126,27 @@ export function StellarHome() {
     return (
       <div className="cash-intro cash-login">
         <h1>Tu cuenta en<br/><em>dólares digitales.</em></h1>
-        <p>Entra con el mismo correo que usaste para crear tu cuenta.</p>
+        <p>Usa tu correo electrónico para crear tu cuenta o volver a entrar.</p>
         <img src="/landing/barrio-copby.webp" width="1983" height="793" alt="" />
         {authError && (
           <p
             className="rounded-[8px] border border-wallet-negative-border bg-wallet-negative-soft px-3 py-2 text-sm text-wallet-negative"
             role="alert"
           >
-            {authError}
+            No pudimos iniciar sesión. Vuelve a intentarlo.
           </p>
         )}
         <Button
           className="h-12 w-full rounded-[8px] bg-wallet-brand text-base font-semibold text-wallet-on-brand hover:bg-wallet-brand-hover"
           onClick={openModal}
         >
-          Entrar con correo o Apple
+          Continuar con correo o Apple
         </Button>
         <Button variant="outline" className="w-full min-h-12" onClick={() => void login("google").catch(() => undefined)}>
           Continuar con Google
         </Button>
-        <a href="https://copby.money/empezar">Cambiar de versión</a>
-        <small>USDC · Stellar {CAVOS_NETWORK}</small>
+        <a href="https://copby.money/empezar">Cambiar de cuenta</a>
+        {CAVOS_NETWORK === "testnet" && <small>Fondos de prueba</small>}
       </div>
     );
   }
@@ -173,13 +170,13 @@ export function StellarHome() {
           className="h-12 w-full rounded-[8px] bg-wallet-brand text-base font-semibold text-wallet-on-brand hover:bg-wallet-brand-hover"
           onClick={openModal}
         >
-          Entrar con correo o Apple
+          Continuar con correo o Apple
         </Button>
         <Button variant="outline" className="w-full min-h-12" onClick={() => void login("google").catch(() => undefined)}>
           Continuar con Google
         </Button>
-        <a href="https://copby.money/empezar">Cambiar de versión</a>
-        <small>USDC · Stellar {CAVOS_NETWORK}</small>
+        <a href="https://copby.money/empezar">Cambiar de cuenta</a>
+        {CAVOS_NETWORK === "testnet" && <small>Fondos de prueba</small>}
         {status === "needs-device-approval" && approveDeviceWithPasskey && (
           <Button
             variant="outline"
@@ -201,7 +198,7 @@ export function StellarHome() {
             {Array.from({length:32},(_,i)=><ellipse key={i} cx={179+i*1.4} cy={138-i*.6} rx={105} ry={46+i*1.6} transform={`rotate(${i*3-70} 179 138)`} stroke="currentColor" strokeWidth=".8"/>)}
           </svg>
           <div className="cash-line">
-            <h1>{balanceError ? "Último saldo confirmado" : "Dólares digitales"}</h1>
+            <h1>{balanceError ? "Último saldo confirmado" : "Saldo disponible"}</h1>
             <button type="button" aria-label={masked ? "Mostrar saldo" : "Ocultar saldo"} onClick={()=>setMasked(!masked)}>
               {masked ? <EyeOff size={18}/> : <Eye size={18}/>}
             </button>
@@ -210,24 +207,14 @@ export function StellarHome() {
             </button>
           </div>
           <p className={`cash-amount ${!masked && formatUsdc(usdcBalance).length > 9 ? "cash-precise" : ""}`} aria-live="polite">
-            <span>{masked ? "••••••" : formatUsdc(usdcBalance)}</span> <small>USDC</small>
+            <span>{masked ? "••••••" : usdcBalance === null ? "—" : "$ " + formatUsdc(usdcBalance)}</span> <small>USD</small>
           </p>
           <div className="cash-line cash-account">
-            <button type="button" disabled={!address} onClick={()=>void copyAddress()} aria-label="Copiar dirección de cuenta" title={address ?? undefined}>
-              {copyStatus==="ok" ? "Copiado" : copyStatus==="fail" ? "Reintentar" : address ? formatShortStellarGAddress(address) : "—"}
-              {copyStatus==="ok" ? <Check size={15}/> : <Copy size={15}/>}
-            </button>
-            <span>Stellar {CAVOS_NETWORK==="testnet" ? "Testnet · Prueba" : "Mainnet"}</span>
+            <span>Dólares digitales</span>
+            {CAVOS_NETWORK === "testnet" && <span>Fondos de prueba</span>}
           </div>
         </div>
         {balanceError && <p className="mt-3 text-sm text-wallet-negative" role="alert">{balanceError}{usdcBalance !== null ? " Mostramos el último saldo confirmado." : ""}</p>}
-        <p className="sr-only" role="status" aria-live="polite">
-          {copyStatus === "ok"
-            ? "Direccion copiada"
-            : copyStatus === "fail"
-              ? "No se pudo copiar la direccion"
-              : ""}
-        </p>
         {!trustlineReady && (
           <>
             <p className="mt-2 text-xs text-wallet-muted" role="status">
@@ -264,7 +251,7 @@ export function StellarHome() {
       </HomeTabPanel>
 
       <HomeTabPanel tab="gastar" active={tab} baseId={tabsBaseId}>
-        <Suspense fallback={<p className="text-sm text-wallet-muted" role="status">Cargando pagos bancarios…</p>}><StellarSpendPanel key={address} /></Suspense>
+        <Suspense fallback={<p className="text-sm text-wallet-muted" role="status">Cargando pagos bancarios…</p>}><StellarSpendPanel key={address} masked={masked} refreshing={refreshing} onReceive={()=>setTab("recibir")} /></Suspense>
       </HomeTabPanel>
     </div>
   );

@@ -30,7 +30,7 @@ function isRecoveryReloginError(message: string) {
 
 function humanizeWalletError(message: string) {
   if (isRecoveryReloginError(message)) return RECOVERY_RELOGIN_HINT;
-  return "No pudimos preparar la cuenta USDC. Reintenta o vuelve a entrar.";
+  return "No pudimos preparar tu cuenta. Reintenta o vuelve a entrar.";
 }
 
 function isBenignTrustlineError(message: string) {
@@ -125,7 +125,7 @@ function useStellarWalletState() {
 
   const ensureAccountAndTrustline = useCallback(async () => {
     if (!wallet) {
-      throw new Error("Cuenta Stellar no disponible");
+      throw new Error("Cuenta no disponible");
     }
     if (wallet.status === "needs-device-approval") {
       setNeedsRelogin(true);
@@ -172,7 +172,7 @@ function useStellarWalletState() {
     } catch (err) {
       if (currentAddress.current !== address) return;
       const raw =
-        err instanceof Error ? err.message : "No se pudo preparar la cuenta USDC";
+        err instanceof Error ? err.message : "No se pudo preparar tu cuenta";
       if (isRecoveryReloginError(raw)) {
         setNeedsRelogin(true);
         setBootstrapError(null);

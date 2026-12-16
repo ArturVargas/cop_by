@@ -96,7 +96,7 @@ export function SendUsdcPanel() {
       return "Ingresa un monto mayor a 0, con hasta 7 decimales.";
     }
     if (Number.isFinite(balanceNumber) && amountNumber > balanceNumber) {
-      return "Saldo USDC insuficiente.";
+      return "Te faltan dólares digitales para este envío.";
     }
     return null;
   })();
@@ -234,7 +234,7 @@ export function SendUsdcPanel() {
   if (!trustlineReady) {
     return (
       <p className="text-sm text-wallet-muted" role="status">
-        Preparando cuenta USDC…
+        Preparando tu cuenta…
       </p>
     );
   }
@@ -244,6 +244,7 @@ export function SendUsdcPanel() {
       <div className="flex flex-col gap-4" aria-busy={step === "sending"}>
         <div className="rounded-[8px] border border-wallet-border bg-wallet-card p-4">
           <p className="text-sm font-semibold text-wallet-muted">Revisa tu envío</p>
+          <p className="text-sm font-semibold">USDC · Red Stellar{CAVOS_NETWORK === "testnet" && " Testnet · Fondos de prueba"}</p>
           <p className="mt-2 break-words text-2xl font-bold tabular-nums text-wallet-ink">
             {formatUsdcAmount(plan.amount)} <span className="text-base text-wallet-muted">USDC</span>
           </p>
@@ -259,7 +260,7 @@ export function SendUsdcPanel() {
           ) : null}
           {normalizedMemo ? (
             <>
-              <p className="mt-3 text-xs font-semibold text-wallet-muted">Memo</p>
+              <p className="mt-3 text-xs font-semibold text-wallet-muted">Referencia o memo</p>
               <p className="mt-1 break-all font-mono text-xs text-wallet-ink">
                 {normalizedMemo}
               </p>
@@ -271,8 +272,8 @@ export function SendUsdcPanel() {
           </dl>
           <p className="mt-3 text-sm text-wallet-muted">
             {plan.delivery === "claimable"
-              ? "El destinatario aún no puede recibir USDC. Los fondos quedarán reservados: deberá reclamarlos y podría tener costos de activación. Esto todavía no es un depósito en su saldo."
-              : "El destinatario recibirá USDC en su cuenta. Cavos cubre el costo de red."}
+              ? "El destinatario aún no puede recibir USDC. El dinero quedará reservado hasta que lo reclame. Activar su cuenta podría tener un costo."
+              : "El destinatario recibirá USDC en su cuenta. El costo de red está cubierto."}
           </p>
         </div>
         {step === "sending" ? (
@@ -301,12 +302,15 @@ export function SendUsdcPanel() {
 
   return (
     <form className="flex flex-col gap-4" onSubmit={(event) => void onFormSubmit(event)} noValidate aria-busy={step === "preparing"}>
-      <h2 className="text-xl font-semibold tracking-tight">Enviar a otra wallet</h2>
+      <h2 className="text-xl font-semibold tracking-tight">Enviar dólares digitales</h2>
+      <p className="text-sm font-semibold text-wallet-ink">
+        {CAVOS_NETWORK === "testnet" ? "Solo USDC de prueba en Stellar Testnet." : "Envías USDC por la red Stellar. Confirma que la wallet de destino acepte USDC en esta red."}
+      </p>
       <fieldset disabled={step === "preparing"} className="flex min-w-0 flex-col gap-4">
       <div>
         <div className="flex items-center justify-between gap-2">
         <label htmlFor={amountId} className="text-sm font-semibold text-wallet-muted">
-          Monto USDC <span aria-hidden="true">*</span>
+          ¿Cuánto quieres enviar? (USDC) <span aria-hidden="true">*</span>
         </label>
         <button
           type="button"
@@ -350,7 +354,7 @@ export function SendUsdcPanel() {
 
       <div>
         <label htmlFor={destId} className="text-sm font-semibold text-wallet-muted">
-          Cuenta Stellar del destinatario <span aria-hidden="true">*</span>
+          Dirección de la wallet en Stellar <span aria-hidden="true">*</span>
         </label>
         <input
           id={destId}
@@ -394,7 +398,7 @@ export function SendUsdcPanel() {
 
       <div>
         <label htmlFor={memoId} className="text-sm font-semibold text-wallet-muted">
-          Memo (opcional)
+          Referencia o memo (opcional)
         </label>
         <input
           id={memoId}

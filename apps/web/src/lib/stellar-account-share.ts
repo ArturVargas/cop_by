@@ -5,7 +5,7 @@ export async function shareStellarAccount(address: string, network: CavosNetwork
     try {
       await navigator.share({
         title: "Recibir USDC · COP By",
-        text: `Mi cuenta COP By para recibir USDC en Stellar ${network === "testnet" ? "Testnet (solo fondos de prueba)" : "Mainnet"}:\n${address}`,
+        text: `Mi cuenta COP By para recibir únicamente USDC en Stellar ${network === "testnet" ? "Testnet (solo fondos de prueba)" : "Mainnet"}:\n${address}`,
       });
       return "shared";
     } catch (error) {

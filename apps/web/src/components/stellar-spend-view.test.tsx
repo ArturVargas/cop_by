@@ -6,9 +6,9 @@ import * as views from "./stellar-spend-view";
 const operation:any={id:"id",provider:"tucop",state:"processing",network:"testnet",quote:{sourceAmount:"5",destinationAmount:"25",destinationCurrency:"BRL",totalAmount:"5.025",fees:[{kind:"consumer",amount:"0.025",currency:"USDC",label:"COP By"}],expiresAt:new Date(Date.now()+120000).toISOString(),canFund:false}};
 test("spend review names exact debit and distinguishes pending settlement from paid",()=>{
  const View=(views as any).SpendOperationView;assert.equal(typeof View,"function","payment review view must exist");const actions={onAccept:()=>{},onSend:()=>{},onRefresh:()=>{},onNew:()=>{},busy:false,now:Date.now()};
- const pending=renderToStaticMarkup(<View operation={operation} {...actions}/>);assert.match(pending,/Pago en proceso/);assert.doesNotMatch(pending,/Pago completado/);assert.match(pending,/5\.025/);assert.match(pending,/0\.025/);
- const paid=renderToStaticMarkup(<View operation={{...operation,state:"paid"}} {...actions}/>);assert.match(paid,/Pago completado/);assert.doesNotMatch(paid,/Firmar y enviar/);
- const ready=renderToStaticMarkup(<View operation={{...operation,state:"awaiting_funding",quote:{...operation.quote,canFund:true}}} {...actions}/>);assert.match(ready,/Firmar y enviar 5\.025 USDC/);
+ const pending=renderToStaticMarkup(<View operation={operation} {...actions}/>);assert.match(pending,/Tu pago va en camino/);assert.doesNotMatch(pending,/Pago completado/);assert.match(pending,/5,025/);assert.match(pending,/0,025/);
+ const paid=renderToStaticMarkup(<View operation={{...operation,state:"paid"}} {...actions}/>);assert.match(paid,/Pago completado/);assert.doesNotMatch(paid,/Confirmar pago de/);
+ const ready=renderToStaticMarkup(<View operation={{...operation,state:"awaiting_funding",quote:{...operation.quote,canFund:true}}} {...actions}/>);assert.match(ready,/Confirmar pago de 5,025 USD/);
 });
 
 test("an unresolved saved payment blocks a new form, and holder confirmation displays document last four",()=>{
@@ -17,7 +17,7 @@ test("an unresolved saved payment blocks a new form, and holder confirmation dis
 });
 test("a signed send awaiting its report does not claim reported status or invite another signature",()=>{
  const View=(views as any).SpendOperationView;const html=renderToStaticMarkup(<View operation={{...operation,state:"awaiting_funding",quote:{...operation.quote,canFund:true}}} submissionPending={true} busy={false} now={Date.now()} onAccept={()=>{}} onSend={()=>{}} onRefresh={()=>{}} onNew={()=>{}}/>);
- assert.match(html,/Envío pendiente de registrar/);assert.doesNotMatch(html,/Firmar y enviar/);assert.doesNotMatch(html,/Envío de USDC reportado/);
+ assert.match(html,/Envío pendiente de registrar/);assert.doesNotMatch(html,/Confirmar pago de/);assert.doesNotMatch(html,/Tu pago va en camino/);
 });
 
 test("canonical failure and expiry override a pending local report notice",()=>{
@@ -50,4 +50,13 @@ test("saved recipients show only the selected payment method and an explicit new
   assert.match(html,/Nuevo destinatario/);assert.match(html,/aria-pressed="true"/);assert.doesNotMatch(html,/<details|<summary|documentNumber/);
  }
  const empty=renderToStaticMarkup(<List recipients={[]} currency="MXN" busy={false} onChoose={()=>{}} onNew={()=>{}}/>);assert.match(empty,/SPEI/);assert.match(empty,/Nuevo destinatario/);
+});
+
+test("insufficient funds block approval and sending, keeping status and editing accessible",()=>{
+ for(const state of ["quoted","awaiting_funding"] as const){
+  const html=renderToStaticMarkup(<views.SpendOperationView operation={{...operation,state,quote:{...operation.quote,canFund:true}}} balanceBlocked busy={false} now={Date.now()} onAccept={()=>{}} onSend={()=>{}} onRefresh={()=>{}} onNew={()=>{}}/>);
+  assert.match(html,/<button[^>]*disabled[^>]*>[^<]+<\/button>/);
+  assert.match(html,/Modificar monto/);
+  assert.match(html,/Consultar estado/);
+ }
 });

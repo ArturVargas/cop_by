@@ -39,7 +39,7 @@ export function CavosAccountControls() {
   if (!configured) {
     return (
       <span className="inline-flex h-11 items-center rounded-full border border-wallet-warning bg-wallet-warning-soft px-3 text-xs font-semibold text-wallet-ink">
-        Configura Cavos
+        Cuenta no disponible
       </span>
     );
   }
@@ -70,7 +70,7 @@ export function CavosAccountControls() {
       {menuOpen && (
         <div id={menuId} className="absolute right-0 top-12 z-50 w-52 rounded-[8px] border border-wallet-border bg-wallet-card p-1 shadow-sm">
           <a href="https://copby.money/empezar" className="flex min-h-11 items-center gap-2 rounded-md px-3 text-sm hover:bg-wallet-surface">
-            <ArrowLeftRight size={16} aria-hidden="true"/> Cambiar de versión
+            <ArrowLeftRight size={16} aria-hidden="true"/> Cambiar de cuenta
           </a>
           <button
             type="button"
