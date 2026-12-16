@@ -1,3 +1,5 @@
+import { formatUsdcAmount } from "@/lib/format-usdc";
+import { formatTucopAmount } from "@/lib/tucop-pay-limits";
 import { Check } from "lucide-react";
 import type { BankRecipient } from "@/lib/bank-payment-history";
 import { Button } from "./ui/button";
@@ -26,10 +28,10 @@ export function SpendOperationView({operation:op,busy,now,onAccept,onSend,onRefr
   </div>
   {q&&<dl className="divide-y divide-wallet-border text-sm">
    {q.recipientName&&<div className="flex justify-between gap-4 py-3"><dt className="text-wallet-muted">Destinatario</dt><dd className="break-words text-right font-semibold text-wallet-ink">{q.recipientName}</dd></div>}
-   <div className="flex justify-between gap-4 py-3"><dt className="text-wallet-muted">{op.state==="paid"?"Recibió":"Recibirá"}</dt><dd className="text-right font-semibold tabular-nums text-wallet-ink">{q.destinationAmount} {q.destinationCurrency}</dd></div>
-   <div className="flex justify-between gap-4 py-3"><dt className="text-wallet-muted">Importe del pago</dt><dd className="text-right tabular-nums text-wallet-ink">{q.sourceAmount} USD</dd></div>
-   {q.fees.filter(f=>f.kind==="consumer").map(f=><div key={f.kind} className="flex justify-between gap-4 py-3"><dt className="text-wallet-muted">Comisión COP By</dt><dd className="text-right tabular-nums text-wallet-ink">{f.amount} USD</dd></div>)}
-   <div className="flex justify-between gap-4 py-3 text-base font-bold text-wallet-ink"><dt>{op.state==="paid"?"Total descontado":"Total a pagar"}</dt><dd className="text-right tabular-nums">{q.totalAmount} USD</dd></div>
+   <div className="flex justify-between gap-4 py-3"><dt className="text-wallet-muted">{op.state==="paid"?"Recibió":"Recibirá"}</dt><dd className="text-right font-semibold tabular-nums text-wallet-ink">{formatTucopAmount(q.destinationAmount,q.destinationCurrency)}</dd></div>
+   <div className="flex justify-between gap-4 py-3"><dt className="text-wallet-muted">Importe del pago</dt><dd className="text-right tabular-nums text-wallet-ink">{formatUsdcAmount(q.sourceAmount)} USD</dd></div>
+   {q.fees.filter(f=>f.kind==="consumer").map(f=><div key={f.kind} className="flex justify-between gap-4 py-3"><dt className="text-wallet-muted">Comisión COP By</dt><dd className="text-right tabular-nums text-wallet-ink">{formatUsdcAmount(f.amount)} USD</dd></div>)}
+   <div className="flex justify-between gap-4 py-3 text-base font-bold text-wallet-ink"><dt>{op.state==="paid"?"Total descontado":"Total a pagar"}</dt><dd className="text-right tabular-nums">{formatUsdcAmount(q.totalAmount)} USD</dd></div>
   </dl>}
   {q?.settlementTime&&!terminal&&<p className="text-sm text-wallet-muted">Tiempo estimado después de confirmar: {q.settlementTime.minMinutes}–{q.settlementTime.maxMinutes} min.</p>}
   {q?.funding?.kind==="stellar_payment"&&<details className="text-sm text-wallet-muted"><summary className="min-h-12 cursor-pointer py-3 font-semibold text-wallet-ink">Detalles de la operación</summary><dl className="space-y-2 break-all"><dt>Cuenta</dt><dd className="font-mono text-xs">{q.funding.memolessDestination??q.funding.destination}</dd><dt>Referencia</dt><dd className="font-mono">{q.funding.memo}</dd></dl></details>}
@@ -37,7 +39,7 @@ export function SpendOperationView({operation:op,busy,now,onAccept,onSend,onRefr
   {attempt&&!canRetry&&op.state==="awaiting_funding"&&<p className="text-sm text-wallet-negative" role="status">El envío preparado ya no puede firmarse. Consulta el estado y contacta a soporte si sigue pendiente.</p>}
   <div className="space-y-3">
    {op.state==="quoted"&&!expired&&<Button type="button" disabled={busy||balanceBlocked} onClick={onAccept} className="h-12 w-full">{busy?"Preparando pago…":"Preparar pago"}</Button>}
-   {!submissionPending&&op.state==="awaiting_funding"&&(q?.canFund||canRetry)&&<Button type="button" disabled={busy||balanceBlocked} onClick={onSend} className="h-12 w-full">{busy?"Confirmando envío…":canRetry?"Reintentar el mismo envío":`Confirmar pago de ${q?.totalAmount} USD`}</Button>}
+   {!submissionPending&&op.state==="awaiting_funding"&&q&&(q.canFund||canRetry)&&<Button type="button" disabled={busy||balanceBlocked} onClick={onSend} className="h-12 w-full">{busy?"Confirmando envío…":canRetry?"Reintentar el mismo envío":`Confirmar pago de ${formatUsdcAmount(q.totalAmount)} USD`}</Button>}
    {op.state==="needs_attention"&&q&&!attempt&&<Button type="button" disabled={busy||balanceBlocked} onClick={onAccept} className="h-12 w-full">Recuperar el mismo pago</Button>}
    {!terminal&&<Button type="button" variant="outline" disabled={busy} onClick={onRefresh} className="h-12 w-full">Consultar estado</Button>}
    {!terminal&&!attempt&&!submissionPending&&["quoted","awaiting_funding"].includes(op.state)&&<Button type="button" variant="outline" disabled={busy} onClick={onNew} className="h-12 w-full">{balanceBlocked?"Modificar monto":"Descartar borrador"}</Button>}

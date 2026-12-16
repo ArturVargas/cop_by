@@ -6,9 +6,9 @@ import * as views from "./stellar-spend-view";
 const operation:any={id:"id",provider:"tucop",state:"processing",network:"testnet",quote:{sourceAmount:"5",destinationAmount:"25",destinationCurrency:"BRL",totalAmount:"5.025",fees:[{kind:"consumer",amount:"0.025",currency:"USDC",label:"COP By"}],expiresAt:new Date(Date.now()+120000).toISOString(),canFund:false}};
 test("spend review names exact debit and distinguishes pending settlement from paid",()=>{
  const View=(views as any).SpendOperationView;assert.equal(typeof View,"function","payment review view must exist");const actions={onAccept:()=>{},onSend:()=>{},onRefresh:()=>{},onNew:()=>{},busy:false,now:Date.now()};
- const pending=renderToStaticMarkup(<View operation={operation} {...actions}/>);assert.match(pending,/Tu pago va en camino/);assert.doesNotMatch(pending,/Pago completado/);assert.match(pending,/5\.025/);assert.match(pending,/0\.025/);
+ const pending=renderToStaticMarkup(<View operation={operation} {...actions}/>);assert.match(pending,/Tu pago va en camino/);assert.doesNotMatch(pending,/Pago completado/);assert.match(pending,/5,025/);assert.match(pending,/0,025/);
  const paid=renderToStaticMarkup(<View operation={{...operation,state:"paid"}} {...actions}/>);assert.match(paid,/Pago completado/);assert.doesNotMatch(paid,/Confirmar pago de/);
- const ready=renderToStaticMarkup(<View operation={{...operation,state:"awaiting_funding",quote:{...operation.quote,canFund:true}}} {...actions}/>);assert.match(ready,/Confirmar pago de 5\.025 USD/);
+ const ready=renderToStaticMarkup(<View operation={{...operation,state:"awaiting_funding",quote:{...operation.quote,canFund:true}}} {...actions}/>);assert.match(ready,/Confirmar pago de 5,025 USD/);
 });
 
 test("an unresolved saved payment blocks a new form, and holder confirmation displays document last four",()=>{

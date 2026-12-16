@@ -133,7 +133,7 @@ export function StellarHome() {
             className="rounded-[8px] border border-wallet-negative-border bg-wallet-negative-soft px-3 py-2 text-sm text-wallet-negative"
             role="alert"
           >
-            {authError}
+            No pudimos iniciar sesión. Vuelve a intentarlo.
           </p>
         )}
         <Button
