@@ -15,7 +15,7 @@ try{
   page.on("pageerror",error=>errors.push(error.message));page.on("request",request=>requests.push(request.url()));page.on("response",response=>{if(response.status()>=400)failed.push({url:response.url(),status:response.status()});});
   const response=await page.goto(url,{waitUntil:"networkidle",timeout:60000});assert.equal(response.status(),200);
   await page.getByRole("heading",{level:1}).waitFor();await page.evaluate(()=>document.fonts.ready);
-  assert.match(await page.getByRole("heading",{level:1}).innerText(),/dólares digitales/);
+  assert.match(await page.getByRole("heading",{level:1}).innerText(),/dólares y pesos digitales/i);
   if(new URL(url).pathname==="/landing") assert.equal(await page.locator('meta[name="robots"]').getAttribute("content"),"noindex, nofollow");
   const appLinks=page.getByRole("link",{name:"Ir a la app",exact:true});
   assert.equal(await appLinks.count(),2);
@@ -30,8 +30,21 @@ try{
   await page.getByRole("button",{name:"Revisar",exact:true}).click();await receipt.getByText("Todo claro antes de pagar",{exact:true}).waitFor();await receipt.getByText("Total a enviar",{exact:true}).waitFor();
   assert.equal(await page.getByRole("button",{name:"Revisar",exact:true}).getAttribute("aria-pressed"),"true");
   await page.getByRole("button",{name:"En camino",exact:true}).click();await receipt.getByText("Entrega bancaria en proceso",{exact:true}).waitFor();assert.equal(await receipt.getByText("Pago completado",{exact:true}).count(),0);
-  await page.getByRole("button",{name:"Comprobante",exact:true}).click();await receipt.getByText("Pago completado",{exact:true}).waitFor();await receipt.getByText("5.05 USDC",{exact:true}).waitFor();assert.match(await receipt.innerText(),/no representa una operación real/);
-  checked.push("demo stages distinguish review, Stellar send and bank completion; illustrative costs remain labeled");
+  await page.getByRole("button",{name:"Comprobante",exact:true}).click();await receipt.getByText("Pago completado",{exact:true}).waitFor();await receipt.getByText("5.05 USD",{exact:true}).waitFor();assert.match(await receipt.innerText(),/no representa una operación real/);
+  assert.doesNotMatch(await page.locator(".copby-landing").textContent(),/Stellar|Celo/i);
+  await page.getByRole("button",{name:"Desde pesos"}).click();
+  await receipt.getByText("Colombia · llave Bre-B").waitFor();
+  await receipt.getByText("20.200 COP").waitFor();
+  await page.getByRole("button",{name:"En camino",exact:true}).click();
+  await receipt.getByText("Pago enviado",{exact:true}).waitFor();
+  await page.getByRole("button",{name:"Revisar",exact:true}).click();
+  await receipt.getByText("200 COP",{exact:true}).waitFor();
+  await page.getByRole("button",{name:"Desde dólares"}).click();
+  await receipt.getByText("México · transferencia SPEI").waitFor();
+  await receipt.getByText("5.05 USD").waitFor();
+  assert.equal(await appLinks.first().getAttribute("href"),"/empezar");
+  await page.getByRole("button",{name:"Comprobante",exact:true}).click();
+  checked.push("Both examples keep the current phase and leave the account choice unchanged");
   assert.deepEqual((await page.locator(".landing-faq summary").allTextContents()).slice(0,2),["¿Qué son los dólares digitales?","¿Qué son los pesos digitales?"]);
   for(const summary of await page.locator(".landing-faq summary").all()){
     await summary.press("Enter");assert.equal(await summary.evaluate(el=>el.parentElement.open),true);
@@ -41,7 +54,7 @@ try{
   const links=await page.locator('a[href^="#"]').evaluateAll(elements=>elements.map(el=>el.getAttribute("href")));
   for(const href of links)assert.ok(await page.locator(href).count(),`Missing anchor ${href}`);
   checked.push("all internal navigation anchors resolve");
-  await page.getByRole("link",{name:"Explorar el ejemplo",exact:true}).click();
+  await page.getByRole("link",{name:"Explorar los ejemplos",exact:true}).click();
   assert.equal(await page.evaluate(()=>document.querySelector(".landing-demo-tabs").getBoundingClientRect().top>=document.querySelector(".landing-header").getBoundingClientRect().bottom),true,"Demo controls are hidden behind the sticky header");
   if(captures){await mkdir(captures,{recursive:true});await page.screenshot({path:join(captures,"anchor-desktop.png"),animations:"disabled"});}
   checked.push("demo anchor leaves its stage controls visible below the sticky header");
@@ -55,7 +68,7 @@ try{
     const cta=page.getByRole("link",{name:"Ir a la app",exact:true}).first();assert.ok(await cta.isVisible());assert.ok(await cta.evaluate(el=>el.getBoundingClientRect().height)>=44);
     if(captures){await page.screenshot({path:join(captures,name+".png"),fullPage:true,animations:"disabled"});await page.screenshot({path:join(captures,name+"-hero.png"),animations:"disabled"});}
     if(name==="mobile"){
-      await page.getByRole("link",{name:"Explorar el ejemplo",exact:true}).click();
+      await page.getByRole("link",{name:"Explorar los ejemplos",exact:true}).click();
       assert.equal(await page.evaluate(()=>document.querySelector(".landing-demo-tabs").getBoundingClientRect().top>=document.querySelector(".landing-header").getBoundingClientRect().bottom),true,"Mobile demo controls are hidden behind the header");
       if(captures)await page.screenshot({path:join(captures,"anchor-mobile.png"),animations:"disabled"});
     }

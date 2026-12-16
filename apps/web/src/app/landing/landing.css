@@ -42,7 +42,7 @@
 .landing-button-small { min-height: 48px; padding: 10px 17px; gap: 16px; font-size: 14px; }
 .landing-hero { padding-top: 72px; }
 .landing-hero-grid { display: grid; grid-template-columns: 1.35fr 1fr; align-items: center; gap: 84px; }
-.landing-hero h1 { font-size: clamp(3rem, 1.2rem + 4.3vw, 4.5rem); line-height: 1.02; max-width: 18ch; }
+.landing-hero h1 { text-wrap: balance; font-size: clamp(3rem, 1.2rem + 4.3vw, 4.5rem); line-height: 1.02; max-width: 18ch; }
 .landing-hero h1 em { color: var(--landing-green-dark); }
 .landing-hero h1 > span { display: block; }
 .landing-lead { margin-top: 26px !important; max-width: 46ch; color: var(--landing-muted); font-size: 17px; line-height: 1.7; }
@@ -53,6 +53,9 @@
 .landing-illustration img { display: block; width: 100%; height: auto; aspect-ratio: 1983 / 793; border-radius: 14px; }
 .landing-illustration figcaption { margin-top: 15px; text-align: center; font-family: var(--landing-serif); font-style: italic; font-size: 20px; color: var(--landing-muted); }
 .landing-demo { max-width: 405px; justify-self: end; width: 100%; }
+.landing-examples { display: grid; grid-template-columns: 1fr 1fr; background: #e2e9df; padding: 4px; border-radius: 12px; margin-bottom: 8px; }
+.landing-examples button { border-radius: 9px; font-size: 13px; font-weight: 600; color: var(--landing-green-dark); min-height: 44px; }
+.landing-examples button[aria-pressed="true"] { background: var(--landing-green-dark); color: white; }
 .landing-demo-tabs { display: flex; gap: 3px; justify-content: space-between; border-bottom: 1px solid var(--landing-line); margin-bottom: 18px; }
 .landing-demo-tabs button { min-height: 48px; padding: 8px 10px; border-bottom: 2px solid transparent; font-size: 12px; font-weight: 500; color: var(--landing-muted); }
 .landing-demo-tabs button[aria-pressed="true"] { color: var(--landing-purple); border-bottom-color: var(--landing-purple); }
@@ -157,7 +160,7 @@
   .landing-hero-detail { font-size: 10px; margin-top: 15px !important; }
   .landing-demo { max-width: 405px; justify-self: center; }
   .landing-demo-tabs { margin-bottom: 13px; }
-  .landing-demo-tabs button { font-size: 12px; }
+  .landing-demo-tabs button { font-size: 12px; padding-inline: 5px; }
   .landing-illustration { width: 100%; margin-top: 32px !important; }
   .landing-illustration img { border-radius: 0; }
   .landing-illustration figcaption { padding-inline: 20px; font-size: 17px; margin-top: 12px; }
