@@ -84,7 +84,6 @@ test("USDC inputs remove zero padding while preserving spendable precision", () 
   assert.equal(format("0.0000001"), "0.0000001");
 });
 
-
 test("a bank receipt gives the fiat payout priority and retains an exact secondary commission",()=>{
  const bank={state:"paid",currency:"COP",fiatAmount:"4000",commission:"0.012",total:"1.212",recipientName:"María Pérez",keyMasked:"***1234"};
  const html=renderToStaticMarkup(<ShareableReceipt data={{...receipt,amount:"1.20",bankPayment:bank} as any}/>);
