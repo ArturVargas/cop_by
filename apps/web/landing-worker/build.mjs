@@ -21,7 +21,7 @@ try {
   write("src/app/layout.tsx",`import {Inter} from "next/font/google";
 import "./base.css";
 const inter=Inter({subsets:["latin"]});
-export const metadata={title:"COP By · Dólares digitales, pagos de todos los días",description:"Recibe dólares digitales y paga en moneda local en Colombia, México y Brasil con COP By."};
+export const metadata={title:"COP By | Dólares y pesos digitales en tu wallet",description:"Recibe, envía y paga con dólares y pesos digitales. Haz pagos a cuentas bancarias en Colombia, México y Brasil desde COP By."};
 export default function Layout({children}:{children:React.ReactNode}){
  return <html lang="es"><body className={inter.className}>{children}</body></html>
 }`);

@@ -11,18 +11,20 @@ const editorial=Newsreader({subsets:["latin"],style:["normal","italic"],variable
 
 
 export const metadata:Metadata={
-  title:"COP By · Dólares digitales, pagos de todos los días",
-  description:"Recibe y envía dólares digitales con COP By. Revisa el monto local, las comisiones y el estado de tus pagos desde una wallet en Stellar.",
+  title:"COP By | Dólares y pesos digitales en tu wallet",
+  description:"Recibe, envía y paga con dólares y pesos digitales. Haz pagos a cuentas bancarias en Colombia, México y Brasil desde COP By.",
   robots:{index:false,follow:false},
 };
 
 const questions=[
-  {question:"¿Qué son los dólares digitales?",answer:"COP By utiliza USDC en Stellar. USDC es un activo digital emitido por Circle y diseñado para mantener un valor equivalente a un dólar estadounidense. No es efectivo ni un depósito en una cuenta bancaria; está sujeto a los riesgos del activo, su emisor y la red."},
-  {question:"¿Qué son los pesos digitales?",answer:"Son una forma de tener y usar pesos colombianos desde tu celular. En COP By usamos COPm, un activo digital diseñado para mantener el valor de un peso colombiano. Puedes recibir pesos digitales y usarlos para pagar a una llave Bre-B."},
-  {question:"¿Necesito otra wallet o una extensión?",answer:"No. Puedes abrir tu cuenta en COP By con tu correo electrónico, Google o Apple y recibir o enviar dólares digitales desde la app, sin instalar una extensión."},
-  {question:"¿Cuánto cuesta hacer un pago?",answer:"Cada operación muestra su cotización, las comisiones aplicables y el total antes de confirmar. Los costos y mínimos dependen de la ruta. El ejemplo de esta página es una demostración, no una cotización vigente."},
-  {question:"¿La otra persona necesita tener COP By?",answer:"No. La otra persona puede recibir pesos colombianos, pesos mexicanos o reales brasileños en su cuenta bancaria, sin tener COP By. Si prefiere recibir dólares digitales, puede abrir una cuenta en COP By de forma sencilla con su correo electrónico."},
-  {question:"¿Cuánto tarda en llegar el pago?",answer:"COP By te muestra cómo avanza tu pago hasta su resultado. En promedio, el movimiento se refleja en la cuenta bancaria del destinatario en unos 15 minutos. El tiempo puede variar según el banco y la ruta."},
+  {question:"¿Qué son los dólares digitales?",answer:"Son activos digitales diseñados para mantener el valor de un dólar estadounidense. Puedes recibirlos, enviarlos y usarlos para pagar desde COP By."},
+  {question:"¿Qué son los pesos digitales?",answer:"Son activos digitales diseñados para mantener el valor de un peso colombiano. Puedes recibirlos y pagar a llaves Bre-B en Colombia."},
+  {question:"¿Puedo tener dólares y pesos digitales?",answer:"Sí. Cada cuenta tiene su propio saldo. Puedes elegir otra desde «Cambiar de cuenta» en la portada. Cambiar de cuenta no convierte ni transfiere tu dinero."},
+  {question:"¿Cómo empiezo?",answer:"Pulsa «Ir a la app» y elige tu cuenta. Para usar dólares digitales, entra con tu correo electrónico. Para usar pesos colombianos digitales, abre COP By desde MiniPay."},
+  {question:"¿Cuánto cuesta hacer un pago?",answer:"Antes de confirmar verás las comisiones, el total y la tasa de cambio cuando corresponda. Los montos de los ejemplos son ilustrativos."},
+  {question:"¿La otra persona necesita tener COP By?",answer:"No. Puede recibir pesos colombianos, pesos mexicanos o reales brasileños en su cuenta bancaria. Si prefiere recibir dólares o pesos digitales, también puede usar COP By."},
+  {question:"¿Cuánto tarda en llegar el pago?",answer:"Puedes seguir el estado de tu pago desde la app. En promedio, el abono se refleja en unos 15 minutos. El tiempo puede variar según el banco y la forma de pago."},
+  {question:"¿Qué hay detrás de mi saldo?",answer:"COP By usa USDC de Circle para los dólares digitales y COPm para los pesos colombianos digitales. Su valor puede variar y depende del activo, de su emisor y de la infraestructura que permite transferirlo. No son depósitos bancarios."},
 ];
 
 export default function LandingPage() {
@@ -32,7 +34,7 @@ export default function LandingPage() {
     <header className="landing-header">
       <div className="landing-container landing-header-inner">
         <a href="#inicio" className="landing-wordmark" aria-label="COP By, inicio">copby<span>.</span></a>
-        <nav className="landing-nav" aria-label="Navegación principal"><a href="#como-funciona">Cómo funciona</a><a href="/empezar">Cambiar de versión</a><a href="#preguntas">Preguntas</a></nav>
+        <nav className="landing-nav" aria-label="Navegación principal"><a href="#como-funciona">Cómo funciona</a><a href="/empezar">Cambiar de cuenta</a><a href="#preguntas">Preguntas</a></nav>
         <AppEntry className="landing-button landing-button-small" />
       </div>
     </header>
@@ -40,9 +42,9 @@ export default function LandingPage() {
       <section className="landing-hero" id="inicio" aria-labelledby="landing-title">
         <div className="landing-container landing-hero-grid">
           <div className="landing-hero-copy">
-            <h1 id="landing-title">Recibe <em>dólares digitales.</em><span>Paga en moneda local.</span></h1>
-            <p className="landing-lead">Tus dólares digitales, más cerca de lo que haces cada día. Recibe, envía y paga a cuentas bancarias en los países habilitados.</p>
-            <p className="landing-hero-detail"><Check aria-hidden="true"/>Sin instalar una extensión. Tú autorizas tus movimientos.</p>
+            <h1 id="landing-title">Dólares y pesos digitales. <span><em>Paga en moneda local.</em></span></h1>
+            <p className="landing-lead">Recibe, envía y usa tu dinero para pagar a cuentas bancarias en Colombia, México y Brasil.</p>
+            <p className="landing-hero-detail"><Check aria-hidden="true"/>Tú decides cuándo y cómo mover tu dinero.</p>
           </div>
           <PaymentDemo/>
         </div>
@@ -54,22 +56,22 @@ export default function LandingPage() {
 
       <section className="landing-how landing-section" id="como-funciona" aria-labelledby="how-title">
         <div className="landing-container">
-          <div className="landing-section-heading"><h2 id="how-title">Tu dinero tiene<br/><em>cosas que hacer.</em></h2><p>Una sola app para recibir dólares digitales y decidir cómo usarlos. Sin perder de vista el monto ni el recorrido.</p></div>
+          <div className="landing-section-heading"><h2 id="how-title">Tu dinero tiene<br/><em>cosas que hacer.</em></h2><p>Recibe dinero en la moneda que prefieras y úsalo para tus pagos de todos los días.</p></div>
           <ol className="landing-steps">
-            <li><ArrowDownLeft aria-hidden="true"/><h3>Recibe dólares digitales</h3><p>Comparte tu dirección o tu QR de Stellar para recibir USDC en tu wallet.</p><AppEntry label="Abrir mi wallet"/></li>
-            <li><ArrowUpRight aria-hidden="true"/><h3>Revisa y paga</h3><p>Elige el destinatario y revisa cuánto recibe en moneda local, la comisión y tu total antes de firmar.</p><a href="#rutas">Ver formas de pago<MoveRight aria-hidden="true"/></a></li>
-            <li><CheckCheck aria-hidden="true"/><h3>Sigue cada movimiento</h3><p>Consulta el estado, revisa el historial y comparte el comprobante del pago.</p><a href="#demo">Explorar el ejemplo<MoveRight aria-hidden="true"/></a></li>
+            <li><ArrowDownLeft aria-hidden="true"/><h3>Recibe tu dinero</h3><p>Elige dólares o pesos digitales y comparte los datos de tu wallet para recibir dinero.</p><AppEntry label="Abrir mi wallet"/></li>
+            <li><ArrowUpRight aria-hidden="true"/><h3>Revisa y paga</h3><p>Elige a quién pagar y revisa cuánto recibe, las comisiones y el total antes de confirmar.</p><a href="#rutas">Ver formas de pago<MoveRight aria-hidden="true"/></a></li>
+            <li><CheckCheck aria-hidden="true"/><h3>Sigue cada movimiento</h3><p>Consulta el estado de tus pagos, revisa tu historial y comparte tus comprobantes.</p><a href="#demo">Explorar los ejemplos<MoveRight aria-hidden="true"/></a></li>
           </ol>
         </div>
       </section>
 
       <section className="landing-routes landing-section" id="rutas" aria-labelledby="routes-title">
         <div className="landing-container landing-routes-grid">
-          <div><h2 id="routes-title">Elige a dónde.<br/><em>Revisa cuánto llega.</em></h2><p className="landing-section-copy">El saldo de tu wallet está en dólares digitales. En los pagos locales, el destinatario recibe la moneda de su cuenta.</p><p className="landing-route-note">Estamos ampliando las rutas paso a paso. La disponibilidad, los mínimos y las condiciones se consultan en la app.</p></div>
+          <div><h2 id="routes-title">Elige a dónde.<br/><em>Revisa cuánto llega.</em></h2><p className="landing-section-copy">Elige desde qué cuenta pagar. La otra persona recibe el dinero en la moneda de su cuenta bancaria.</p><p className="landing-route-note">Las formas de pago disponibles dependen de la cuenta que elijas. Consulta los mínimos en la app.</p></div>
           <div className="landing-route-list">
             <div className="landing-route"><span className="landing-country" aria-hidden="true">CO</span><div><h3>Colombia</h3><p>Bre-B · pesos colombianos</p></div></div>
             <div className="landing-route"><span className="landing-country" aria-hidden="true">MX</span><div><h3>México</h3><p>SPEI · pesos mexicanos</p></div></div>
-            <div className="landing-route"><span className="landing-country" aria-hidden="true">BR</span><div><h3>Brasil</h3><p>PIX · reales brasileños</p></div></div>
+            <div className="landing-route"><span className="landing-country" aria-hidden="true">BR</span><div><h3>Brasil</h3><p>Pix · reales brasileños</p></div></div>
           </div>
         </div>
       </section>
@@ -78,11 +80,11 @@ export default function LandingPage() {
         <div className="landing-container">
           <div className="landing-control-heading"><h2 id="control-title">Que se mueva tu dinero.<br/><em>No tu tranquilidad.</em></h2><p>La claridad también es parte del pago.</p></div>
           <div className="landing-control-grid">
-            <article><h3>El total,<br/> sin adivinar.</h3><p>El monto que recibe la otra persona y el costo de la operación, juntos en la revisión. Tú decides después de verlos.</p></article>
-            <article><h3>Tu firma<br/> es la que cuenta.</h3><p>Una wallet no custodial integrada en la app. Los movimientos requieren tu autorización; las entregas bancarias las ejecutan los proveedores de la ruta.</p></article>
-            <article><h3>Cada paso,<br/> a la vista.</h3><p>La confirmación en Stellar y la entrega al banco tienen estados distintos. El historial y el comprobante te ayudan a seguir el resultado.</p></article>
+            <article><h3>El total,<br/> sin adivinar.</h3><p>Antes de confirmar, sabes cuánto pagas, cuánto cuesta y cuánto recibe la otra persona.</p></article>
+            <article><h3>Tú tienes<br/> el control.</h3><p>Solo tú autorizas los movimientos de tu wallet. Tú decides cuándo y a quién enviar dinero.</p></article>
+            <article><h3>Cada paso,<br/> a la vista.</h3><p>Sigue tu pago desde que lo envías hasta que llega a su destino. Guarda y comparte el comprobante cuando lo necesites.</p></article>
           </div>
-          <p className="landing-control-detail">Dólares digitales con USDC de Circle, en Stellar. Una wallet, no una cuenta bancaria.</p>
+          <p className="landing-control-detail">COP By es una wallet de activos digitales. Tu saldo no es un depósito bancario.</p>
         </div>
       </section>
 
@@ -90,8 +92,8 @@ export default function LandingPage() {
         <div className="landing-container landing-faq-grid"><div><h2 id="faq-title">Es tu dinero.<br/><em>Pregunta lo que necesites.</em></h2><p className="landing-section-copy">Lo esencial para empezar con las cosas claras.</p></div><div className="landing-faq-list">{questions.map(item=><details key={item.question}><summary>{item.question}<ChevronDown aria-hidden="true"/></summary><p>{item.answer}</p></details>)}</div></div>
       </section>
 
-      <section className="landing-final" aria-labelledby="final-title"><div className="landing-container"><h2 id="final-title">Tus dólares digitales.<br/><em>Tu próximo movimiento.</em></h2><AppEntry className="landing-button" /><p>Recibe, envía y consulta tus movimientos desde la app.</p></div></section>
+      <section className="landing-final" aria-labelledby="final-title"><div className="landing-container"><h2 id="final-title">Tu dinero.<br/><em>Tu próximo movimiento.</em></h2><AppEntry className="landing-button" /><p>Recibe, envía y paga con dólares o pesos digitales.</p></div></section>
     </main>
-    <footer className="landing-footer"><div className="landing-container"><a href="#inicio" className="landing-wordmark" aria-label="COP By, volver al inicio">copby<span>.</span></a><p>Dólares y pesos digitales en tu wallet.</p><nav aria-label="Enlaces del pie de página"><a href="#como-funciona">Cómo funciona</a><a href="#preguntas">Preguntas frecuentes</a><a href="/empezar">Cambiar de versión</a></nav><small>© {new Date().getFullYear()} COP By</small></div></footer>
+    <footer className="landing-footer"><div className="landing-container"><a href="#inicio" className="landing-wordmark" aria-label="COP By, volver al inicio">copby<span>.</span></a><p>Dólares y pesos digitales en tu wallet.</p><nav aria-label="Enlaces del pie de página"><a href="#como-funciona">Cómo funciona</a><a href="#preguntas">Preguntas frecuentes</a><a href="/empezar">Cambiar de cuenta</a></nav><small>© {new Date().getFullYear()} COP By</small></div></footer>
   </div>;
 }

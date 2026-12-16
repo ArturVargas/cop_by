@@ -30,6 +30,7 @@ try {
   const entry=page.getByRole("link",{name:"Ir a la app",exact:true}).first();
   await entry.click();
   await page.waitForURL(chooser);
+  assert.doesNotMatch(await page.locator("main").innerText(),/Stellar|Celo/i);
   for(const width of [320,390,532,1440]){
     await page.setViewportSize({width,height:844});
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
@@ -43,7 +44,7 @@ try {
     assert.equal(await entry.getAttribute("href"),dest);
     await entry.click();await page.waitForURL(dest);
     await page.goto(url,{waitUntil:"networkidle"});
-    await page.getByRole("link",{name:"Cambiar de versión"}).first().click();
+    await page.getByRole("link",{name:"Cambiar de cuenta"}).first().click();
     await page.waitForURL(chooser);
   }
   await page.addInitScript(()=>Object.defineProperty(window,"localStorage",{get(){throw new Error("disabled")}}));
