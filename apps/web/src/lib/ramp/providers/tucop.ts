@@ -25,8 +25,17 @@ export class TucopRampProvider implements RampProvider {
   private request(request:QuoteRequest):TucopQuoteRequest{if(request.provider!=="tucop")throw new RampError("INVALID_PROVIDER","La solicitud no corresponde a TuCOP.");if(!this.capability().available)throw new RampError("TUCOP_NOT_CONFIGURED","Configura TuCOP pay y su key antes de continuar.",503);if(request.network!==(this.options!.client.config.environment==="production"?"mainnet":"testnet"))throw new RampError("UNSUPPORTED_NETWORK","El entorno TuCOP no coincide con la red Stellar.",422);return request;}
   private fees(body:Record<string,unknown>):RampFee[]{const fees=tucopObject(body.fees);return ["tucop","consumer","fx_buffer"].filter(k=>fees[k]!==undefined).map(kind=>({kind,label:kind==="tucop"?"TuCOP":kind==="consumer"?"COP By":"Margen de cambio",amount:money(fees[kind],"USDC"),currency:"USDC"}));}
   private totals(source:string,fees:RampFee[]){return unitsToAmount(amountToUnits(source,7)+amountToUnits(fees.find(f=>f.kind==="consumer")?.amount??"0",7),7);}
+  private async requireBalance(request:TucopQuoteRequest, minimum:string|null) {
+    const account = await (this.options!.loadAccount ?? checkStellarAccount)(request.network,request.sourceAddress);
+    if (!account.trustsUsdc) throw new RampError("STELLAR_ACCOUNT_NOT_READY","Prepara tu cuenta para recibir dólares digitales antes de pagar.",422);
+    if (minimum !== null && amountToUnits(account.balance,7) < amountToUnits(minimum,7)) {
+      throw new RampError("INSUFFICIENT_USDC","Necesitas más dólares digitales para realizar este pago.",422);
+    }
+  }
   async createQuote(input:QuoteRequest,context?:ProviderContext):Promise<RampQuote>{
     const request=this.request(input);if(!context)throw new Error("TuCOP quote requires an owned operation context");
+    // Before the quote we only know that at least one unit is needed.
+    await this.requireBalance(request, "0.0000001");
     const [limits]=await Promise.all([this.options!.client.payLimits(request.currency),this.options!.client.account(request.currency)]),amountError=tucopAmountError(request.amount,request.currency,limits);
     if(amountError)throw new RampError(amountToUnits(request.amount,2)<amountToUnits(limits.minimum,2)?"TUCOP_AMOUNT_BELOW_MINIMUM":"TUCOP_PAY_LIMIT_EXCEEDED",amountError,422);
     const destination=await this.options!.destinations.requireConfirmed(context.customerId,request.destinationId,request.currency);
@@ -60,7 +69,7 @@ export class TucopRampProvider implements RampProvider {
   }
   async prepareFunding(input:QuoteRequest,quote:RampQuote,context:ProviderContext):Promise<RampQuote>{
     const request=this.request(input);const knownId=quote.providerPaymentId;
-    if(!quote.providerPaymentId){if(!context.recovery)assertTucopStellarMinimum(request.currency,quote.sourceAmount,quote.fees);await this.options!.client.account(request.currency);await this.options!.destinations.requireConfirmed(context.customerId,request.destinationId,request.currency);const account=await (this.options!.loadAccount??checkStellarAccount)(request.network,request.sourceAddress);if(!account.trustsUsdc)throw new RampError("STELLAR_ACCOUNT_NOT_READY","La cuenta de devolución debe existir y tener trustline USDC.",422);if(!context.recovery&&amountToUnits(account.balance,7)<amountToUnits(quote.totalAmount??quote.sourceAmount,7))throw new RampError("INSUFFICIENT_USDC","El saldo USDC no cubre el pago y la comisión.",422);
+    if(!quote.providerPaymentId){if(!context.recovery)assertTucopStellarMinimum(request.currency,quote.sourceAmount,quote.fees);await this.options!.client.account(request.currency);await this.options!.destinations.requireConfirmed(context.customerId,request.destinationId,request.currency);await this.requireBalance(request,context.recovery ? null : quote.totalAmount ?? quote.sourceAmount);
       const body=await this.options!.client.request("/direct/payments",{body:{quote_id:quote.providerQuoteId,source_chain:"stellar",return_address:request.sourceAddress,return_memo:request.returnMemo},idempotencyKey:context.idempotencyKey});
       const id=tucopId(body.id,"op");await context.rememberPayment?.(id);quote={...quote,providerPaymentId:id,providerActionId:id};
     }
