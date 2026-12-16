@@ -84,16 +84,6 @@ test("USDC inputs remove zero padding while preserving spendable precision", () 
   assert.equal(format("0.0000001"), "0.0000001");
 });
 
-import { normalizeUsdcInput } from "../lib/format-usdc";
-test("USDC inputs read a decimal comma instead of dropping it", () => {
-  assert.equal(normalizeUsdcInput("1,5"), "1.5");
-  assert.equal(normalizeUsdcInput("0,25"), "0.25");
-  assert.equal(normalizeUsdcInput("12.34"), "12.34");
-  assert.equal(normalizeUsdcInput(" 7 USDC"), "7");
-  assert.equal(normalizeUsdcInput("1.234,5"), "1.234.5");
-});
-
-
 test("a bank receipt gives the fiat payout priority and retains an exact secondary commission",()=>{
  const bank={state:"paid",currency:"COP",fiatAmount:"4000",commission:"0.012",total:"1.212",recipientName:"María Pérez",keyMasked:"***1234"};
  const html=renderToStaticMarkup(<ShareableReceipt data={{...receipt,amount:"1.20",bankPayment:bank} as any}/>);

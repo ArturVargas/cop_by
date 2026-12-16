@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 const StellarReceipt = lazy(() => import("@/components/stellar-receipt").then((module) => ({ default: module.StellarReceipt })));
 import type { StellarReceiptData } from "@/components/shareable-receipt";
 import { useStellarWallet } from "@/hooks/use-stellar-wallet";
-import { formatUsdcAmount, formatUsdcInputAmount, normalizeUsdcInput } from "@/lib/format-usdc";
+import { formatUsdcAmount, formatUsdcInputAmount, normalizeUsdcInput, displayUsdcInput, groupSpace, parseUsdcPaste } from "@/lib/format-usdc";
 import { CAVOS_NETWORK } from "@/lib/cavos-config";
 import {
   getSavedRecipients,
@@ -67,6 +67,23 @@ export function SendUsdcPanel() {
   const [destination, setDestination] = useState("");
   const [alias, setAlias] = useState("");
   const [amount, setAmount] = useState("");
+  const [pasteError, setPasteError] = useState(false);
+  const displayedAmount = displayUsdcInput(amount);
+
+  function updateAmount(input: HTMLInputElement, next: string, position: number) {
+    setPasteError(false);
+    setError(null);
+    setAmount(next);
+    // Keep the caret next to the edited digit when grouping changes.
+    const display = displayUsdcInput(next);
+    let caret = 0;
+    for (let remaining = position; remaining > 0 && caret < display.length; caret++) {
+      if (display[caret] !== groupSpace) remaining--;
+    }
+    queueMicrotask(() => {
+      if (input.value === display) input.setSelectionRange(caret, caret);
+    });
+  }
   const [memo, setMemo] = useState("");
   const [step, setStep] = useState<SendStep>("form");
   const [plan, setPlan] = useState<PreparedUsdcSend | null>(null);
@@ -87,11 +104,12 @@ export function SendUsdcPanel() {
     [destination]
   );
 
-  const amountNumber = Number(amount);
-  const balanceNumber = usdcBalance === null ? NaN : Number(usdcBalance);
 
+  const balanceNumber = usdcBalance === null ? NaN : Number(usdcBalance);
   const amountError = (() => {
+    if (pasteError) return "Revisa el monto. Escribe los miles sin separador, por ejemplo 1000 o 1000,50.";
     if (!amount.trim()) return "Ingresa un monto.";
+    const amountNumber = Number(amount);
     if (!/^\d+(?:\.\d{1,7})?$/.test(amount) || !Number.isFinite(amountNumber) || amountNumber <= 0) {
       return "Ingresa un monto mayor a 0, con hasta 7 decimales.";
     }
@@ -120,7 +138,7 @@ export function SendUsdcPanel() {
     return null;
   })();
 
-  const showAmountError = (amountTouched || submitted) && !!amountError;
+  const showAmountError = (pasteError || amountTouched || submitted) && !!amountError;
   const showDestError = (destTouched || submitted) && !!destError;
   const showMemoError = (memoTouched || submitted) && !!memoError;
 
@@ -215,6 +233,7 @@ export function SendUsdcPanel() {
           doneLabel="Enviar otro"
           onDone={() => {
             setStep("form");
+            setPasteError(false);
             setAmount("");
             setMemo("");
             setReceipt(null);
@@ -313,6 +332,7 @@ export function SendUsdcPanel() {
           className="min-h-11 underline underline-offset-4 text-sm font-semibold text-wallet-brand"
           onClick={() => {
             if (usdcBalance && Number(usdcBalance) > 0) {
+              setPasteError(false);
               setAmount(formatUsdcInputAmount(usdcBalance));
               setAmountTouched(true);
             }
@@ -324,23 +344,55 @@ export function SendUsdcPanel() {
         <input
           id={amountId}
           name="amount"
+          maxLength={32}
           inputMode="decimal"
           enterKeyHint="next"
           required
           aria-invalid={showAmountError}
-          aria-describedby={showAmountError ? amountErrorId : undefined}
-          value={amount}
-          onChange={(e) => {
-            setAmount(normalizeUsdcInput(e.target.value));
-            setError(null);
+          aria-describedby={showAmountError ? amountErrorId : amountId + "-hint"}
+          value={displayedAmount}
+          onPaste={(event) => {
+            event.preventDefault();
+            const input = event.currentTarget;
+            const pasted = parseUsdcPaste(event.clipboardData.getData("text/plain"));
+            if (pasted === null || pasted.length > 32) {
+              setPasteError(true);
+              return;
+            }
+            const left = displayedAmount.slice(0, input.selectionStart ?? 0);
+            const right = displayedAmount.slice(input.selectionEnd ?? displayedAmount.length);
+            const prefix = normalizeUsdcInput(left + pasted);
+            const next = normalizeUsdcInput(left + pasted + right);
+            if (next.length > 32) {
+              setPasteError(true);
+              return;
+            }
+            updateAmount(input, next, prefix.length);
+          }}
+          onChange={(event) => {
+            const input = event.currentTarget;
+            const end = input.selectionStart ?? input.value.length;
+            const next = normalizeUsdcInput(input.value);
+            const position = normalizeUsdcInput(input.value.slice(0, end)).length;
+            // A delete on an automatic separator should delete the adjacent digit.
+            if (next === amount && displayedAmount.length === input.value.length + 1 && displayedAmount[end] === groupSpace) {
+              const forward = (event.nativeEvent as InputEvent).inputType === "deleteContentForward";
+              const index = forward ? position : position - 1;
+              updateAmount(input, amount.slice(0, index) + amount.slice(index + 1), index);
+              return;
+            }
+            updateAmount(input, next, position);
           }}
           onBlur={() => {
             setAmountTouched(true);
             if (/^\d+(?:\.\d{1,7})?$/.test(amount)) setAmount(formatUsdcInputAmount(amount));
           }}
-          placeholder="0.00"
+          placeholder="0,00"
           className="mt-1 h-12 w-full rounded-[8px] border border-wallet-border bg-wallet-card px-3 text-base text-wallet-ink outline-none focus:border-wallet-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wallet-brand aria-[invalid=true]:border-wallet-negative"
         />
+        {!showAmountError && <p id={amountId + "-hint"} className="mt-1 text-xs text-wallet-muted">
+          Para enviar mil, escribe 1000. Usa coma o punto para los decimales.
+        </p>}
         {showAmountError ? (
           <p id={amountErrorId} className="mt-1 text-xs text-wallet-negative" role="alert">
             {amountError}
