@@ -17,3 +17,8 @@ export function formatUsdcInputAmount(amount: string) {
   const [whole, fraction = ""] = amount.split(".");
   return `${whole}.${fraction.replace(/0+$/, "").padEnd(2, "0")}`;
 }
+
+/** Typed amount: a decimal comma (as shown in balances) becomes a point; other characters are dropped. */
+export function normalizeUsdcInput(value: string) {
+  return value.replace(/,/g, ".").replace(/[^0-9.]/g, "");
+}

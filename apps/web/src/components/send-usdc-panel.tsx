@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 const StellarReceipt = lazy(() => import("@/components/stellar-receipt").then((module) => ({ default: module.StellarReceipt })));
 import type { StellarReceiptData } from "@/components/shareable-receipt";
 import { useStellarWallet } from "@/hooks/use-stellar-wallet";
-import { formatUsdcAmount, formatUsdcInputAmount } from "@/lib/format-usdc";
+import { formatUsdcAmount, formatUsdcInputAmount, normalizeUsdcInput } from "@/lib/format-usdc";
 import { CAVOS_NETWORK } from "@/lib/cavos-config";
 import {
   getSavedRecipients,
@@ -331,7 +331,7 @@ export function SendUsdcPanel() {
           aria-describedby={showAmountError ? amountErrorId : undefined}
           value={amount}
           onChange={(e) => {
-            setAmount(e.target.value.replace(/[^0-9.]/g, ""));
+            setAmount(normalizeUsdcInput(e.target.value));
             setError(null);
           }}
           onBlur={() => {
