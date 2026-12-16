@@ -38,12 +38,12 @@ export function OnboardingScreen({ onStart }: { onStart: () => void }) {
         <h1 ref={titleRef} tabIndex={-1} id={titleId}>
           Tus dólares<br/><em>digitales.</em>
         </h1>
-        <p>Recibe y envía dólares. Paga en moneda local en Colombia, México y Brasil.</p>
+        <p>Recibe, envía y paga en moneda local en Colombia, México y Brasil.</p>
         <img src="/landing/barrio-copby.webp" width="1983" height="793" alt="" />
         <Button className="w-full min-h-12 gap-3 bg-wallet-brand text-wallet-on-brand hover:bg-wallet-brand-hover" onClick={() => dialogRef.current?.close()}>
           Empezar <ArrowRight size={18} aria-hidden="true"/>
         </Button>
-        <small>USDC en Stellar · Tú autorizas cada movimiento.</small>
+        <small>Tú tienes el control de tu dinero.</small>
       </div>
     </dialog>
   );
