@@ -18,8 +18,7 @@ const fieldClass="mt-1 min-h-12 w-full rounded-[8px] border border-wallet-muted 
 const StellarReceipt=lazy(()=>import("./stellar-receipt").then(module=>({default:module.StellarReceipt})));
 type Saved={id:string};
 type PaymentActions = { masked:boolean; refreshing:boolean; onReceive:()=>void };
-export function BankPaymentFlow({wallet,onBalance,masked,refreshing,onReceive}:PaymentActions & {wallet:Wallet;onBalance:()=>Promise<string|null>}){
- const {usdcBalance,balanceError}=useStellarWallet();
+export function BankPaymentFlow({wallet,onBalance,masked,refreshing,onReceive,usdcBalance,balanceError}:PaymentActions & {wallet:Wallet;usdcBalance:string|null;balanceError:string|null;onBalance:()=>Promise<string|null>}){
  const [sessionGuard]=useState(walletSigningGuard),[client]=useState(()=>new WalletRampClient()),[cap,setCap]=useState<RampCapability|null>(null),[capError,setCapError]=useState(false);
  const [currency,setCurrency]=useState<"BRL"|"COP"|"MXN">("BRL"),[amount,setAmount]=useState(""),[pixKey,setPixKey]=useState(""),[name,setName]=useState(""),[document,setDocument]=useState("");
  const [destination,setDestination]=useState<RampDestination|null>(null),[confirmed,setConfirmed]=useState(false),[operation,setOperation]=useState<WalletRampOperation|null>(null),[saved,setSaved]=useState<Saved|null>(null);
@@ -154,8 +153,8 @@ export function BankPaymentFlow({wallet,onBalance,masked,refreshing,onReceive}:P
 }
 function documentHidden(){return typeof window!=="undefined"&&window.document.visibilityState==="hidden";}
 export function StellarSpendPanel(props: PaymentActions) {
- const {wallet,status,trustlineReady,refreshUsdcBalance}=useStellarWallet();
+ const {wallet,status,trustlineReady,refreshUsdcBalance,usdcBalance,balanceError}=useStellarWallet();
  return wallet && status==="ready" && trustlineReady
-   ? <BankPaymentFlow key={`${CAVOS_NETWORK}:${wallet.address}`} wallet={wallet} onBalance={refreshUsdcBalance} {...props}/>
+   ? <BankPaymentFlow key={`${CAVOS_NETWORK}:${wallet.address}`} wallet={wallet} usdcBalance={usdcBalance} balanceError={balanceError} onBalance={refreshUsdcBalance} {...props}/>
    : <p className="text-sm text-wallet-muted">Prepara tu cuenta para realizar pagos bancarios.</p>;
 }
