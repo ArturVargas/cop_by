@@ -16,7 +16,7 @@ export function canStartNewPayment(saved:boolean,operation:WalletRampOperation|n
 export function SpendHolderDetails({destination,amount,currency}:{destination:Pick<RampDestination,"holder"|"keyMasked">;amount:string;currency:string}){
  return <dl className="space-y-3 text-sm text-wallet-ink"><div><dt className="text-wallet-muted">Titular</dt><dd className="mt-1 break-words font-semibold">{destination.holder?.name??"Verificación pendiente"}</dd></div>{destination.holder?.bank&&<div><dt className="text-wallet-muted">Entidad</dt><dd>{destination.holder.bank}</dd></div>}{destination.holder?.documentLast4&&<div><dt className="text-wallet-muted">Documento · últimos 4 dígitos</dt><dd>{destination.holder.documentLast4}</dd></div>}{destination.keyMasked&&<div><dt className="text-wallet-muted">Llave</dt><dd className="break-all">{destination.keyMasked}</dd></div>}<div><dt className="text-wallet-muted">Recibirá</dt><dd className="font-semibold tabular-nums">{amount} {currency}</dd></div></dl>;
 }
-export function SpendOperationView({operation:op,busy,now,onAccept,onSend,onRefresh,onNew,submissionPending=false}:{operation:WalletRampOperation;submissionPending?:boolean;busy:boolean;now:number;onAccept:()=>void;onSend:()=>void;onRefresh:()=>void;onNew:()=>void}){
+export function SpendOperationView({operation:op,busy,now,onAccept,onSend,onRefresh,onNew,balanceBlocked=false,submissionPending=false}:{balanceBlocked?:boolean;operation:WalletRampOperation;submissionPending?:boolean;busy:boolean;now:number;onAccept:()=>void;onSend:()=>void;onRefresh:()=>void;onNew:()=>void}){
  submissionPending=submissionPending&&!paymentTerminal(op);
  const q=op.quote,attempt=op.fundingAttempt,terminal=paymentTerminal(op),expired=!!q&&Date.parse(q.expiresAt)<=now;
  const canRetry=!!attempt&&Date.parse(attempt.expiresAt)>now+5000&&op.state==="awaiting_funding";
@@ -36,11 +36,11 @@ export function SpendOperationView({operation:op,busy,now,onAccept,onSend,onRefr
   {op.state==="quoted"&&expired&&<p className="text-sm text-wallet-negative" role="status">La cotización venció. Solicita otra antes de continuar.</p>}
   {attempt&&!canRetry&&op.state==="awaiting_funding"&&<p className="text-sm text-wallet-negative" role="status">El envío preparado ya no puede firmarse. Consulta el estado y contacta a soporte si sigue pendiente.</p>}
   <div className="space-y-3">
-   {op.state==="quoted"&&!expired&&<Button type="button" disabled={busy} onClick={onAccept} className="h-12 w-full">{busy?"Preparando pago…":"Preparar pago"}</Button>}
-   {!submissionPending&&op.state==="awaiting_funding"&&(q?.canFund||canRetry)&&<Button type="button" disabled={busy} onClick={onSend} className="h-12 w-full">{busy?"Confirmando envío…":canRetry?"Reintentar el mismo envío":`Firmar y enviar ${q?.totalAmount} USDC`}</Button>}
-   {op.state==="needs_attention"&&q&&!attempt&&<Button type="button" disabled={busy} onClick={onAccept} className="h-12 w-full">Recuperar el mismo pago</Button>}
+   {op.state==="quoted"&&!expired&&<Button type="button" disabled={busy||balanceBlocked} onClick={onAccept} className="h-12 w-full">{busy?"Preparando pago…":"Preparar pago"}</Button>}
+   {!submissionPending&&op.state==="awaiting_funding"&&(q?.canFund||canRetry)&&<Button type="button" disabled={busy||balanceBlocked} onClick={onSend} className="h-12 w-full">{busy?"Confirmando envío…":canRetry?"Reintentar el mismo envío":`Firmar y enviar ${q?.totalAmount} USDC`}</Button>}
+   {op.state==="needs_attention"&&q&&!attempt&&<Button type="button" disabled={busy||balanceBlocked} onClick={onAccept} className="h-12 w-full">Recuperar el mismo pago</Button>}
    {!terminal&&<Button type="button" variant="outline" disabled={busy} onClick={onRefresh} className="h-12 w-full">Consultar estado</Button>}
-   {!terminal&&!attempt&&!submissionPending&&["quoted","awaiting_funding"].includes(op.state)&&<Button type="button" variant="outline" disabled={busy} onClick={onNew} className="h-12 w-full">Descartar borrador</Button>}
+   {!terminal&&!attempt&&!submissionPending&&["quoted","awaiting_funding"].includes(op.state)&&<Button type="button" variant="outline" disabled={busy} onClick={onNew} className="h-12 w-full">{balanceBlocked?"Modificar monto":"Descartar borrador"}</Button>}
    {(terminal||op.state==="quoted"&&expired)&&<Button type="button" disabled={busy} onClick={onNew} className="h-12 w-full">{op.state==="quoted"?"Solicitar otra cotización":"Nuevo pago"}</Button>}
   </div>
   <p className="break-all text-xs text-wallet-muted">Referencia COP By: {op.id}</p>

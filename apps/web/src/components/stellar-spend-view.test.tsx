@@ -51,3 +51,12 @@ test("saved recipients show only the selected payment method and an explicit new
  }
  const empty=renderToStaticMarkup(<List recipients={[]} currency="MXN" busy={false} onChoose={()=>{}} onNew={()=>{}}/>);assert.match(empty,/SPEI/);assert.match(empty,/Nuevo destinatario/);
 });
+
+test("insufficient funds block approval and sending, keeping status and editing accessible",()=>{
+ for(const state of ["quoted","awaiting_funding"] as const){
+  const html=renderToStaticMarkup(<views.SpendOperationView operation={{...operation,state,quote:{...operation.quote,canFund:true}}} balanceBlocked busy={false} now={Date.now()} onAccept={()=>{}} onSend={()=>{}} onRefresh={()=>{}} onNew={()=>{}}/>);
+  assert.match(html,/<button[^>]*disabled[^>]*>[^<]+<\/button>/);
+  assert.match(html,/Modificar monto/);
+  assert.match(html,/Consultar estado/);
+ }
+});

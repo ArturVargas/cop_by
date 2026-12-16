@@ -251,7 +251,7 @@ export function StellarHome() {
       </HomeTabPanel>
 
       <HomeTabPanel tab="gastar" active={tab} baseId={tabsBaseId}>
-        <Suspense fallback={<p className="text-sm text-wallet-muted" role="status">Cargando pagos bancarios…</p>}><StellarSpendPanel key={address} /></Suspense>
+        <Suspense fallback={<p className="text-sm text-wallet-muted" role="status">Cargando pagos bancarios…</p>}><StellarSpendPanel key={address} masked={masked} refreshing={refreshing} onReceive={()=>setTab("recibir")} /></Suspense>
       </HomeTabPanel>
     </div>
   );

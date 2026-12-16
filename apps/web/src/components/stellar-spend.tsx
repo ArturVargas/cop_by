@@ -3,6 +3,8 @@ import { isValidClabe,normalizeClabe,SPEI_MONTHLY_LIMIT,type SpeiQuota } from "@
 import type { StellarReceiptData } from "./shareable-receipt";
 import type { BankPaymentHistory,BankRecipient } from "@/lib/bank-payment-history";
 import { lazy,Suspense,useEffect,useId,useMemo,useRef,useState } from "react";
+import { paymentBalance } from "@/lib/payment-balance";
+import { formatUsdcAmount } from "@/lib/format-usdc";
 import { Button } from "./ui/button";
 import { SpendOperationView,SpendHolderDetails,canStartNewPayment,shouldRememberPayment,BankRecipients,PaymentMethodSelector } from "./stellar-spend-view";
 import { useStellarWallet } from "@/hooks/use-stellar-wallet";
@@ -15,7 +17,9 @@ type Wallet=NonNullable<ReturnType<typeof useStellarWallet>["wallet"]>;
 const fieldClass="mt-1 min-h-12 w-full rounded-[8px] border border-wallet-muted bg-wallet-card px-3 text-base text-wallet-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wallet-brand";
 const StellarReceipt=lazy(()=>import("./stellar-receipt").then(module=>({default:module.StellarReceipt})));
 type Saved={id:string};
-export function BankPaymentFlow({wallet,onBalance}:{wallet:Wallet;onBalance:()=>Promise<unknown>}){
+type PaymentActions = { masked:boolean; refreshing:boolean; onReceive:()=>void };
+export function BankPaymentFlow({wallet,onBalance,masked,refreshing,onReceive}:PaymentActions & {wallet:Wallet;onBalance:()=>Promise<string|null>}){
+ const {usdcBalance,balanceError}=useStellarWallet();
  const [sessionGuard]=useState(walletSigningGuard),[client]=useState(()=>new WalletRampClient()),[cap,setCap]=useState<RampCapability|null>(null),[capError,setCapError]=useState(false);
  const [currency,setCurrency]=useState<"BRL"|"COP"|"MXN">("BRL"),[amount,setAmount]=useState(""),[pixKey,setPixKey]=useState(""),[name,setName]=useState(""),[document,setDocument]=useState("");
  const [destination,setDestination]=useState<RampDestination|null>(null),[confirmed,setConfirmed]=useState(false),[operation,setOperation]=useState<WalletRampOperation|null>(null),[saved,setSaved]=useState<Saved|null>(null);
@@ -31,6 +35,17 @@ export function BankPaymentFlow({wallet,onBalance}:{wallet:Wallet;onBalance:()=>
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[now,setNow]=useState(Date.now),id=useId();
  const latestOperation=useRef<WalletRampOperation|null>(null),currentOperation=useRef<string|null>(null),lock=useRef(false),active=useRef(true),destinationKey=useRef<string|null>(null),confirmKey=useRef<string|null>(null),quoteKey=useRef<string|null>(null),pendingHash=useRef<string|null>(null);
  const [limits,setLimits]=useState<TucopPayLimits|null>(null),[limitsFailure,setLimitsFailure]=useState(false),[limitsAttempt,setLimitsAttempt]=useState(0),[amountTouched,setAmountTouched]=useState(false),[amountAnnouncement,setAmountAnnouncement]=useState("");
+ const reviewing = operation && !operation.fundingAttempt && !submissionPending &&
+   (operation.state==="quoted" || operation.state==="awaiting_funding");
+ const showBalance = (!operation && !saved) || reviewing;
+ const total = reviewing ? operation.quote?.totalAmount : undefined;
+ const balance = balanceError || refreshing ? null : usdcBalance;
+ const {blocked,missing} = paymentBalance(balance,total);
+ const verifyBalance = async (due?:string) => {
+   const current = await onBalance();
+   assertActive();
+   return !paymentBalance(current,due).blocked;
+ };
  const amountInput=useRef<HTMLInputElement>(null),enabled=!!cap?.enabled;
  const currentLimits=limits?.currency===currency?limits:null,amountIssue=tucopAmountError(amount,currency,currentLimits),visibleAmountError=amountTouched?amountIssue:null;
  useEffect(()=>{
@@ -69,18 +84,18 @@ export function BankPaymentFlow({wallet,onBalance}:{wallet:Wallet;onBalance:()=>
   return()=>{canceled=true;window.clearInterval(timer);};
  },[client,operation?.id,operation?.state]);
  useEffect(()=>{if(destination||operation){window.document.getElementById(operation?"payment-review-title":`${id}-holder`)?.focus();}},[destination?.holderRevision,operation?.state,id]);
- const register=()=>{if(!validateAmount())return;if(!selectedRecipient&&(keyIssue||nameIssue)){setKeyTouched(true);setNameTouched(true);if(keyIssue)keyInput.current?.reportValidity();else nameInput.current?.reportValidity();return;}return run(async()=>{await authenticate();if(currency==="MXN"){const quota=await loadQuota();if(Number(amount.replace(",","."))>Number(quota.remaining))throw new WalletRampError("SPEI_MONTHLY_LIMIT",`El disponible mensual para SPEI es ${formatTucopAmount(quota.remaining,"MXN")}. Revisa el monto antes de continuar.`,409);}destinationKey.current??=crypto.randomUUID();const result=selectedRecipient?await client.request<RampDestination>(`destinations/${selectedRecipient.id}`):await client.destination({currency,key:currency==="MXN"?normalizeClabe(pixKey):pixKey.trim(),...(name.trim()?{ownerName:name.trim()}:{}),...(currency==="BRL"&&document.trim()?{documentNumber:document.trim()}:{})},destinationKey.current);if(result.currency!==currency)throw new WalletRampError("WRONG_CURRENCY","El destinatario no corresponde a esta forma de pago.",409);if(active.current){setDestination(result);setConfirmed(false);}});};
- const quote=()=>{if(!validateAmount()){setDestination(null);setConfirmed(false);return;}return run(async()=>{
-  if(!destination||!confirmed)return;await authenticate();confirmKey.current??=crypto.randomUUID();
+ const register=()=>{if(blocked||!validateAmount())return;if(!selectedRecipient&&(keyIssue||nameIssue)){setKeyTouched(true);setNameTouched(true);if(keyIssue)keyInput.current?.reportValidity();else nameInput.current?.reportValidity();return;}return run(async()=>{if(!await verifyBalance())return;await authenticate();if(currency==="MXN"){const quota=await loadQuota();if(Number(amount.replace(",","."))>Number(quota.remaining))throw new WalletRampError("SPEI_MONTHLY_LIMIT",`El disponible mensual para SPEI es ${formatTucopAmount(quota.remaining,"MXN")}. Revisa el monto antes de continuar.`,409);}destinationKey.current??=crypto.randomUUID();const result=selectedRecipient?await client.request<RampDestination>(`destinations/${selectedRecipient.id}`):await client.destination({currency,key:currency==="MXN"?normalizeClabe(pixKey):pixKey.trim(),...(name.trim()?{ownerName:name.trim()}:{}),...(currency==="BRL"&&document.trim()?{documentNumber:document.trim()}:{})},destinationKey.current);if(result.currency!==currency)throw new WalletRampError("WRONG_CURRENCY","El destinatario no corresponde a esta forma de pago.",409);if(active.current){setDestination(result);setConfirmed(false);}});};
+ const quote=()=>{if(blocked)return;if(!validateAmount()){setDestination(null);setConfirmed(false);return;}return run(async()=>{
+  if(!destination||!confirmed||!await verifyBalance())return;await authenticate();confirmKey.current??=crypto.randomUUID();
   try{const result=await client.confirm(destination,confirmKey.current);if(active.current)setDestination(result);}catch(e){if(active.current){setConfirmed(false);const fresh=await client.request<RampDestination>(`destinations/${destination.id}`);assertActive();if(fresh.holderRevision!==destination.holderRevision)confirmKey.current=null;setDestination(fresh);}throw e;}
   assertActive();quoteKey.current??=crypto.randomUUID();receive(await client.quote({currency,destinationId:destination.id,amount:amount.replace(",",".")},quoteKey.current));
  });};
  const resume=()=>run(async()=>{if(!saved)return;await authenticate();try{const op=await client.operation(saved.id);assertActive();if(shouldRememberPayment(op))receive(op);else forget();await loadRecipients();}catch(e){if(active.current&&e instanceof WalletRampError&&e.status===404){forget();return;}throw e;}});
  useEffect(()=>{if(enabled&&saved?.id&&!operation)void resume();},[enabled,saved?.id]);
  const refresh=()=>run(async()=>{if(!operation)return;await authenticate();if(pendingHash.current){receive(await client.report(operation.id,pendingHash.current));pendingHash.current=null;}receive(await client.reconcile(operation.id));});
- const accept=()=>run(async()=>{if(!operation)return;await authenticate();receive(await client.accept(operation.id));});
+ const accept=()=>run(async()=>{if(!operation||reviewing&&(blocked||!await verifyBalance(total)))return;await authenticate();receive(await client.accept(operation.id));});
  const send=()=>run(async()=>{
-  if(!operation)return;await authenticate();const latest=await client.operation(operation.id);assertActive();receive(latest);
+  if(!operation||reviewing&&(blocked||!await verifyBalance(total)))return;await authenticate();const latest=await client.operation(operation.id);assertActive();receive(latest);
   if(latest.quote?.reviewRevision!==operation.quote?.reviewRevision)throw new WalletRampError("FUNDING_CHANGED","El depósito cambió. Revisa el nuevo monto antes de firmar.",409);
   const prepared=await client.prepare(latest);assertActive();receive(prepared.operation);
   const hash=await submitRampFunding(wallet,prepared.transaction,assertActive);pendingHash.current=hash;
@@ -97,7 +112,20 @@ export function BankPaymentFlow({wallet,onBalance}:{wallet:Wallet;onBalance:()=>
   {!cap&&!capError&&<p className="mt-4 text-sm text-wallet-muted" role="status">Consultando disponibilidad…</p>}
   {cap&&!enabled&&<p className="mt-4 rounded-[8px] bg-wallet-surface p-3 text-sm text-wallet-muted" role="status">Los pagos bancarios todavía no están disponibles en esta red. Puedes seguir usando Enviar y Recibir.{CAVOS_NETWORK==="testnet"?" Tu saldo actual es de prueba.":""}</p>}
   {saved&&!operation&&enabled&&<div className="mt-5 space-y-2"><p className="text-sm text-wallet-ink">Hay un envío que debemos comprobar antes de volver a pagar.</p><Button type="button" className="h-12 w-full" variant="outline" disabled={busy} onClick={resume}>Comprobar envío</Button></div>}
-  {receipt?<section aria-labelledby="payment-receipt-title"><h2 id="payment-receipt-title" tabIndex={-1} className="mb-5 text-xl font-bold text-wallet-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wallet-brand">Comprobante de pago</h2><Suspense fallback={<p role="status" className="text-sm text-wallet-muted">Cargando comprobante…</p>}><StellarReceipt data={receipt} onDone={fresh} doneLabel="Nuevo pago"/></Suspense></section>:operation?<SpendOperationView operation={operation} busy={busy} now={now} submissionPending={submissionPending} onAccept={accept} onSend={send} onRefresh={refresh} onNew={fresh}/>:!canStartNewPayment(!!saved,operation)?<p className="mt-4 text-sm text-wallet-muted">Primero consulta el pago pendiente. Si no puedes recuperar su estado, conserva la referencia y contacta a soporte antes de crear otro pago.</p>:destination?<form method="post" action="/api/wallet-ramp/quotes" aria-labelledby={`${id}-holder`} onSubmit={e=>{e.preventDefault();void quote();}} className="mt-5 space-y-5">
+  {enabled && showBalance && <div className="mt-4 space-y-3 rounded-xl bg-wallet-surface p-4 text-sm" role="status">
+    {balance === null ? (balanceError && !refreshing
+      ? <Button type="button" disabled={busy} variant="outline" onClick={()=>void run(async()=>{await onBalance();})}>Reintentar consulta de saldo</Button>
+      : "Consultando saldo…")
+      : <>
+        <p>Saldo disponible · <strong>{masked ? "••••••" : formatUsdcAmount(balance)} USD</strong></p>
+        {blocked && <>
+          <p className="font-semibold">{missing ? masked ? "Saldo insuficiente" : `Te faltan ${formatUsdcAmount(missing)} USD` : "Agrega dinero para empezar"}</p>
+          <p>{missing ? "El total incluye la comisión del pago." : "Recibe dólares digitales en tu cuenta para pagar en México, Colombia y Brasil."}</p>
+          <Button type="button" disabled={busy} onClick={onReceive}>Recibir dólares digitales</Button>
+        </>}
+      </>}
+  </div>}
+  {receipt?<section aria-labelledby="payment-receipt-title"><h2 id="payment-receipt-title" tabIndex={-1} className="mb-5 text-xl font-bold text-wallet-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-wallet-brand">Comprobante de pago</h2><Suspense fallback={<p role="status" className="text-sm text-wallet-muted">Cargando comprobante…</p>}><StellarReceipt data={receipt} onDone={fresh} doneLabel="Nuevo pago"/></Suspense></section>:operation?<SpendOperationView operation={operation} balanceBlocked={!!reviewing && blocked} busy={busy} now={now} submissionPending={submissionPending} onAccept={accept} onSend={send} onRefresh={refresh} onNew={fresh}/>:!canStartNewPayment(!!saved,operation)?<p className="mt-4 text-sm text-wallet-muted">Primero consulta el pago pendiente. Si no puedes recuperar su estado, conserva la referencia y contacta a soporte antes de crear otro pago.</p>:blocked?<div className="mt-5"><PaymentMethodSelector id={`${id}-currency`} currency={currency} disabled onChange={setCurrency}/></div>:destination?<form method="post" action="/api/wallet-ramp/quotes" aria-labelledby={`${id}-holder`} onSubmit={e=>{e.preventDefault();void quote();}} className="mt-5 space-y-5">
    <h3 id={`${id}-holder`} tabIndex={-1} className="text-lg font-bold text-wallet-ink">Confirma el destinatario</h3>
    <SpendHolderDetails destination={destination} amount={amount} currency={currency}/>
    {destination.status==="verified"&&destination.active&&destination.holder?<label className="flex min-h-12 items-start gap-3 py-2 text-sm text-wallet-ink"><input type="checkbox" name="confirmHolder" required checked={confirmed} onChange={e=>setConfirmed(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-wallet-brand"/>Revisé los datos y confirmo que este es el destinatario.</label>:<p role="status" className="text-sm text-wallet-muted">El destinatario todavía no está verificado.</p>}
@@ -125,4 +153,9 @@ export function BankPaymentFlow({wallet,onBalance}:{wallet:Wallet;onBalance:()=>
  </div>;
 }
 function documentHidden(){return typeof window!=="undefined"&&window.document.visibilityState==="hidden";}
-export function StellarSpendPanel(){const {wallet,status,trustlineReady,refreshUsdcBalance}=useStellarWallet();return wallet&&status==="ready"&&trustlineReady?<BankPaymentFlow key={`${CAVOS_NETWORK}:${wallet.address}`} wallet={wallet} onBalance={refreshUsdcBalance}/>:<p className="text-sm text-wallet-muted">Prepara tu cuenta USDC para consultar pagos bancarios.</p>;}
+export function StellarSpendPanel(props: PaymentActions) {
+ const {wallet,status,trustlineReady,refreshUsdcBalance}=useStellarWallet();
+ return wallet && status==="ready" && trustlineReady
+   ? <BankPaymentFlow key={`${CAVOS_NETWORK}:${wallet.address}`} wallet={wallet} onBalance={refreshUsdcBalance} {...props}/>
+   : <p className="text-sm text-wallet-muted">Prepara tu cuenta para realizar pagos bancarios.</p>;
+}
