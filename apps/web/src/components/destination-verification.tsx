@@ -27,37 +27,39 @@ export function DestinationVerification({ destination, client, onResult }: {
     if (rejected) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout>;
-    const deadline = Date.now() + 90_000;
+    let failures = 0;
+    let interval = 5000;
     const timeout = setTimeout(() => {
-      cancelled = true;
-      clearTimeout(timer);
+      // Bre-B may retry the directory lookup for several minutes.
+      interval = 10_000;
       setPhase("slow");
     }, 90_000);
 
     async function check() {
-      if (cancelled || Date.now() >= deadline) return;
+      if (cancelled) return;
       try {
         const next = await client.request<RampDestination>(`destinations/${id}`);
         if (cancelled) return;
-        if (next.id !== id || next.currency !== currency) {
+        if (next.id !== id || next.currency !== currency || (next.status === "verified" && next.active && !next.holder)) {
           clearTimeout(timeout);
           setPhase("offline");
           return;
         }
-        if (next.status !== "pending" && !(next.status === "verified" && next.active && !next.holder)) {
+        failures = 0;
+        if (next.status !== "pending") {
           clearTimeout(timeout);
           onResult(next);
           return;
         }
       } catch (error) {
         if (cancelled) return;
-        if (error instanceof WalletRampError && error.status < 500 && !["DESTINATION_BUSY", "DESTINATION_STALE"].includes(error.code)) {
+        if (++failures >= 3 || (error instanceof WalletRampError && error.status < 500 && !["DESTINATION_BUSY", "DESTINATION_STALE"].includes(error.code))) {
           clearTimeout(timeout);
           setPhase("offline");
           return;
         }
       }
-      timer = setTimeout(check, 5000);
+      timer = setTimeout(check, interval);
     }
     timer = setTimeout(check, attempt ? 0 : 5000);
     return () => {
@@ -69,15 +71,15 @@ export function DestinationVerification({ destination, client, onResult }: {
 
   return <div className="space-y-3">
     <div role="status" className="flex items-start gap-3 rounded-xl bg-wallet-surface p-4 text-sm text-wallet-ink">
-      {!rejected && phase === "checking" && <VerificationSpinner />}
+      {!rejected && phase !== "offline" && <VerificationSpinner />}
       <div>
         {rejected ? `No se pudo validar ${target}. Revisa los datos del destinatario.`
-          : phase === "slow" ? "La verificación está tardando más de lo habitual. Puedes volver a consultar sin ingresar los datos otra vez."
+          : phase === "slow" ? "La verificación está tardando más de lo habitual. Seguimos consultando automáticamente."
           : phase === "offline" ? "No pudimos consultar el estado de la verificación."
-          : <><strong>Estamos verificando {target}…</strong><p className="mt-1">Puede tardar alrededor de un minuto. Esta pantalla se actualizará automáticamente.</p></>}
+          : <><strong>Estamos verificando {target}…</strong><p className="mt-1">{currency === "COP" && "Puede tardar alrededor de un minuto. "}Esta pantalla se actualizará automáticamente.</p></>}
       </div>
     </div>
-    {!rejected && phase !== "checking" && <Button type="button" className="h-12 w-full" onClick={() => {
+    {!rejected && phase === "offline" && <Button type="button" className="h-12 w-full" onClick={() => {
       setPhase("checking");
       setAttempt(value => value + 1);
     }}>Volver a consultar</Button>}
