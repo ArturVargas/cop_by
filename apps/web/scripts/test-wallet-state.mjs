@@ -119,6 +119,7 @@ try {
           const bankPayment={id:"22222222-2222-4222-8222-222222222222",network:"testnet",state:"paid",txHash,innerHash:"a".repeat(64),from:destination,to:source,commissionWallet:feeWallet,amount:"1.2",commission:"0.012",total:"1.212",currency:"COP",fiatAmount:"4000",recipientName:"Test Holder",keyMasked:"***1111",destinationId:"11111111-1111-4111-8111-111111111111",createdAt:new Date().toISOString()};
           const speiId="33333333-3333-4333-8333-333333333333",clabe="032180000118359719";
           const speiDestination={id:speiId,currency:"MXN",status:"verified",active:true,holder:{name:"Nombre Apellido",bank:"Banco de prueba"},keyMasked:"***9719",holderRevision:"spei-fixture",confirmed:false};
+          let pixStatus="verified", firstLookup=true;
           const pixId="44444444-4444-4444-8444-444444444444";
           const bankHistory={address:destination,network:"testnet",payments:[bankPayment],recipients:[{id:bankPayment.destinationId,currency:"COP",name:"Test Holder",keyMasked:"***1111",lastUsedAt:new Date().toISOString()},{id:speiId,currency:"MXN",name:"Nombre Apellido",keyMasked:"***9719",lastUsedAt:new Date().toISOString()},{id:pixId,currency:"BRL",name:"Pessoa Brasil",keyMasked:"***4321",lastUsedAt:new Date().toISOString()}]};
           window.fetch=async(url,init)=>{
@@ -129,14 +130,18 @@ try {
             if(path.includes("/operations/"))return Response.json(savedOperation);
             if(path.includes("/destinations/"+pixId))return Response.json({id:pixId,currency:"BRL",status:"verified",active:true,holder:{name:"Pessoa Atualizada",documentLast4:"4321"},keyMasked:"***4321",holderRevision:"fresh-pix",confirmed:false});
             if(path.includes("/destinations/"+speiId))return Response.json({...speiDestination,confirmed:path.endsWith("/confirm")});
+            if(path.endsWith("/destinations/"+bankPayment.destinationId)&&firstLookup){
+              firstLookup=false;
+              return Response.json({id:bankPayment.destinationId,currency:"COP",status:"pending",active:true,holder:null});
+            }
             if(path.includes("/destinations/"))return Response.json({id:bankPayment.destinationId,currency:"COP",status:"verified",active:true,holder:{name:"Current Verified Holder"},holderRevision:"fresh",confirmed:false});
             if(path.endsWith("capabilities"))return Response.json({enabled:true,network:"testnet"});
             if(path.includes("limits?")){const currency=new URL(path,location.origin).searchParams.get("currency");if(currency==="BRL"&&deferBrl){deferBrl=false;return new Promise(resolve=>{finishBrl=()=>resolve(Response.json({currency:"BRL",minimum:"20"}));});}if(currency==="BRL"&&brlFailure)return Response.json({error:{code:"UNAVAILABLE",message:"No pudimos consultar los límites."}},{status:503});return Response.json({currency,minimum:currency==="COP"?"4000":currency==="MXN"?"50":"20",maximum:currency==="COP"?"1000000":currency==="MXN"?"35000":"1000"});}
             if(path.endsWith("session"))return Response.json({address:destination,network:"testnet",csrf:"fixture",expiresAt:Date.now()+10000});
             if(path.endsWith("quotes")){savedOperation={id:bankPayment.id,provider:"tucop",version:1,state:"quoted",network:"testnet",quote:{destinationCurrency:"MXN",destinationAmount:"50",sourceAmount:"3",totalAmount:"3.03",fees:[{kind:"consumer",amount:"0.03"}],recipientName:"Nombre Apellido",expiresAt:new Date(Date.now()+60000).toISOString()}};return Response.json(savedOperation);}
             if(path.endsWith("destinations")&&body?.currency==="MXN")return Response.json(speiDestination);
-            if(path.endsWith("destinations")&&body?.currency==="BRL")return Response.json({id:pixId,currency:"BRL",status:"verified",active:true,holder:{name:"Test Recipient"},holderRevision:"new-pix",confirmed:false});
-            if(path.endsWith("destinations"))return Response.json({id:"11111111-1111-4111-8111-111111111111",currency:"COP",status:"verified",active:true,holder:{name:"Test Holder"},holderRevision:"fixture",confirmed:false});
+            if(path.endsWith("destinations")&&body?.currency==="BRL")return Response.json({id:pixId,currency:"BRL",status:pixStatus,active:pixStatus==="verified",holder:pixStatus==="verified"?{name:"Test Recipient"}:null,holderRevision:"new-pix",confirmed:false});
+            if(path.endsWith("destinations"))return Response.json({id:"11111111-1111-4111-8111-111111111111",currency:"COP",status:"pending",active:false,holder:null,holderRevision:"fixture",confirmed:false});
             throw Error("Unexpected payment request: "+path);
           };
           host.className="mx-auto w-full max-w-md px-4 py-8";const paymentRoot=createRoot(host);
@@ -161,7 +166,14 @@ try {
           assert(!requests.some(r=>r.method==="POST"),"Invalid amount contacted authentication or destination creation");
           assert(amountInput.value==="3999","Validation discarded the amount");
           amountInput=setInput("amount","1000001");await settle();amountInput.focus();amountInput.blur();await settle();assert(host.textContent.includes("El máximo por pago"),"Optional per-operation maximum was ignored");
-          setInput("amount","4000");await settle();host.querySelector("form").requestSubmit();await wait(()=>host.textContent.includes("Confirma el destinatario"));
+          const normalTimeout=window.setTimeout;
+          window.setTimeout=(fn,ms,...args)=>normalTimeout(fn,ms===90000?100:ms===5000||ms===10000?180:ms,...args);
+          setInput("amount","4000");await settle();host.querySelector("form").requestSubmit();
+          await wait(()=>host.textContent.includes("Estamos verificando la llave Bre-B"));
+          await wait(()=>host.textContent.includes("Seguimos consultando automáticamente"));
+          await wait(()=>host.textContent.includes("Current Verified Holder"));
+          window.setTimeout=normalTimeout;
+          assert(!requests.some(r=>r.path.endsWith("quotes")),"Verification triggered a quote");
           assert(requests.filter(r=>r.path.endsWith("destinations")&&r.method==="POST").length===1,"Exact minimum could not proceed");
           Array.from(host.querySelectorAll("button")).find(b=>b.textContent==="Cambiar destinatario").click();await settle();
           brlFailure=true;radio("BRL").click();await wait(()=>host.textContent.includes("Reintentar límites"));
@@ -173,6 +185,8 @@ try {
           assert(host.querySelector('label[for="'+pixDocument.id+'"]').textContent.includes("opcional"),"Optional PIX document has no visible indication");
           setInput("amount","20");setInput("recipientKey","recipient@example.com");setInput("ownerName","Test Recipient");await settle();
           host.querySelector("form").requestSubmit();await wait(()=>host.textContent.includes("Confirma el destinatario"));
+          assert(!requests.some(r=>r.path.endsWith("destinations/"+pixId)),"Verified PIX started polling");
+          assert(!host.querySelector('[name="confirmHolder"]').checked,"PIX skipped payer review");
           const pixRequest=requests.find(r=>r.path.endsWith("destinations")&&r.method==="POST"&&r.body?.currency==="BRL");
           assert(pixRequest?.body.key==="recipient@example.com"&&pixRequest.body.ownerName==="Test Recipient","PIX lost required key or holder name");
           assert(!("documentNumber" in pixRequest.body),"PIX submitted an empty document field");
@@ -180,7 +194,8 @@ try {
           const beforeDocument=requests.filter(r=>r.path.endsWith("destinations")&&r.method==="POST").length;
           const invalidDocument=setInput("documentNumber","123");await settle();assert(!invalidDocument.checkValidity(),"Malformed optional PIX document is valid");
           host.querySelector("form").requestSubmit();await settle();assert(requests.filter(r=>r.path.endsWith("destinations")&&r.method==="POST").length===beforeDocument,"Malformed PIX document reached registration");
-          setInput("documentNumber","52998224725");await settle();host.querySelector("form").requestSubmit();await wait(()=>host.textContent.includes("Confirma el destinatario"));
+          pixStatus="rejected";
+          setInput("documentNumber","52998224725");await settle();host.querySelector("form").requestSubmit();await wait(()=>host.textContent.includes("No se pudo validar la llave Pix"));
           assert(requests.filter(r=>r.path.endsWith("destinations")&&r.method==="POST"&&r.body?.currency==="BRL").at(-1).body.documentNumber==="52998224725","PIX omitted a provided CPF");
           Array.from(host.querySelectorAll("button")).find(b=>b.textContent==="Cambiar destinatario").click();await settle();
           radio("COP").click();await wait(()=>host.textContent.includes("4.000 COP"));amountInput=setInput("amount","3999");await settle();amountInput.focus();amountInput.blur();await settle();window.scrollTo(0,0);
