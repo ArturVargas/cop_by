@@ -53,8 +53,11 @@ export class D1RampRepository implements RampRepository {
   async candidates(limit: number) {
     const result = await this.db.prepare(`UPDATE ramp_operations SET reconcile_attempted_at=?1 WHERE id IN (
       SELECT id FROM ramp_operations WHERE provider_quote_id IS NOT NULL AND state<>'refunded'
-        AND (state NOT IN ('paid','expired','failed') OR julianday(created_at)>julianday('now','-7 days'))
-      ORDER BY COALESCE(reconcile_attempted_at,updated_at),id LIMIT ?2) RETURNING *`).bind(new Date().toISOString(), limit).all();
+        AND (state NOT IN ('paid','expired','failed') OR
+          (julianday(created_at)>julianday('now','-7 days')
+            AND julianday(COALESCE(reconcile_attempted_at,updated_at))<=julianday('now','-1 hour')))
+      ORDER BY CASE WHEN state IN ('paid','expired','failed') THEN 1 ELSE 0 END,
+        COALESCE(reconcile_attempted_at,updated_at),id LIMIT ?2) RETURNING *`).bind(new Date().toISOString(), limit).all();
     return result.results.map(row => this.decode(row));
   }
   async inbox(provider: RampProviderId, event: ProviderEvent) {

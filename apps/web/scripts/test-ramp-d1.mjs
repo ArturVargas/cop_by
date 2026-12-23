@@ -36,6 +36,13 @@ try {
   const second=await service.create("alice","d1-other-key",{...request,pixKey:"other@example.com"});const first=await repo.candidates(1),next=await repo.candidates(1);assert.notEqual(first[0].id,next[0].id);
   const lookups=[];provider.getStatus=async(_request,quote)=>{lookups.push(quote.providerQuoteId);if(quote.providerQuoteId===operation.quote.providerQuoteId)throw new Error("Provider unavailable");return {state:"processing",observedAt:Date.now()};};
   await service.reconcileBatch(1);await service.reconcileBatch(1);assert.equal(new Set(lookups).size,2);assert.equal((await repo.get("alice",second.id)).state,"processing");
+  const settled=await repo.get("alice",operation.id);
+  settled.state="paid";settled.version++;
+  assert.ok(await repo.save(settled,settled.version-1));
+  await db.prepare("UPDATE ramp_operations SET reconcile_attempted_at=datetime('now','-2 hours') WHERE id=?1").bind(settled.id).run();
+  assert.equal((await repo.candidates(1))[0].id,second.id,"pending payments come first");
+  assert.ok((await repo.candidates(2)).some(o=>o.id===settled.id),"late changes still checked");
+  assert.ok(!(await repo.candidates(2)).some(o=>o.id===settled.id),"avoid rechecking paid every minute");
   const {D1KycRepository}=require(join(directory,"kyc-repository.js"));const kyc=new D1KycRepository(db);
   const binding={customerId:"alice",identityHash:"identity-hash",walletHash:"wallet-hash",requestHash:"request-hash",encryptedWallet:codec.encrypt({walletAddress:request.sourceAddress},"alice","pods-kyc-wallet-v1"),providerProfileId:null};
   await kyc.reserve(binding);await kyc.attach("alice","550e8400-e29b-41d4-a716-446655440000");assert.equal((await kyc.get("alice")).providerProfileId,"550e8400-e29b-41d4-a716-446655440000");assert.equal(await kyc.get("bob"),null);
