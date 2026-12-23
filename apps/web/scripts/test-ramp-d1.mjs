@@ -25,6 +25,14 @@ try {
   const audit=await db.prepare("SELECT COUNT(*) AS total FROM ramp_operation_events").first();assert.equal(audit.total,3);
   const event={id:"event-1",digest:"a".repeat(64),actionId:operation.quote.providerActionId,relevant:true};assert.equal(await repo.inbox("mock",event),true);assert.equal(await repo.inbox("mock",event),false);assert.equal((await repo.pendingEvents(10)).length,1);await assert.rejects(()=>repo.inbox("mock",{...event,digest:"b".repeat(64)}));
   assert.equal((await repo.byAction("mock",event.actionId)).id,operation.id);await repo.completeEvent("mock",event.id);assert.equal((await repo.pendingEvents(10)).length,0);
+  await repo.inbox("tucop",{...event,id:"orphan",actionId:"unlinked"});
+  await repo.inbox("tucop",{...event,id:"early",actionId:"not-yet-linked"});
+  await db.prepare("UPDATE ramp_webhook_events SET received_at='2020-01-01T00:00:00Z' WHERE event_id='orphan'").run();
+  await repo.inbox("mock",{...event,id:"matched"});
+  assert.equal((await repo.pendingEvents(1))[0].event.id,"matched");
+  assert.equal((await db.prepare("SELECT processed FROM ramp_webhook_events WHERE event_id='orphan'").first()).processed,1);
+  assert.equal((await db.prepare("SELECT processed FROM ramp_webhook_events WHERE event_id='early'").first()).processed,0);
+  await repo.completeEvent("mock","matched");
   const second=await service.create("alice","d1-other-key",{...request,pixKey:"other@example.com"});const first=await repo.candidates(1),next=await repo.candidates(1);assert.notEqual(first[0].id,next[0].id);
   const lookups=[];provider.getStatus=async(_request,quote)=>{lookups.push(quote.providerQuoteId);if(quote.providerQuoteId===operation.quote.providerQuoteId)throw new Error("Provider unavailable");return {state:"processing",observedAt:Date.now()};};
   await service.reconcileBatch(1);await service.reconcileBatch(1);assert.equal(new Set(lookups).size,2);assert.equal((await repo.get("alice",second.id)).state,"processing");

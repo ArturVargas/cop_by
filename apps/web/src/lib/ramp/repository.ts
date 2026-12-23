@@ -67,8 +67,19 @@ export class D1RampRepository implements RampRepository {
     return false;
   }
   async pendingEvents(limit: number) {
+    // A webhook can arrive before the payment ID is saved. Match it again on
+    // each tick without spending a provider lookup or a slot in the work batch.
+    const now = new Date().toISOString();
+    const expired = await this.db.prepare(`UPDATE ramp_webhook_events SET processed=1, attempted_at=?1
+      WHERE processed=0 AND provider='tucop' AND julianday(received_at)<julianday(?1,'-30 minutes')
+        AND NOT EXISTS (SELECT 1 FROM ramp_operations o
+          WHERE o.provider=ramp_webhook_events.provider AND o.provider_action_id=ramp_webhook_events.action_id)
+      RETURNING event_id`).bind(now).all();
+    if (expired.results.length) console.warn("tucop_unmatched_webhooks_expired", { count: expired.results.length });
     const result = await this.db.prepare(`UPDATE ramp_webhook_events SET attempted_at=?1 WHERE (provider,event_id) IN (
-      SELECT provider,event_id FROM ramp_webhook_events WHERE processed=0 ORDER BY COALESCE(attempted_at,received_at),event_id LIMIT ?2) RETURNING *`).bind(new Date().toISOString(),limit).all();
+      SELECT w.provider,w.event_id FROM ramp_webhook_events w
+      JOIN ramp_operations o ON o.provider=w.provider AND o.provider_action_id=w.action_id
+      WHERE w.processed=0 ORDER BY COALESCE(w.attempted_at,w.received_at),w.event_id LIMIT ?2) RETURNING *`).bind(now,limit).all();
     return result.results.map(row => ({ provider: row.provider as RampProviderId, event: { id:String(row.event_id),digest:String(row.digest),actionId:row.action_id === null ? null : String(row.action_id),relevant:row.relevant === 1 } }));
   }
   async byKey(customer:string,key:string){const row=await this.db.prepare("SELECT * FROM ramp_operations WHERE customer_id=?1 AND idempotency_key=?2").bind(customer,key).first();return row?this.decode(row):null;}
