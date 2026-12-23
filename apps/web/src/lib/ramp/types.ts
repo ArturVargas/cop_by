@@ -33,7 +33,7 @@ export interface RampRepository {
   get(customerId: string, id: string): Promise<RampOperation | null>;
   save(operation: RampOperation, expectedVersion: number): Promise<boolean>;
   candidates(limit: number): Promise<RampOperation[]>;
-  inbox(provider: RampProviderId, event: ProviderEvent): Promise<void>;
+  inbox(provider: RampProviderId, event: ProviderEvent): Promise<boolean>;
   pendingEvents(limit: number): Promise<{ provider: RampProviderId; event: ProviderEvent }[]>;
   byKey(customerId:string,key:string):Promise<RampOperation|null>;
   byAction(provider: RampProviderId, actionId: string): Promise<RampOperation | null>;

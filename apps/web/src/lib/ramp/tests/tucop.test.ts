@@ -92,3 +92,45 @@ test("rejects empty or unauthorized balances before contacting the quote provide
   await assert.rejects(()=>provider.createQuote(f.request,context),{code:account.trustsUsdc?"INSUFFICIENT_USDC":"STELLAR_ACCOUNT_NOT_READY"});
  }
 });
+
+test("a signed TuCOP event refreshes only its payment after enqueue, once, using canonical status", async () => {
+  const {handleRampRequest} = await import("../api");
+  const f = await tucopFixture();
+  await f.confirm();
+  const repository = new MemoryRepository();
+  const service = new RampService(repository, () => f.provider, f.codec, () => now);
+  const op = await service.create("alice","webhook-payment",f.request);
+  await service.accept("alice",op.id);
+  const key = Buffer.alloc(32,9);
+  f.client.config.webhookSecret = "whsec_"+key.toString("base64");
+  const tasks: Promise<void>[] = [];
+  const deliver = (id: string, valid=true) => {
+    const timestamp = String(now/1000);
+    const body = JSON.stringify({id,type:"operation.updated",api_version:"2026-10-08",data:{product:"pay",operation_id:externalPayment,status:"completed"}});
+    const signature = createHmac("sha256",key).update([id,timestamp,body].join(".")).digest("base64");
+    const req = new Request("https://example.org",{method:"POST",body,headers:{
+      "webhook-id":id,"webhook-timestamp":timestamp,"webhook-signature":valid?"v1,"+signature:"invalid"
+    }});
+    return handleRampRequest(req,"tucop_webhook",undefined,{
+      runtime:()=>({service,repository,providers:{tucop:f.provider},defaultProvider:"tucop"}),
+      waitUntil: task => tasks.push(task),
+    });
+  };
+  assert.equal((await deliver("invalid",false)).status,401);
+  assert.equal(tasks.length,0);
+  f.mutatePayment(p=>({...p,status:"processing"}));
+  assert.equal((await deliver("first")).status,202);
+  await Promise.all(tasks);
+  assert.equal((await service.get("alice",op.id)).state,"processing");
+  assert.equal((await deliver("first")).status,202);
+  assert.equal(tasks.length,1);
+  f.mutatePayment(()=>{throw Error("outage");});
+  assert.equal((await deliver("second")).status,202);
+  await Promise.all(tasks);
+  assert.equal((await repository.pendingEvents(10)).length,1);
+  f.mutatePayment(p=>({...p,status:"completed"}));
+  await service.reconcileBatch(2);
+  assert.equal((await service.get("alice",op.id)).state,"paid");
+  assert.equal((await repository.pendingEvents(10)).length,0);
+  assert.equal(f.creations(),1);
+});
