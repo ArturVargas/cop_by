@@ -29,6 +29,8 @@ export default function ActivityPage() {
   const [bank,setBank]=useState<BankPaymentHistory|null>(null),[bankLoading,setBankLoading]=useState(false),[bankError,setBankError]=useState(false),[bankRetry,setBankRetry]=useState(0);
   const rawItems = history?.address === address ? history.items : [];
   const items=groupBankPayments(rawItems,bank?.address===address?bank.payments:[]);
+  const hasPendingPayment = items.some(({ bankPayment }) => bankPayment &&
+    ["awaiting_funding", "funding_reported", "processing", "needs_attention"].includes(bankPayment.state));
   const nextCursor = history?.address === address ? history.nextCursor : null;
 
   useEffect(() => { setCursor(null); setHistory(null); setSelected(null); setError(null); setAccessError(null); }, [address]);
@@ -80,6 +82,35 @@ export default function ActivityPage() {
     void bankClient.authenticate(guarded,CAVOS_NETWORK).then(()=>{if(canceled)throw Error("Account changed");return bankClient.history();}).then(value=>{if(!canceled){if(value.address!==wallet.address||value.network!==CAVOS_NETWORK)throw Error("Account changed");setBank(value);}}).catch(()=>{if(!canceled)setBankError(true);}).finally(()=>{if(!canceled)setBankLoading(false);});
     return()=>{canceled=true;};
   },[address,status,bankClient,refresh,bankRetry]);
+
+  useEffect(() => {
+    if (!address || status !== "ready" || !hasPendingPayment || bankLoading || bankError) return;
+    let canceled = false;
+    let inFlight = false;
+    let failures = 0;
+    const sync = async () => {
+      if (document.hidden || inFlight || canceled) return;
+      inFlight = true;
+      try {
+        const latest = await bankClient.history();
+        if (canceled || latest.address !== address || latest.network !== CAVOS_NETWORK) return;
+        failures = 0;
+        setBank(latest);
+      } catch {
+        // Preserve the current receipt. Reauthentication must be user-initiated.
+        if (!canceled && ++failures >= 3) setBankError(true);
+      } finally {
+        inFlight = false;
+      }
+    };
+    const timer = window.setInterval(sync, 5000);
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      canceled = true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, [address, status, hasPendingPayment, bankLoading, bankError, bankClient, refresh, bankRetry]);
 
   return (
     <div className="mx-auto w-full max-w-2xl px-4 pb-12 pt-2">
