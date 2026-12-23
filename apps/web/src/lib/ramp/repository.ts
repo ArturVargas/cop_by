@@ -59,9 +59,12 @@ export class D1RampRepository implements RampRepository {
   }
   async inbox(provider: RampProviderId, event: ProviderEvent) {
     const row = await this.db.prepare(`INSERT INTO ramp_webhook_events (provider,event_id,digest,action_id,relevant,processed,received_at)
-      VALUES (?1,?2,?3,?4,?5,?6,?7) ON CONFLICT (provider,event_id) DO UPDATE SET event_id=excluded.event_id
-      WHERE ramp_webhook_events.digest=excluded.digest RETURNING event_id`).bind(provider,event.id,event.digest,event.actionId,Number(event.relevant),Number(!event.relevant),new Date().toISOString()).first();
-    if (!row) throw new RampError("WEBHOOK_CONFLICT", "Este evento ya existe con otro contenido.", 409);
+      VALUES (?1,?2,?3,?4,?5,?6,?7) ON CONFLICT (provider,event_id) DO NOTHING RETURNING event_id`).bind(provider,event.id,event.digest,event.actionId,Number(event.relevant),Number(!event.relevant),new Date().toISOString()).first();
+    if (row) return true;
+    const existing = await this.db.prepare("SELECT digest FROM ramp_webhook_events WHERE provider=?1 AND event_id=?2")
+      .bind(provider, event.id).first();
+    if (existing?.digest !== event.digest) throw new RampError("WEBHOOK_CONFLICT", "Este evento ya existe con otro contenido.", 409);
+    return false;
   }
   async pendingEvents(limit: number) {
     const result = await this.db.prepare(`UPDATE ramp_webhook_events SET attempted_at=?1 WHERE (provider,event_id) IN (

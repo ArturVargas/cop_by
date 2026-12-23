@@ -145,7 +145,14 @@ export class RampService {
       delete operation.errorCode;
     });
   }
-  /** Signed webhooks only enqueue. Scheduler + status polling provide recovery without provider retries. */
+  async refreshTucopEvent(eventId: string, actionId: string) {
+    const operation = await this.repository.byAction("tucop", actionId);
+    // The provider may notify us before payment creation finishes. Never create a payment here.
+    if (!operation || operation.acceptancePending || operation.quote?.providerPaymentId !== actionId) return;
+    await this.reconcile(operation.customerId, operation.id);
+    await this.repository.completeEvent("tucop", eventId);
+  }
+
   async reconcileBatch(limit: number) {
     let reconciled = 0, events = 0, errors = 0;
     const seen = new Set<string>();

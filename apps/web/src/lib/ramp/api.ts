@@ -9,7 +9,7 @@ import { parseKycApplicant } from "./kyc";
 import { parseDestinationInput } from "./tucop/destinations";
 
 type Action = "providers" | "quotes" | "get" | "accept" | "funding" | "reconcile" | "batch" | "webhook" | "kyc_session" | "kyc_status" | "kyc_reset" | "limits" | "tucop_account" | "tucop_destination_create" | "tucop_destination_get" | "tucop_destination_confirm" | "tucop_webhook";
-type Options = { env?: Record<string, string | undefined>; runtime?: () => RampRuntime | Promise<RampRuntime> };
+type Options = { waitUntil?: (task: Promise<void>) => void; env?: Record<string, string | undefined>; runtime?: () => RampRuntime | Promise<RampRuntime> };
 function authorize(request: Request, env: Record<string, string | undefined>) {
   const token = env.RAMP_INTERNAL_API_TOKEN;
   if (!token || token.length < 32) throw new RampError("RAMP_NOT_CONFIGURED", "Falta configurar la autenticación privada del backend.", 503);
@@ -58,7 +58,15 @@ export async function handleRampRequest(request: Request, action: Action, operat
       const provider = runtime.providers[providerId];
       if (!provider) throw new RampError("PROVIDER_DISABLED", "Pods no está configurado.", 503);
       const event = provider.verifyWebhook(raw, request.headers);
-      await runtime.repository.inbox(providerId, event);
+      const inserted = await runtime.repository.inbox(providerId, event);
+      if (inserted && providerId === "tucop" && event.relevant && event.actionId) {
+        const task = runtime.service.refreshTucopEvent(event.id, event.actionId).catch(() => {
+          // The signed event is durable. Leave it pending for the scheduled retry.
+          console.warn("tucop_webhook_refresh_deferred");
+        });
+        if (options.waitUntil) options.waitUntil(task);
+        else await task;
+      }
       return response({ received: true }, 202);
     }
     if (action === "batch") {

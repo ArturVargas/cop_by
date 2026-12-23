@@ -35,6 +35,7 @@ export class MemoryRepository implements RampRepository {
     const key = `${provider}:${event.id}`, old = this.events.get(key);
     if (old && old.event.digest !== event.digest) throw new Error("Webhook conflict");
     if (!old) this.events.set(key, { provider, event, done: !event.relevant });
+    return !old;
   }
   async pendingEvents(limit: number) { return [...this.events.values()].filter(v => !v.done).slice(0, limit); }
   async byKey(customer:string,key:string){const value=[...this.operations.values()].find(v=>v.customerId===customer&&v.idempotencyKey===key);return value?structuredClone(value):null;}
