@@ -54,3 +54,30 @@ test("SPEI quota is authenticated, wallet-scoped, current and never query-contro
  const response=await handler(new Request(origin+"/api/wallet-ramp/spei-quota?month=2025-01",{headers:{Cookie:"copby_ramp=alice"}}),["spei-quota"],{env:{RAMP_WALLET_ENABLED:"true",RAMP_WEB_ORIGIN:origin},runtime:()=>({providers:{tucop:{capability:()=>({available:true,networks:["testnet"]})}},walletSessions:{read:()=>({address,network:"testnet",csrf}),customer:()=>"alice"},repository})});
  assert.equal(response.status,400);assert.equal(calls,1);
 });
+
+test("private SPEI-only client rejects direct attempts for disabled rails and other wallets",async()=>{
+ const host="two.copby.money",url="https://"+host;
+ const sessions={read:()=>({address,network:"testnet",csrf}),customer:()=>"wallet_testnet_"+address};
+ let customer="";
+ const runtime={walletSessions:sessions,providers:{tucop:{capability:()=>({available:true,networks:["testnet"]})}},
+   tucop:{client:{payLimits:()=>({currency:"MXN"})},destinations:{get:()=>({snapshot:{currency:"BRL"}})}},
+   repository:{speiQuota:(id:string)=>{customer=id;return {};}},
+   service:{get:()=>({provider:"tucop",request:{provider:"tucop",currency:"COP",sourceAddress:address,network:"testnet"}})}};
+ const call=(path:string,body?:object,bound=address)=>api.handleWalletRampRequest(new Request(url+"/"+path,{
+   method:body?"POST":"GET",headers:{Host:host,Origin:url,Cookie:"copby_ramp=ok","Content-Type":"application/json","X-Ramp-CSRF":csrf},body:JSON.stringify(body)
+ }),path.split("?")[0].split("/"),{
+   env:{RAMP_WEB_ORIGIN:origin,RAMP_WALLET_ENABLED:"true"},runtime:()=>runtime as any,
+   authorize:async()=>({id:"two",address:bound,bind:async()=>{},view:{email:"ana@example.org",name:"Two",origin:url,send:true,receive:true,currencies:["MXN"]}})
+ });
+ for(const rail of ["BRL","COP"]){
+   assert.equal((await call("limits?currency="+rail)).status,403);
+   assert.equal((await call("destinations",{currency:rail})).status,403);
+   assert.equal((await call("quotes",{currency:rail})).status,403);
+ }
+ for(const action of ["accept","prepare"])assert.equal((await call("operations/11111111-1111-4111-8111-111111111111/"+action,{})).status,403);
+ assert.equal((await call("destinations/id")).status,403);
+ assert.equal((await call("session",undefined,otherAddress)).status,403);
+ assert.equal((await call("limits?currency=MXN")).status,200);
+ assert.equal((await call("spei-quota")).status,200);
+ assert.equal(customer,"wl-two_wallet_testnet_"+address);
+});
