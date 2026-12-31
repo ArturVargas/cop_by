@@ -12,7 +12,7 @@ writeFileSync(config,JSON.stringify({name:"copby-ramp-d1-test",compatibility_dat
 let proxy;
 try {
   proxy=await getPlatformProxy({configPath:config,persist:false});const db=proxy.env.RAMP_DB;
-  for(const name of ["0001_ramp.sql","0002_kyc.sql","0003_tucop_destinations.sql","0004_wallet_challenges.sql","0005_spei_budget.sql"])for(const sql of readFileSync(join(root,"migrations/d1",name),"utf8").split("-- statement-breakpoint").filter(v=>v.trim())) await db.prepare(sql).run();
+  for(const name of ["0001_ramp.sql","0002_kyc.sql","0003_tucop_destinations.sql","0004_wallet_challenges.sql","0005_spei_budget.sql","0006_white_label.sql","0007_shared_spei_limit.sql"])for(const sql of readFileSync(join(root,"migrations/d1",name),"utf8").split("-- statement-breakpoint").filter(v=>v.trim())) await db.prepare(sql).run();
   buildSync({entryPoints:[join(root,"src/lib/ramp/repository.ts"),join(root,"src/lib/ramp/codec.ts"),join(root,"src/lib/ramp/service.ts"),join(root,"src/lib/ramp/providers/mock.ts"),join(root,"src/lib/ramp/kyc-repository.ts"),join(root,"src/lib/ramp/tucop/destination-store.ts"),join(root,"src/lib/ramp/wallet-session.ts")],outdir:directory,outbase:join(root,"src/lib/ramp"),bundle:true,platform:"node",format:"cjs",packages:"external",alias:{"@":join(root,"src")},logLevel:"silent"});
   const {D1RampRepository}=require(join(directory,"repository.js")),{RampCodec}=require(join(directory,"codec.js")),{RampService}=require(join(directory,"service.js")),{MockRampProvider}=require(join(directory,"providers/mock.js"));
   const codec=new RampCodec(Buffer.alloc(32,9).toString("base64")),repo=new D1RampRepository(db,codec),provider=new MockRampProvider(),service=new RampService(repo,()=>provider,codec);
@@ -92,6 +92,11 @@ try {
   held.state="refunded";held.version++;await repo.save(held,held.version-1);assert.equal((await repo.speiQuota(budgetOwner,budgetTime)).remaining,"20000");
   for(const terminal of ["failed","expired"]){const terminalOp=await seedBudget(budgetOperation("1"));await reserveBudget(terminalOp);const latest=await repo.get(budgetOwner,terminalOp.id);latest.state=terminal;latest.version++;await repo.save(latest,latest.version-1);assert.equal((await repo.speiQuota(budgetOwner,budgetTime)).remaining,"20000");}
   const mainnetOwner="wallet_mainnet_synthetic";await seedBudget(budgetOperation("35000","paid",mainnetOwner));assert.equal((await repo.speiQuota(mainnetOwner,budgetTime)).used,"35000");assert.equal((await repo.speiQuota("another-owner",budgetTime)).remaining,"35000");
+  const privateOwner="wl-two_"+mainnetOwner;
+  assert.equal((await repo.speiQuota(privateOwner,budgetTime)).remaining,"0");
+  assert.equal((await repo.history(privateOwner)).length,0);
+  const privateDraft=await seedBudget(budgetOperation("1","awaiting_funding",privateOwner));
+  await assert.rejects(()=>reserveBudget(privateDraft),e=>e.code==="SPEI_MONTHLY_LIMIT");
   const date=new Date(budgetTime),previousMonth=Date.UTC(date.getUTCFullYear(),date.getUTCMonth()-1,1);
   await seedBudget(budgetOperation("35000","paid",budgetOwner,new Date(previousMonth).toISOString()));assert.equal((await repo.speiQuota(budgetOwner,previousMonth)).used,"35000");assert.equal((await repo.speiQuota(budgetOwner,budgetTime)).used,"0");
   // Late canonical observations can exceed policy; they must still be recorded truthfully.

@@ -29,7 +29,7 @@ export class D1RampRepository implements RampRepository {
     const row=await this.db.prepare(`SELECT
       CAST(COALESCE(SUM(CASE WHEN state IN ('processing','paid') THEN mxn_cents ELSE 0 END),0) AS TEXT) AS used,
       CAST(COALESCE(SUM(CASE WHEN state NOT IN ('processing','paid') THEN mxn_cents ELSE 0 END),0) AS TEXT) AS reserved
-      FROM ramp_operations WHERE customer_id=?1 AND mxn_month=?2 AND mxn_reserved=1`).bind(customer,month).first();
+      FROM ramp_operations WHERE spei_owner=?1 AND mxn_month=?2 AND mxn_reserved=1`).bind(customer.replace(/^wl-[a-z0-9-]+_(?=wallet_)/,""),month).first();
     return speiQuotaFromCents(month,BigInt(String(row?.used??"0")),BigInt(String(row?.reserved??"0")));
   }
   async history(customer:string){const rows=await this.db.prepare("SELECT * FROM ramp_operations WHERE customer_id=?1 AND provider='tucop' ORDER BY created_at DESC,id DESC LIMIT 200").bind(customer).all();return rows.results.map(row=>this.decode(row));}
