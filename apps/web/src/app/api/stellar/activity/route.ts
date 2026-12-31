@@ -1,3 +1,4 @@
+import { authorizeClient } from "@/lib/white-label/access";
 import { NextResponse } from "next/server";
 import { StrKey } from "@stellar/stellar-sdk";
 import { loadStellarActivity } from "@/lib/stellar-activity";
@@ -5,6 +6,8 @@ import { loadStellarActivity } from "@/lib/stellar-activity";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
+  try { await authorizeClient(request.headers.get("host") ?? new URL(request.url).host,request.headers); }
+  catch { return NextResponse.json({ error: "Acceso privado." }, { status: 403 }); }
   const { searchParams } = new URL(request.url);
   const address = searchParams.get("address")?.trim().toUpperCase() ?? "";
   const cursor = searchParams.get("cursor") ?? undefined;
