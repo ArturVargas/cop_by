@@ -47,6 +47,7 @@ try {
         import { createRoot } from "react-dom/client";
         import { useState } from "react";
         import { StellarWalletProvider, useStellarWallet } from "./src/hooks/use-stellar-wallet";
+        import { PrivateWallet } from "./src/components/private-wallet";
         import { StellarHome } from "./src/components/stellar-home";
         import { BankPaymentFlow } from "./src/components/stellar-spend";
         import ActivityPage from "./src/app/(wallet)/activity/page";
@@ -115,6 +116,32 @@ try {
           await settle(); assert(state.createCalls === 3, "Successful manual setup was repeated");
           root.unmount();
           const nativeFetch=window.fetch,requests=[];let brlFailure=false,deferBrl=true,finishBrl,savedOperation=null,speiRemaining="35000",historyFailure=false;
+          const invite={name:"Client",origin:"https://two.copby.money",email:"ana@example.org",send:false,receive:true,currencies:["MXN"]};
+          const privateRoot=createRoot(host);
+          const privateRender=()=>privateRoot.render(<PrivateWallet client={invite}><div>Private content</div></PrivateWallet>);
+          const previousCavos=window.__cavos;
+          let otpEmail=null;
+          window.__cavos={isAuthenticated:false,sendOtp:async email=>{otpEmail=email;}};
+          window.fetch=async()=>Response.json(invite);
+          privateRender();
+          await wait(()=>host.querySelector("button"));
+          assert(!host.querySelector("input"),"Invited email must not be editable");
+          host.querySelector("button").click();
+          await wait(()=>host.querySelector("input"));
+          assert(otpEmail===invite.email,"Wrong OTP destination");
+          window.__cavos={isAuthenticated:true,user:{email:"other@example.org"}};
+          privateRender();
+          await wait(()=>host.textContent.includes("otro correo"));
+          assert(!host.textContent.includes("Private content"),"Mismatched identity accessed wallet");
+          window.__cavos.user.email=invite.email;
+          privateRender();
+          await wait(()=>host.textContent.includes("Private content"));
+          window.fetch=async()=>new Response(null,{status:403});
+          document.dispatchEvent(new Event("visibilitychange"));
+          await wait(()=>host.textContent.includes("Tu acceso cambió"));
+          privateRoot.unmount();
+          window.__cavos=previousCavos;
+          window.fetch=nativeFetch;
           const txHash="b".repeat(64),feeWallet="GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
           const bankPayment={id:"22222222-2222-4222-8222-222222222222",network:"testnet",state:"paid",txHash,innerHash:"a".repeat(64),from:destination,to:source,commissionWallet:feeWallet,amount:"1.2",commission:"0.012",total:"1.212",currency:"COP",fiatAmount:"4000",recipientName:"Test Holder",keyMasked:"***1111",destinationId:"11111111-1111-4111-8111-111111111111",createdAt:new Date().toISOString()};
           const speiId="33333333-3333-4333-8333-333333333333",clabe="032180000118359719";
@@ -293,7 +320,7 @@ try {
           if(${JSON.stringify(process.env.WALLET_STATE_SURFACE === "spei")}){activityRoot.unmount();const speiRoot=createRoot(host);speiRoot.render(<BankPaymentFlow wallet={{...wallet,address:destination}} usdcBalance="100" balanceError={null} masked={false} refreshing={false} onReceive={()=>{}} onBalance={async()=>"100"}/>);await wait(()=>radio("MXN"));radio("MXN").click();await wait(()=>host.textContent.includes("50,00 MXN"));setInput("amount","50.00");Array.from(host.querySelectorAll("button")).find(b=>b.textContent.includes("Nombre Apellido")).click();await settle();}
           if(${JSON.stringify(process.env.WALLET_STATE_SURFACE === "completion")}){activityRoot.unmount();bankHistory.payments=[speiPayment];savedOperation={id:bankPayment.id,provider:"tucop",version:4,state:"processing",network:"testnet"};localStorage.setItem(cacheKey,JSON.stringify({id:bankPayment.id}));const completionRoot=createRoot(host);completionRoot.render(<BankPaymentFlow wallet={{...wallet,address:destination}} usdcBalance="100" balanceError={null} masked={false} refreshing={false} onReceive={()=>{}} onBalance={async()=>"100"}/>);await wait(()=>host.textContent.includes("Tu pago va en camino"));savedOperation={...savedOperation,state:"paid",version:5};Array.from(host.querySelectorAll("button")).find(button=>button.textContent==="Consultar estado").click();await wait(()=>host.querySelector('[data-receipt="bank"]')&&Array.from(host.querySelectorAll("button")).some(button=>button.textContent.includes("Descargar imagen")&&!button.disabled));const finalBlob=await createReceiptImageBlob(host.querySelector('[data-receipt="bank"]'));receiptPng=await new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.readAsDataURL(finalBlob);});}
           window.__bankUi={activityRoot,host,receiptPng};window.scrollTo(0,0);
-          await fetch("/result", {method:"POST",body:JSON.stringify({ok:true,checked:["shared balance","offline retention","retry","request order","account switch","zero balance","setup success/failure","bounded automatic setup","explicit manual retry","effective payment minimum","no invalid destination requests","exact minimum accepted","limits retry","decimal and currency validation","SPEI checksum before registration","SPEI no address or document","SPEI exact minimum","fresh monthly quota before destination","SPEI holder confirmation and quote","terminal cache cleanup","funded recovery retention","successful recipient reuse","three country buttons with filtered recipients","saved PIX and SPEI prefilled","new recipient clears contact","country switch clears selected contact","fresh holder verification","one bank receipt","live receipt settlement","automatic SPEI completion receipt","receipt lookup failure and safe retry","exact 3.17 USDC total and commission","completion receipt focus and new payment cleanup","exact secondary commission","full bank receipt image export"]})});
+          await fetch("/result", {method:"POST",body:JSON.stringify({ok:true,checked:["invitation-bound OTP","reject mismatched Cavos user","membership revocation","shared balance","offline retention","retry","request order","account switch","zero balance","setup success/failure","bounded automatic setup","explicit manual retry","effective payment minimum","no invalid destination requests","exact minimum accepted","limits retry","decimal and currency validation","SPEI checksum before registration","SPEI no address or document","SPEI exact minimum","fresh monthly quota before destination","SPEI holder confirmation and quote","terminal cache cleanup","funded recovery retention","successful recipient reuse","three country buttons with filtered recipients","saved PIX and SPEI prefilled","new recipient clears contact","country switch clears selected contact","fresh holder verification","one bank receipt","live receipt settlement","automatic SPEI completion receipt","receipt lookup failure and safe retry","exact 3.17 USDC total and commission","completion receipt focus and new payment cleanup","exact secondary commission","full bank receipt image export"]})});
         } catch (error) {
           root.unmount();
           await fetch("/result", {method:"POST",body:JSON.stringify({ok:false,error:String(error)+"; rendered UI: "+host.textContent.slice(-1600)})});
