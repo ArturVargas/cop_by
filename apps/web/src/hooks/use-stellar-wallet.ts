@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, createElement, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { useWalletClient } from "@/components/wallet-client";
 import { useCavos } from "@cavos/kit/react";
 
 import { logoutWallet } from "@/lib/wallet-signing-guard";
@@ -42,6 +43,7 @@ function isBenignTrustlineError(message: string) {
 }
 
 function useStellarWalletState() {
+  const client = useWalletClient();
   const configured = isCavosConfigured();
   const {
     wallet: rawWallet,
@@ -230,7 +232,7 @@ function useStellarWalletState() {
     user,
     authError,
     isAuthenticated,
-    openModal,
+    openModal: client ? () => void logout() : openModal,
     login,
     logout,
     approveDeviceWithPasskey,

@@ -1,4 +1,5 @@
 "use client";
+import { useWalletClient } from "./wallet-client";
 
 import { useId, useRef, type ReactNode } from "react";
 
@@ -6,7 +7,7 @@ import { ArrowDownLeft, ArrowUpRight, Landmark } from "lucide-react";
 
 export type HomeTab = "recibir" | "enviar" | "gastar";
 
-const TABS: { id: HomeTab; label: string }[] = [
+const ALL_TABS: { id: HomeTab; label: string }[] = [
   { id: "recibir", label: "Recibir" },
   { id: "enviar", label: "Enviar" },
   { id: "gastar", label: "Pagar" },
@@ -29,10 +30,14 @@ export function HomeTabs({
   onChange: (tab: HomeTab) => void;
   id?: string;
 }) {
+  const client = useWalletClient();
+  const TABS = ALL_TABS.filter(({id}) => !client || (id === "recibir" ? client.receive :
+    id === "enviar" ? client.send : client.currencies.length > 0));
   const reactId = useId().replace(/:/g, "");
   const baseId = idProp ?? `home-tabs-${reactId}`;
   const listRef = useRef<HTMLDivElement>(null);
 
+  if (!TABS.length) return null;
   const selectIndex = (index: number) => {
     const next = TABS[(index + TABS.length) % TABS.length];
     onChange(next.id);

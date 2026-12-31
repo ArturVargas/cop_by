@@ -1,4 +1,5 @@
 "use client";
+import { useWalletClient } from "./wallet-client";
 import { isValidClabe,normalizeClabe,SPEI_MONTHLY_LIMIT,type SpeiQuota } from "@/lib/spei";
 import type { StellarReceiptData } from "./shareable-receipt";
 import type { BankPaymentHistory,BankRecipient } from "@/lib/bank-payment-history";
@@ -21,6 +22,7 @@ type Saved={id:string};
 type PaymentActions = { masked:boolean; refreshing:boolean; onReceive:()=>void };
 export function BankPaymentFlow({wallet,onBalance,masked,refreshing,onReceive,usdcBalance,balanceError}:PaymentActions & {wallet:Wallet;usdcBalance:string|null;balanceError:string|null;onBalance:()=>Promise<string|null>}){
  const [sessionGuard]=useState(walletSigningGuard),[client]=useState(()=>new WalletRampClient()),[cap,setCap]=useState<RampCapability|null>(null),[capError,setCapError]=useState(false);
+ const clientView=useWalletClient();
  const [currency,setCurrency]=useState<"BRL"|"COP"|"MXN">("BRL"),[amount,setAmount]=useState(""),[pixKey,setPixKey]=useState(""),[name,setName]=useState(""),[document,setDocument]=useState("");
  const [destination,setDestination]=useState<RampDestination|null>(null),[confirmed,setConfirmed]=useState(false),[operation,setOperation]=useState<WalletRampOperation|null>(null),[saved,setSaved]=useState<Saved|null>(null);
  const [bankHistory,setBankHistory]=useState<BankPaymentHistory|null>(null),[selectedRecipient,setSelectedRecipient]=useState<BankRecipient|null>(null);
@@ -120,8 +122,8 @@ export function BankPaymentFlow({wallet,onBalance,masked,refreshing,onReceive,us
         <p>Saldo disponible · <strong>{masked ? "••••••" : formatUsdcAmount(balance)} USD</strong></p>
         {blocked && <>
           <p className="font-semibold">{missing ? masked ? "Saldo insuficiente" : `Te faltan ${formatUsdcAmount(missing)} USD` : "Agrega dinero para empezar"}</p>
-          <p>{missing ? "El total incluye la comisión del pago." : "Recibe dólares digitales en tu cuenta para pagar en México, Colombia y Brasil."}</p>
-          <Button type="button" disabled={busy} onClick={onReceive}>Recibir dólares digitales</Button>
+          <p>{missing ? "El total incluye la comisión del pago." : clientView ? "Necesitas saldo en dólares digitales para pagar." : "Recibe dólares digitales en tu cuenta para pagar en México, Colombia y Brasil."}</p>
+          {(!clientView || clientView.receive) && <Button type="button" disabled={busy} onClick={onReceive}>Recibir dólares digitales</Button>}
         </>}
       </>}
   </div>}

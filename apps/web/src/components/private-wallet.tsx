@@ -1,12 +1,10 @@
 "use client";
+import { ClientContext } from "./wallet-client";
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useCavos } from "@cavos/kit/react";
 import type { ClientView } from "@/lib/white-label/access";
 import { Button } from "./ui/button";
-
-const ClientContext = createContext<ClientView | null>(null);
-export const useWalletClient = () => useContext(ClientContext);
 
 async function stillAuthorized(client: ClientView) {
   const result = await fetch("/api/private-wallet", { cache: "no-store", redirect: "error" });

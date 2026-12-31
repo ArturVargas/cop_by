@@ -60,3 +60,19 @@ test("insufficient funds block approval and sending, keeping status and editing 
   assert.match(html,/Consultar estado/);
  }
 });
+
+import { ClientContext } from "./wallet-client";
+import { HomeTabs } from "./home-tabs";
+test("private wallet only renders enabled actions and payment countries",()=>{
+ const client={name:"Two",origin:"https://two.copby.money",email:"ana@example.org",send:false,receive:true,currencies:["MXN" as const]};
+ const html=renderToStaticMarkup(<ClientContext.Provider value={client}>
+   <HomeTabs active="recibir" onChange={()=>{}}/>
+   <views.PaymentMethodSelector id="rail" currency="MXN" disabled={false} onChange={()=>{}}/>
+ </ClientContext.Provider>);
+ assert.match(html,/Recibir/);assert.match(html,/Pagar/);assert.match(html,/SPEI/);
+ assert.doesNotMatch(html,/Enviar|PIX|Bre-B|Colombia|Brasil/);
+ const disabled=renderToStaticMarkup(<ClientContext.Provider value={{...client,receive:false,currencies:[]}}>
+   <HomeTabs active="gastar" onChange={()=>{}}/>
+ </ClientContext.Provider>);
+ assert.equal(disabled,"");
+});

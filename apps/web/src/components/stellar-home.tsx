@@ -1,4 +1,5 @@
 "use client";
+import { useWalletClient } from "./wallet-client";
 
 import { lazy, Suspense, useEffect, useId, useState } from "react";
 import Link from "next/link";
@@ -51,7 +52,8 @@ export function StellarHome() {
   const [copyStatus, setCopyStatus] = useState<"idle" | "ok" | "fail">("idle");
   const [masked, setMasked] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [tab, setTab] = useState<HomeTab>("enviar");
+  const client = useWalletClient();
+  const [tab, setTab] = useState<HomeTab>(!client || client.send ? "enviar" : client.receive ? "recibir" : "gastar");
 
   useEffect(() => { setCopyStatus("idle"); }, [address]);
 
@@ -140,12 +142,12 @@ export function StellarHome() {
           className="h-12 w-full rounded-[8px] bg-wallet-brand text-base font-semibold text-wallet-on-brand hover:bg-wallet-brand-hover"
           onClick={openModal}
         >
-          Continuar con correo o Apple
+          {client ? "Volver a entrar con mi correo" : "Continuar con correo o Apple"}
         </Button>
-        <Button variant="outline" className="w-full min-h-12" onClick={() => void login("google").catch(() => undefined)}>
+        {!client && <><Button variant="outline" className="w-full min-h-12" onClick={() => void login("google").catch(() => undefined)}>
           Continuar con Google
         </Button>
-        <a href="https://copby.money/empezar">Cambiar de cuenta</a>
+        <a href="https://copby.money/empezar">Cambiar de cuenta</a></>}
         {CAVOS_NETWORK === "testnet" && <small>Fondos de prueba</small>}
       </div>
     );
@@ -170,12 +172,12 @@ export function StellarHome() {
           className="h-12 w-full rounded-[8px] bg-wallet-brand text-base font-semibold text-wallet-on-brand hover:bg-wallet-brand-hover"
           onClick={openModal}
         >
-          Continuar con correo o Apple
+          {client ? "Volver a entrar con mi correo" : "Continuar con correo o Apple"}
         </Button>
-        <Button variant="outline" className="w-full min-h-12" onClick={() => void login("google").catch(() => undefined)}>
+        {!client && <><Button variant="outline" className="w-full min-h-12" onClick={() => void login("google").catch(() => undefined)}>
           Continuar con Google
         </Button>
-        <a href="https://copby.money/empezar">Cambiar de cuenta</a>
+        <a href="https://copby.money/empezar">Cambiar de cuenta</a></>}
         {CAVOS_NETWORK === "testnet" && <small>Fondos de prueba</small>}
         {status === "needs-device-approval" && approveDeviceWithPasskey && (
           <Button
@@ -242,17 +244,17 @@ export function StellarHome() {
         <HomeTabs active={tab} onChange={setTab} id={tabsBaseId} />
         {status === "ready" && <Link className="cash-history" href="/activity"><History size={20} aria-hidden="true"/>Actividad</Link>}
       </div>
-      <HomeTabPanel tab="recibir" active={tab} baseId={tabsBaseId}>
+      {(!client || client.receive) && <HomeTabPanel tab="recibir" active={tab} baseId={tabsBaseId}>
         {address && <Suspense fallback={<p className="text-sm text-wallet-muted" role="status">Cargando tu cuenta para recibir…</p>}><StellarReceivePanel key={address} address={address} copyStatus={copyStatus} onCopy={() => void copyAddress()} /></Suspense>}
-      </HomeTabPanel>
+      </HomeTabPanel>}
 
-      <HomeTabPanel tab="enviar" active={tab} baseId={tabsBaseId}>
+      {(!client || client.send) && <HomeTabPanel tab="enviar" active={tab} baseId={tabsBaseId}>
         <Suspense fallback={<p className="text-sm text-wallet-muted" role="status">Cargando formulario de envío…</p>}><SendUsdcPanel key={address} /></Suspense>
-      </HomeTabPanel>
+      </HomeTabPanel>}
 
-      <HomeTabPanel tab="gastar" active={tab} baseId={tabsBaseId}>
+      {(!client || client.currencies.length > 0) && <HomeTabPanel tab="gastar" active={tab} baseId={tabsBaseId}>
         <Suspense fallback={<p className="text-sm text-wallet-muted" role="status">Cargando pagos bancarios…</p>}><StellarSpendPanel key={address} masked={masked} refreshing={refreshing} onReceive={()=>setTab("recibir")} /></Suspense>
-      </HomeTabPanel>
+      </HomeTabPanel>}
     </div>
   );
 }

@@ -1,4 +1,5 @@
 "use client";
+import { useWalletClient } from "./wallet-client";
 
 import { HelpCircle } from "lucide-react";
 
@@ -6,10 +7,11 @@ import { CavosAccountControls } from "@/components/cavos-account";
 import { OPEN_ONBOARDING_EVENT } from "@/components/onboarding-screen";
 
 export function Navbar() {
+  const client = useWalletClient();
   return (
     <header className="cash-header">
       <div>
-        <a className="cash-logo" href="/" aria-label="COP By, inicio">copby<span>.</span></a>
+        <a className="cash-logo" href="/" aria-label={client ? client.name + ", inicio" : "COP By, inicio"}>{client?.name ?? "copby"}<span>.</span></a>
         <div className="flex items-center gap-2">
           <CavosAccountControls />
           <button
